@@ -2,6 +2,8 @@
 
 #include "geometry/mercator.hpp"
 
+#include "base/assert.hpp"
+
 #include <algorithm>
 #include <limits>
 

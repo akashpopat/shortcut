@@ -207,10 +207,10 @@ std::shared_ptr<Route> MakeCameraStateRoute(std::vector<RouteSegment::SpeedCamer
   FillSegmentInfo({0, 0, 0, 0}, segments);
   segments[2].SetSpeedCameraInfo(std::move(cameras));
 
-  auto route = std::make_shared<Route>("dummy", 0 /* route id */);
+  auto route = std::make_shared<Route>();
   route->SetGeometry(points.begin(), points.end());
   route->SetRouteSegments(std::move(segments));
-  route->SetSubroteAttrs(std::vector<Route::SubrouteAttrs>{
+  route->SetSubroutes(std::vector<Route::SubrouteAttrs>{
       {geometry::PointWithAltitude(points.front(), 0), geometry::PointWithAltitude(points.back(), 0), 0, 4}});
   return route;
 }
@@ -340,10 +340,10 @@ UNIT_TEST(SpeedCamera_SeveralCamerasOnOneSegment)
   FillSegmentInfo({0, 0, 0, 0}, segments);
   segments[2].SetSpeedCameraInfo({{firstCamCoef, 50}, {secondCamCoef, 30}});
 
-  auto route = std::make_shared<Route>("TestRouter", 0 /* route id */);
+  auto route = std::make_shared<Route>();
   route->SetRouteSegments(std::move(segments));
   route->SetGeometry(points.begin(), points.end());
-  route->SetSubroteAttrs(std::vector<Route::SubrouteAttrs>(
+  route->SetSubroutes(std::vector<Route::SubrouteAttrs>(
       {Route::SubrouteAttrs(geometry::PointWithAltitude(points.front(), geometry::kDefaultAltitudeMeters),
                             geometry::PointWithAltitude(points.back(), geometry::kDefaultAltitudeMeters), 0, 4)}));
 

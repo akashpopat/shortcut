@@ -37,10 +37,11 @@ public:
   string GetName() const override { return "Dummy"; }
   void SetGuides(GuidesTracks && /* guides */) override {}
   RouterResultCode CalculateRoute(Checkpoints const & checkpoints, m2::PointD const & startDirection,
-                                  bool adjustToPrevRoute, RouterDelegate const & delegate, Route & route) override
+                                  bool adjustToPrevRoute, RouterDelegate const & delegate,
+                                  RoutesResult & result) override
   {
-    auto const routeId = route.GetRouteId();
-    route = Route("dummy", checkpoints.GetPoints().cbegin(), checkpoints.GetPoints().cend(), routeId);
+    Route route(checkpoints.GetPoints().cbegin(), checkpoints.GetPoints().cend());
+    result.MakeFrom(GetName(), std::move(route));
     return m_result;
   }
 
@@ -95,7 +96,7 @@ public:
   void SetGuides(GuidesTracks && /* guides */) override {}
   RouterResultCode CalculateRoute(Checkpoints const & checkpoints, m2::PointD const & /* startDirection */,
                                   bool /* adjustToPrevRoute */, RouterDelegate const & /* delegate */,
-                                  Route & route) override
+                                  RoutesResult & result) override
   {
     {
       unique_lock<mutex> lk(m_state.m_lock);
@@ -104,8 +105,8 @@ public:
       m_state.m_cv.wait(lk, [this] { return m_state.m_calculationReleased; });
     }
 
-    auto const routeId = route.GetRouteId();
-    route = Route("blocking", checkpoints.GetPoints().cbegin(), checkpoints.GetPoints().cend(), routeId);
+    Route route(checkpoints.GetPoints().cbegin(), checkpoints.GetPoints().cend());
+    result.MakeFrom(GetName(), std::move(route));
     return RouterResultCode::NoError;
   }
 
@@ -131,11 +132,11 @@ struct DummyRoutingCallbacks
   explicit DummyRoutingCallbacks(uint32_t expectedCalls) : m_expected(expectedCalls), m_called(0) {}
 
   // ReadyCallbackOwnership callback
-  void operator()(shared_ptr<Route> route, RouterResultCode code)
+  void operator()(shared_ptr<RoutesResult> result, RouterResultCode code)
   {
-    CHECK(route, ());
+    CHECK(result, ());
     m_codes.push_back(code);
-    m_routeIds.push_back(route->GetRouteId());
+    m_routeIds.push_back(result->m_routesId);
     TestAndNotifyReadyCallbacks();
   }
 

@@ -4,7 +4,6 @@
 
 #include "geometry/point2d.hpp"
 #include "geometry/polyline2d.hpp"
-#include "geometry/rect2d.hpp"
 
 #include "base/assert.hpp"
 
