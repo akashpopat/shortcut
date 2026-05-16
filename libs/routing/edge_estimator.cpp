@@ -15,6 +15,8 @@
 #include "base/assert.hpp"
 #include "base/logging.hpp"
 
+#include <algorithm>
+
 namespace routing
 {
 using namespace std;
@@ -629,6 +631,9 @@ public:
   double CalcSegmentWeight(Segment const & segment, RoadGeometry const & road, Purpose purpose,
                            std::optional<double> const & /* weightToSegment */) const override
   {
+    if (purpose == Purpose::Weight && GetStrategy() == Strategy::Shortest)
+      return road.GetDistance(segment.GetSegmentIdx()) / GetMaxWeightSpeedMpS();
+
     return CalcClimbSegment(purpose, segment, road,
                             [purpose](double speedMpS, double tangent, geometry::Altitude altitude)
     { return speedMpS / GetPedestrianClimbPenalty(purpose, tangent, altitude); });
@@ -662,6 +667,9 @@ public:
   double CalcSegmentWeight(Segment const & segment, RoadGeometry const & road, Purpose purpose,
                            std::optional<double> const & /* weightToSegment */) const override
   {
+    if (purpose == Purpose::Weight && GetStrategy() == Strategy::Shortest)
+      return road.GetDistance(segment.GetSegmentIdx()) / GetMaxWeightSpeedMpS();
+
     return CalcClimbSegment(purpose, segment, road,
                             [purpose, this](double speedMpS, double tangent, geometry::Altitude altitude)
     {
@@ -795,6 +803,9 @@ double CarEstimator::GetTurnPenalty(Purpose purpose, double angle, RoadGeometry 
 double CarEstimator::CalcSegmentWeight(Segment const & segment, RoadGeometry const & road, Purpose purpose,
                                        std::optional<double> const & weightToSegment) const
 {
+  if (purpose == Purpose::Weight && GetStrategy() == Strategy::Shortest)
+    return road.GetDistance(segment.GetSegmentIdx()) / GetMaxWeightSpeedMpS();
+
   double result = road.GetDistance(segment.GetSegmentIdx()) / GetSpeedMpS(purpose, segment, road);
 
   if (m_trafficStash)
