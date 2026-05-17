@@ -207,6 +207,11 @@ public:
   double GetRoadSpeedLimitMps(double lat, double lon, double bearingDeg);
   void ResetRoadSpeedLimitCache();
 
+  /// \brief Activate alternative |idx| (typically triggered by tapping its ETA balloon).
+  /// Returns false if the index is out of range or already active. Re-renders the drape so
+  /// the newly-active variant is highlighted and the previously-active becomes the alternative.
+  bool SwapActiveAlternative(size_t idx);
+
   TransitRouteInfo GetTransitRouteInfo() const;
 
   /// Returns the current route plan, if available
@@ -390,6 +395,10 @@ private:
   void CollectTrafficLights(std::vector<routing::RouteSegment> const & segments, m2::PointD const & startPt,
                             std::vector<std::pair<m2::PointD, FeatureID>> & trafficLights);
   void CreateTrafficLightMarks(std::vector<std::pair<m2::PointD, FeatureID>> && trafficLights);
+
+  // Creates an ETA balloon (RouteAltMark) at the midpoint of each route variant in |result|.
+  // Active variant uses the route palette; alternatives use a dimmer palette.
+  void CreateRouteAltMarks(routing::RoutesResult const & result);
 
   // Synchronously remove the alternative-route subroutes from drape and clear the alt ETA
   // balloons. Used when entering navigation mode (FollowRoute) so the alts drawn at build
