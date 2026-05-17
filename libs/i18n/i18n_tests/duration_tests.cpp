@@ -117,4 +117,22 @@ UNIT_TEST(Duration_Localization)
     }
   }
 }
+UNIT_TEST(Duration_HoursMinutesString)
+{
+  // GetUnitsString returns the localization key as-is in test environment (e.g. "minute", "hour"),
+  // so build expectations using the same keys.
+  TEST_EQUAL(GetHoursMinutesString(Duration(0)), "0" + kNonBreakingSpace + m, ());
+  TEST_EQUAL(GetHoursMinutesString(Duration(29)), "0" + kNonBreakingSpace + m, ());  // round down
+  TEST_EQUAL(GetHoursMinutesString(Duration(30)), "1" + kNonBreakingSpace + m, ());  // round up
+  TEST_EQUAL(GetHoursMinutesString(Duration(4 * 60)), "4" + kNonBreakingSpace + m, ());
+  TEST_EQUAL(GetHoursMinutesString(Duration(59 * 60 + 30)), "1" + kNonBreakingSpace + h, ());
+  TEST_EQUAL(GetHoursMinutesString(Duration(60 * 60)), "1" + kNonBreakingSpace + h, ());
+  TEST_EQUAL(GetHoursMinutesString(Duration(60 * 60 + 23 * 60)),
+             "1" + kNonBreakingSpace + h + kNonBreakingSpace + "23" + kNonBreakingSpace + m, ());
+  TEST_EQUAL(GetHoursMinutesString(Duration(2 * 60 * 60 + 30 * 60)),
+             "2" + kNonBreakingSpace + h + kNonBreakingSpace + "30" + kNonBreakingSpace + m, ());
+  // Seconds beyond the minute boundary still ignored once we're past 1 hour.
+  TEST_EQUAL(GetHoursMinutesString(Duration(3 * 60 * 60 + 45 * 60 + 50)),
+             "3" + kNonBreakingSpace + h + kNonBreakingSpace + "46" + kNonBreakingSpace + m, ());
+}
 }  // namespace platform
