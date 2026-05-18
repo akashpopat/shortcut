@@ -141,5 +141,8 @@ struct ColoredSymbolViewParams : CommonOverlayViewParams
   m2::PointF m_sizeInPixels = m2::PointF(0.0f, 0.0f);
   float m_outlineWidth = 0.0f;
   m2::PointF m_offset = m2::PointF(0.0f, 0.0f);
+  // RoundedRectangle only: draw a triangular tail pointing from the body's nearest edge
+  // back to the pivot (i.e., the tail tip lands at -m_offset in body-local coords).
+  bool m_drawTail = false;
 };
 }  // namespace df
