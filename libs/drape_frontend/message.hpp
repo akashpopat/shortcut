@@ -42,6 +42,7 @@ public:
     FlushSelectionGeometry,
     AddSubroute,
     RemoveSubroute,
+    RemoveAlternativeSubroutes,
     PrepareSubrouteArrows,
     CacheSubrouteArrows,
     FlushSubroute,

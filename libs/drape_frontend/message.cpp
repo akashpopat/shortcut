@@ -41,6 +41,7 @@ std::string DebugPrint(Message::Type msgType)
   case Message::Type::FlushSelectionGeometry: return "FlushSelectionGeometry";
   case Message::Type::AddSubroute: return "AddSubroute";
   case Message::Type::RemoveSubroute: return "RemoveSubroute";
+  case Message::Type::RemoveAlternativeSubroutes: return "RemoveAlternativeSubroutes";
   case Message::Type::PrepareSubrouteArrows: return "PrepareSubrouteArrows";
   case Message::Type::CacheSubrouteArrows: return "CacheSubrouteArrows";
   case Message::Type::FlushSubroute: return "FlushSubroute";
