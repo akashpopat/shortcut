@@ -4,6 +4,7 @@
 
 #include "routing/absent_regions_finder.hpp"
 #include "routing/async_router.hpp"
+#include "routing/route.hpp"
 #include "routing/router.hpp"
 #include "routing/routing_callbacks.hpp"
 
@@ -40,7 +41,8 @@ public:
                                   bool adjustToPrevRoute, RouterDelegate const & delegate,
                                   RoutesResult & result) override
   {
-    Route route(checkpoints.GetPoints().cbegin(), checkpoints.GetPoints().cend());
+    Route route;
+    route.SetGeometry(checkpoints.GetPoints().cbegin(), checkpoints.GetPoints().cend());
     result.MakeFrom(GetName(), std::move(route));
     return m_result;
   }
@@ -105,7 +107,8 @@ public:
       m_state.m_cv.wait(lk, [this] { return m_state.m_calculationReleased; });
     }
 
-    Route route(checkpoints.GetPoints().cbegin(), checkpoints.GetPoints().cend());
+    Route route;
+    route.SetGeometry(checkpoints.GetPoints().cbegin(), checkpoints.GetPoints().cend());
     result.MakeFrom(GetName(), std::move(route));
     return RouterResultCode::NoError;
   }

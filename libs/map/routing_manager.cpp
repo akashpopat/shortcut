@@ -805,8 +805,7 @@ void RoutingManager::CollectFeaturesAlongRoute(vector<RouteSegment> const & segm
 }
 
 void RoutingManager::CollectRoadWarnings(vector<routing::RouteSegment> const & segments, m2::PointD const & startPt,
-                                         double baseDistance, GetMwmIdFn const & getMwmIdFn,
-                                         RoadWarningsCollection & roadWarnings)
+                                         double baseDistance, RoadWarningsCollection & roadWarnings)
 {
   auto const isWarnedType = [](RoutingOptions::Option roadType)
   {
@@ -834,7 +833,7 @@ void RoutingManager::CollectRoadWarnings(vector<routing::RouteSegment> const & s
       {
         startDistance = currentDistance;
         auto const featureId =
-            FeatureID(getMwmIdFn(segments[i].GetSegment().GetMwmId()), segments[i].GetSegment().GetFeatureId());
+            FeatureID(GetMwmId(segments[i].GetSegment().GetMwmId()), segments[i].GetSegment().GetFeatureId());
         auto const markPoint = i == 0 ? startPt : segments[i - 1].GetJunction().GetPoint();
         roadWarnings[currentType].push_back(RoadInfo(markPoint, featureId));
       }
@@ -910,14 +909,20 @@ double GetRouteTotalDistanceMeters(routing::RouteBase const & route)
 /// Falls back to the first/last junction when the route is degenerate.
 m2::PointD GetRouteMidpoint(routing::RouteBase const & route)
 {
-  auto const & segs = route.GetRouteSegments();
-  if (segs.empty())
-    return {};
-
   double const halfM = 0.5 * GetRouteTotalDistanceMeters(route);
-  for (auto const & s : segs)
-    if (s.GetDistFromBeginningMeters() >= halfM)
-      return s.GetJunction().GetPoint();
+
+  auto const & segs = route.GetRouteSegments();
+  for (size_t i = 0; i < segs.size(); ++i)
+  {
+    double const end = segs[i].GetDistFromBeginningMeters();
+    if (end < halfM)
+      continue;
+    double const start = (i == 0) ? 0.0 : segs[i - 1].GetDistFromBeginningMeters();
+    double const t = (end > start) ? (halfM - start) / (end - start) : 0.0;
+    auto const & a = (i == 0) ? route.GetSubrouteAttrs(0).GetStart().GetPoint() : segs[i - 1].GetJunction().GetPoint();
+    auto const & b = segs[i].GetJunction().GetPoint();
+    return a + (b - a) * t;
+  }
   return segs.back().GetJunction().GetPoint();
 }
 
@@ -938,14 +943,14 @@ void RoutingManager::CreateRouteAltMarks(routing::RoutesResult const & result)
   };
   std::vector<AltMarkInfo> infos;
   infos.reserve(result.m_routes.size());
+
   for (size_t i = 0; i < result.m_routes.size(); ++i)
   {
     auto const & r = result.m_routes[i];
     if (!r.IsValid())
       continue;
-    infos.push_back({GetRouteMidpoint(r),
-                     platform::GetHoursMinutesString(
-                         platform::Duration(static_cast<unsigned long>(std::max(0.0, r.GetTotalTimeSec())))),
+
+    infos.push_back({GetRouteMidpoint(r), platform::GetHoursMinutesString(platform::Duration(std::lround(r.GetTotalTimeSec()))),
                      i, i == result.m_activeIdx});
   }
 
@@ -973,6 +978,11 @@ void RoutingManager::CreateRouteAltMarks(routing::RoutesResult const & result)
   });
 }
 
+MwmSet::MwmId RoutingManager::GetMwmId(routing::NumMwmId numMwmId) const
+{
+  return m_callbacks.m_dataSourceGetter().GetMwmIdByCountryFile(m_numMwmIDs->GetFile(numMwmId));
+}
+
 bool RoutingManager::InsertRoute(RoutesResult const & result)
 {
   if (!m_drapeEngine || result.m_routes.empty())
@@ -981,9 +991,6 @@ bool RoutingManager::InsertRoute(RoutesResult const & result)
   // TODO: Now we always update whole route, so we need to remove previous one.
   RemoveRoute(false /* deactivateFollowing */);
 
-  auto const getMwmId = [this](routing::NumMwmId numMwmId)
-  { return m_callbacks.m_dataSourceGetter().GetMwmIdByCountryFile(m_numMwmIDs->GetFile(numMwmId)); };
-
   RoadWarningsCollection roadWarnings;
   vector<std::pair<m2::PointD, FeatureID>> trafficLights;
 
@@ -991,8 +998,11 @@ bool RoutingManager::InsertRoute(RoutesResult const & result)
   shared_ptr<TransitRouteDisplay> transitRouteDisplay;
   if (isTransitRoute)
   {
-    transitRouteDisplay = make_shared<TransitRouteDisplay>(
-        *m_transitReadManager, getMwmId, m_callbacks.m_stringsBundleGetter, m_bmManager, m_transitSymbolSizes);
+    // clang-format off
+    transitRouteDisplay = std::make_shared<TransitRouteDisplay>(*m_transitReadManager,
+          [this](routing::NumMwmId numMwmId) { return GetMwmId(numMwmId); },
+          m_callbacks.m_stringsBundleGetter, m_bmManager, m_transitSymbolSizes);
+    // clang-format on
   }
 
   // In follow (navigation) mode only the active route is drawn — alternatives and ETA balloons
@@ -1010,7 +1020,7 @@ bool RoutingManager::InsertRoute(RoutesResult const & result)
   InsertSingleRoute(result.GetActive(), true /* isActive */, 10.0 /* depthOffset */, transitRouteDisplay, roadWarnings,
                     trafficLights);
 
-  if (!isFollowing)
+  if (!isFollowing && m_currentRouterType != RouterType::Ruler)
     CreateRouteAltMarks(result);
 
   {
@@ -1060,9 +1070,6 @@ void RoutingManager::InsertSingleRoute(RouteBase const & route, bool isActive, d
 {
   if (!route.IsValid())
     return;
-
-  auto const getMwmId = [this](routing::NumMwmId numMwmId)
-  { return m_callbacks.m_dataSourceGetter().GetMwmIdByCountryFile(m_numMwmIDs->GetFile(numMwmId)); };
 
   float const alphaMul = isActive ? 1.0f : kAlternativeRouteAlphaMul;
 
@@ -1127,7 +1134,7 @@ void RoutingManager::InsertSingleRoute(RouteBase const & route, bool isActive, d
 
     if (isActive)
     {
-      CollectRoadWarnings(segments, startPt, subroute->m_baseDistance, getMwmId, roadWarnings);
+      CollectRoadWarnings(segments, startPt, subroute->m_baseDistance, roadWarnings);
       if (m_currentRouterType == RouterType::Vehicle)
         CollectTrafficLights(segments, startPt, trafficLights);
     }
@@ -1198,22 +1205,25 @@ bool RoutingManager::TryTapOnAlternativeRoute(m2::PointD const & mercator, doubl
       if (i == result.m_activeIdx)
         continue;
 
-      auto const & segs = result.m_routes[i].GetRouteSegments();
-      for (size_t j = 1; j < segs.size(); ++j)
+      std::optional<m2::PointD> prev;
+      result.m_routes[i].ForEachPoint([&](geometry::PointWithAltitude const & p)
       {
-        auto const & p1 = segs[j - 1].GetJunction().GetPoint();
-        auto const & p2 = segs[j].GetJunction().GetPoint();
-        if (!m2::RectD(p1, p2).Intersect(tapRect))
-          continue;
-
-        m2::ParametrizedSegment<m2::PointD> seg(p1, p2);
-        double const distSq = seg.SquaredDistanceToPoint(mercator);
-        if (distSq < bestSq)
+        if (prev)
         {
-          bestSq = distSq;
-          targetIdx = i;
+          auto const & p2 = p.GetPoint();
+          if (m2::RectD(*prev, p2).IsIntersect(tapRect))
+          {
+            m2::ParametrizedSegment<m2::PointD> seg(*prev, p2);
+            double const distSq = seg.SquaredDistanceToPoint(mercator);
+            if (distSq < bestSq)
+            {
+              bestSq = distSq;
+              targetIdx = i;
+            }
+          }
         }
-      }
+        prev = p.GetPoint();
+      });
     }
   });
 

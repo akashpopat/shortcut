@@ -52,7 +52,8 @@ void FillSubroutesInfo(Route & route, vector<turns::TurnItem> const & turns = kT
 
 UNIT_TEST(FollowingInfoProvidesRoadShieldsForUnannotatedLink)
 {
-  Route route(kTestRoute.begin(), kTestRoute.end());
+  Route route;
+  route.SetGeometry(kTestRoute.begin(), kTestRoute.end());
   vector<RouteSegment::RoadNameInfo> names(kTestSegments.size());
   names.back() = RouteSegment::RoadNameInfo("Storoveien", "150;Ring 3", "", "", "", true);
   names.back().m_highwayClass = ftypes::HighwayClass::Trunk;
@@ -82,7 +83,7 @@ public:
   DummyRouter(size_t & buildCounter, vector<turns::TurnItem> const & turns = kTestTurnsReachOnly)
     : m_buildCount(buildCounter)
   {
-    m_route = Route(kTestRoute.begin(), kTestRoute.end());
+    m_route.SetGeometry(kTestRoute.begin(), kTestRoute.end());
     if (!turns.empty())
       FillSubroutesInfo(m_route, turns);
   }
@@ -125,7 +126,8 @@ public:
                                   bool /* adjust */, RouterDelegate const & /* delegate */,
                                   RoutesResult & result) override
   {
-    Route route(kTestRoute.begin(), kTestRoute.end());
+    Route route;
+    route.SetGeometry(kTestRoute.begin(), kTestRoute.end());
     FillSubroutesInfo(route);
     result.MakeFrom(GetName(), Route(route));
     result.m_routes.emplace_back(std::move(static_cast<RouteBase &>(route)));
@@ -158,7 +160,8 @@ public:
                                   RoutesResult & result) override
   {
     TEST_LESS(m_returnCodesIdx, m_returnCodes.size(), ());
-    Route route(m_route.begin(), m_route.end());
+    Route route;
+    route.SetGeometry(m_route.begin(), m_route.end());
     FillSubroutesInfo(route);
     result.MakeFrom(GetName(), std::move(route));
     return m_returnCodes[m_returnCodesIdx++];
@@ -554,7 +557,8 @@ UNIT_CLASS_TEST(AsyncGuiThreadTestWithRoutingSession, TestFollowingTurnIdentityA
   {
     InitRoutingSession();
 
-    Route masterRoute(routePoints.begin(), routePoints.end());
+    Route masterRoute;
+    masterRoute.SetGeometry(routePoints.begin(), routePoints.end());
     vector<RouteSegment> routeSegments;
     RouteSegmentsFrom({}, routePoints, turns, {}, routeSegments);
     FillSegmentInfo({1.0, 2.0, 3.0, 4.0, 5.0}, routeSegments);
@@ -627,7 +631,8 @@ UNIT_CLASS_TEST(AsyncGuiThreadTestWithRoutingSession, TestRoundaboutEntranceUses
   {
     InitRoutingSession();
 
-    Route masterRoute(routePoints.begin(), routePoints.end());
+    Route masterRoute;
+    masterRoute.SetGeometry(routePoints.begin(), routePoints.end());
     vector<RouteSegment> routeSegments;
     RouteSegmentsFrom({}, routePoints, turns, names, routeSegments);
     FillSegmentInfo({1.0, 2.0, 3.0, 4.0, 5.0, 6.0}, routeSegments);
@@ -723,7 +728,8 @@ UNIT_CLASS_TEST(AsyncGuiThreadTestWithRoutingSession, TestFollowingInfoReference
   {
     InitRoutingSession();
 
-    Route masterRoute(routePoints.begin(), routePoints.end());
+    Route masterRoute;
+    masterRoute.SetGeometry(routePoints.begin(), routePoints.end());
     vector<RouteSegment> routeSegments;
     RouteSegmentsFrom({}, routePoints, turns, names, routeSegments);
     FillSegmentInfo({1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0}, routeSegments);
@@ -819,7 +825,8 @@ UNIT_CLASS_TEST(AsyncGuiThreadTestWithRoutingSession, TestRouteStepsKeepRoundabo
   {
     InitRoutingSession();
 
-    Route masterRoute(routePoints.begin(), routePoints.end());
+    Route masterRoute;
+    masterRoute.SetGeometry(routePoints.begin(), routePoints.end());
     vector<RouteSegment> routeSegments;
     RouteSegmentsFrom({}, routePoints, turns, names, routeSegments);
     FillSegmentInfo({1.0, 2.0, 3.0, 4.0, 5.0, 6.0}, routeSegments);

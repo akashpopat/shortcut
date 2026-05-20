@@ -378,6 +378,8 @@ private:
   };
   using RoadWarningsCollection = std::map<routing::RoutingOptions::Option, std::vector<RoadInfo>>;
 
+  MwmSet::MwmId GetMwmId(routing::NumMwmId numMwmId) const;
+
   /// \brief Renders every route in |result| via drape subroutes. The active alternative
   /// (result.m_activeIdx) is drawn with normal styling; the rest are dimmed. Also creates
   /// road-warning marks for the active route.
@@ -391,11 +393,10 @@ private:
                          RoadWarningsCollection & roadWarnings,
                          std::vector<std::pair<m2::PointD, FeatureID>> & trafficLights);
 
-  using GetMwmIdFn = std::function<MwmSet::MwmId(routing::NumMwmId numMwmId)>;
   void CollectFeaturesAlongRoute(std::vector<routing::RouteSegment> const & segments, m2::PointD const & startPt,
                                  uint32_t featureType, std::vector<std::pair<m2::PointD, FeatureID>> & outFeatures);
   void CollectRoadWarnings(std::vector<routing::RouteSegment> const & segments, m2::PointD const & startPt,
-                           double baseDistance, GetMwmIdFn const & getMwmIdFn, RoadWarningsCollection & roadWarnings);
+                           double baseDistance, RoadWarningsCollection & roadWarnings);
   void CreateRoadWarningMarks(RoadWarningsCollection && roadWarnings);
   void CollectTrafficLights(std::vector<routing::RouteSegment> const & segments, m2::PointD const & startPt,
                             std::vector<std::pair<m2::PointD, FeatureID>> & trafficLights);
