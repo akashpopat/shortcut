@@ -57,6 +57,8 @@ public:
   void SetGuidesTracks(GuidesTracks && guides);
   /// Interrupt routing and clear buffers
   void ClearState();
+  /// Forward to the underlying IRouter. See IRouter::SwapAltRouteToActive.
+  void SwapAltRouteToActive();
 
   /// Forwards to the underlying IRouter.
   /// @return false (no projection) also if there is no router or a route is being calculated.
