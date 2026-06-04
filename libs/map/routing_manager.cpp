@@ -30,6 +30,7 @@
 #include "drape_frontend/drape_engine.hpp"
 #include "drape_frontend/route_renderer.hpp"
 #include "drape_frontend/route_shape.hpp"
+#include "drape_frontend/visual_params.hpp"
 
 #include "routing_common/num_mwm_id.hpp"
 #include "routing_common/car_model.hpp"
@@ -996,7 +997,7 @@ bool RoutingManager::InsertRoute(RoutesResult const & result)
   InsertSingleRoute(result.GetActive(), true /* isActive */, 10.0 /* depthOffset */, transitRouteDisplay, roadWarnings,
                     trafficLights);
 
-  if (!isFollowing && m_currentRouterType != RouterType::Ruler)
+  if (!isFollowing && m_currentRouterType != RouterType::Ruler && result.m_routes.size() >= 2)
     CreateRouteAltMarks(result);
 
   {
@@ -1167,7 +1168,7 @@ bool RoutingManager::TryTapOnAlternativeRoute(m2::PointD const & mercator, doubl
   // Pixel-radius for the tap area. Matches the visual half-width the routes are drawn with;
   // closer than this and we treat the tap as hitting that polyline.
   double constexpr kTapPixels = 16.0;
-  double const tapMerc = kTapPixels * mercatorPerPixel;
+  double const tapMerc = kTapPixels * df::VisualParams::Instance().GetVisualScale() * mercatorPerPixel;
   double const tapMercSq = tapMerc * tapMerc;
   m2::RectD tapRect(mercator, mercator);
   tapRect.Inflate(tapMerc, tapMerc);
