@@ -167,7 +167,7 @@ std::vector<ArrowBorders> CalculateArrowBorders(m2::RectD screenRect, double scr
   size_t constexpr kAverageArrowsCount = 10;
   std::vector<ArrowBorders> newArrowBorders;
   newArrowBorders.reserve(kAverageArrowsCount);
-  auto const & polyline = subroute->m_polyline;
+  m2::PolylineDistanceScanner<double> pointByDist(subroute->m_polyline);
   for (size_t i = 0; i < turns.size(); i++)
   {
     ArrowBorders arrowBorders;
@@ -181,14 +181,14 @@ std::vector<ArrowBorders> CalculateArrowBorders(m2::RectD screenRect, double scr
       continue;
     }
 
-    m2::PointD pt = polyline.GetPointByDistance(arrowBorders.m_startDistance);
+    m2::PointD pt = pointByDist.GetPointByDistance(arrowBorders.m_startDistance);
     if (screenRect.IsPointInside(pt))
     {
       newArrowBorders.push_back(arrowBorders);
       continue;
     }
 
-    pt = polyline.GetPointByDistance(arrowBorders.m_endDistance);
+    pt = pointByDist.GetPointByDistance(arrowBorders.m_endDistance);
     if (screenRect.IsPointInside(pt))
     {
       newArrowBorders.push_back(arrowBorders);
@@ -339,9 +339,10 @@ void RouteRenderer::UpdatePreview(ScreenBase const & screen)
     if (circlesCount == 0)
       circlesCount = 1;
     double const distDelta = segmentLen / circlesCount;
+    m2::PolylineDistanceScanner<double> pointByDist(polyline);
     for (double d = distDelta * 0.5; d < segmentLen; d += distDelta)
     {
-      m2::PointD const pt = polyline.GetPointByDistance(d);
+      m2::PointD const pt = pointByDist.GetPointByDistance(d);
       m2::RectD const circleRect(pt.x - radiusMercator, pt.y - radiusMercator, pt.x + radiusMercator,
                                  pt.y + radiusMercator);
       if (!screen.ClipRect().IsIntersect(circleRect))
