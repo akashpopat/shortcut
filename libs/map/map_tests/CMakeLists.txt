@@ -8,6 +8,7 @@ set(SRC
   countries_names_tests.cpp
   extrapolator_tests.cpp
   feature_getters_tests.cpp
+  framework_viewport_tests.cpp
   indoor_manager_tests.cpp
   indoor_real_data_tests.cpp
   indoor_scan_tests.cpp

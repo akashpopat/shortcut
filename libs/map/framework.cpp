@@ -101,6 +101,7 @@
 #include "defines.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 using namespace location;
 using namespace routing;
@@ -1100,9 +1101,15 @@ m2::PointD Framework::GetVisiblePixelCenter() const
   return m_visibleViewport.Center();
 }
 
-m2::PointD const & Framework::GetViewportCenter() const
+m2::PointD Framework::GetViewportCenter() const
 {
-  return m_currentModelView.GetOrg();
+  ASSERT(m_visibleViewport.IsValid(), ("Set by OnSize() from CreateDrapeEngine()"));
+  auto pt = P3dtoG(GetVisiblePixelCenter());
+  // Wrap longitude into the canonical Mercator range [-180, 180), e.g. past the antimeridian.
+  pt.x = std::remainder(pt.x, 360.0);
+  if (pt.x == 180.0)
+    pt.x = -180.0;
+  return pt;
 }
 
 void Framework::SetViewportCenter(m2::PointD const & pt, int zoomLevel /* = -1 */, bool isAnim /* = true */,
