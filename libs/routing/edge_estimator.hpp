@@ -8,6 +8,7 @@
 #include "geometry/latlon.hpp"
 #include "geometry/point_with_altitude.hpp"
 
+#include <algorithm>
 #include <memory>
 #include <optional>
 
@@ -42,14 +43,20 @@ public:
   };
 
   /// \brief Calculation strategy. Normal — full road model (speed, traffic, penalties, climb).
-  /// Shortest — the estimator's per-segment weight becomes distance-only (uses GetMaxWeightSpeedMpS()
-  /// as the constant divisor so the A* heuristic stays admissible); non-segment penalties applied at
-  /// the graph layer (u-turn, ferry, etc. in IndexGraph::CalcEdgeWeight) still take effect. Used to
-  /// compute a "shortest path" alternative alongside the normal route.
+  /// DistanceBiased — roads whose Normal weight speed is at or above the per-vehicle
+  /// |distanceBiasCapSpeedKMpH| are ranked purely by distance (weight = distance / cap), while
+  /// slower roads keep their Normal weight, so the search yields the shortest chain of reasonable
+  /// roads without gaining from segments the model considers unreasonably slow (tracks, footways,
+  /// steps, bad surfaces — see issue #12953). Weights never drop below distance / cap and thus
+  /// below distance / GetMaxWeightSpeedMpS(), so CalcHeuristic() stays admissible and may even
+  /// divide by the cap where no faster-priced edges exist (see |tightAllowed| there).
+  /// Non-segment penalties applied at the graph layer (u-turn, ferry, etc. in
+  /// IndexGraph::CalculateEdgeWeight) still take effect. Used to compute a reasonable,
+  /// distance-biased alternative alongside the normal route.
   enum class Strategy
   {
     Normal,
-    Shortest
+    DistanceBiased
   };
 
   /**
@@ -57,15 +64,25 @@ public:
    *
    * @param vehicleType The vehicle type.
    * @param maxWeightSpeedKMpH The maximum speed for the vehicle on a road.
+   * @param distanceBiasCapSpeedKMpH Roads at or above this weight speed tie by distance under
+   * Strategy::DistanceBiased, see ApplyStrategy().
    * @param offroadSpeedKMpH The maximum speed for the vehicle on an off-road link.
    * @param dataSourcePtr
    * @param numMwmIds
    */
-  EdgeEstimator(VehicleType vehicleType, double maxWeightSpeedKMpH, SpeedKMpH const & offroadSpeedKMpH,
-                DataSource * dataSourcePtr = nullptr, std::shared_ptr<NumMwmIds> numMwmIds = nullptr);
+  EdgeEstimator(VehicleType vehicleType, double maxWeightSpeedKMpH, double distanceBiasCapSpeedKMpH,
+                SpeedKMpH const & offroadSpeedKMpH, DataSource * dataSourcePtr = nullptr,
+                std::shared_ptr<NumMwmIds> numMwmIds = nullptr);
   virtual ~EdgeEstimator() = default;
 
-  void SetStrategy(Strategy strategy) { m_strategy = strategy; }
+  /// |tightHeuristicAllowed| == false keeps CalcHeuristic() on the loose max-speed bound even under
+  /// DistanceBiased. Needed when guides are attached: guides edges are priced at max speed
+  /// (see GuidesGraph::CalcSegmentWeight), i.e. cheaper per meter than the cap.
+  void SetStrategy(Strategy strategy, bool tightHeuristicAllowed = true)
+  {
+    m_strategy = strategy;
+    m_tightHeuristicAllowed = tightHeuristicAllowed;
+  }
   Strategy GetStrategy() const { return m_strategy; }
 
   /**
@@ -78,10 +95,17 @@ public:
    * close as possible to the actual cost, without violating the aforementioned requirement.
    *
    * @param from The start point for the part of the route for which the heuristic is to be calculated.
+   * Under Strategy::DistanceBiased every estimator weight is >= distance / cap, so when the caller
+   * guarantees the search sees no edges priced by other models (leap edges and precomputed cross-mwm
+   * weights in WorldGraphMode::LeapsOnly, guides edges — see SetStrategy), `tightAllowed` == true
+   * divides by the cap instead, keeping the heuristic admissible while much tighter.
+   *
+   * @param from The start point for the part of the route for which the heuristic is to be calculated.
    * @param to The destination point for the part of the route for which the heuristic is to be calculated.
+   * @param tightAllowed Whether the tight DistanceBiased bound may be used (see above).
    * @return The heuristic, expressed as travel time in seconds.
    */
-  double CalcHeuristic(ms::LatLon const & from, ms::LatLon const & to) const;
+  double CalcHeuristic(ms::LatLon const & from, ms::LatLon const & to, bool tightAllowed = false) const;
 
   /**
    * @brief Estimates travel time between two points along a leap (fake) edge using real features.
@@ -92,12 +116,10 @@ public:
    * Note 1. The result of the method should be used if it is necessary to add a leap (fake) edge
    * (`from`, `to`) in road graph.
    *
-   * Note 2. The result of the method should be less or equal to `CalcHeuristic(from, to)`.
+   * Note 2. In WorldGraphMode::LeapsOnly, `CalcHeuristic(from, to)` must be less than or equal to
+   * this result. The loose max-speed heuristic used in that mode provides this bound.
    *
    * Note 3. It is assumed here that `CalcLeapWeight(p1, p2) == CalcLeapWeight(p2, p1)`.
-   *
-   * @todo Note 2 looks like a typo, presumably the result of this method should be no less than the
-   * heuristic (otherwise the heuristic might not satisfy the requirements of A*).
    *
    * @param from The start point.
    * @param to The destination point.
@@ -220,10 +242,21 @@ protected:
   double m_defaultPenalty = 0.0;
   ankerl::unordered_dense::map<int, double> m_turnPenaltyMap;
 
+  /// Applies Strategy::DistanceBiased to a Normal |weight|: roads not slower than the cap tie by
+  /// pure distance, slower ones keep their full cost. No-op for Purpose::ETA and Strategy::Normal.
+  double ApplyStrategy(Purpose purpose, double weight, double distanceM) const
+  {
+    if (purpose == Purpose::Weight && m_strategy == Strategy::DistanceBiased)
+      return std::max(weight, distanceM * m_distanceBiasSecPerM);
+    return weight;
+  }
+
 private:
   double const m_maxWeightSpeedMpS;
+  double const m_distanceBiasSecPerM;
   SpeedKMpH const m_offroadSpeedKMpH;
   Strategy m_strategy = Strategy::Normal;
+  bool m_tightHeuristicAllowed = true;
 
   // DataSource * m_dataSourcePtr;
   // std::shared_ptr<NumMwmIds> m_numMwmIds;

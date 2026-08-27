@@ -153,7 +153,8 @@ public:
   // maxSpeedKMpH doesn't matter, but should be greater then any road speed in all tests.
   // offroadSpeedKMpH doesn't matter, but should be > 0 and <= maxSpeedKMpH.
   explicit WeightedEdgeEstimator(std::map<Segment, double> const & segmentWeights)
-    : EdgeEstimator(VehicleType::Count, 1e10 /* maxSpeedKMpH */, 1.0 /* offroadSpeedKMpH */)
+    : EdgeEstimator(VehicleType::Count, 1e10 /* maxSpeedKMpH */, 1e10 /* distanceBiasCapSpeedKMpH */,
+                    1.0 /* offroadSpeedKMpH */)
     , m_segmentWeights(segmentWeights)
   {}
 
