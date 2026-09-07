@@ -383,8 +383,8 @@ void IndexRouter::SetGuides(GuidesTracks && guides)
 }
 
 RouterResultCode IndexRouter::CalculateRoute(Checkpoints const & checkpoints, m2::PointD const & startDirection,
-                                             bool adjustToPrevRoute, RouterDelegate const & delegate,
-                                             RoutesResult & result)
+                                             bool adjustToPrevRoute, bool needAlternatives,
+                                             RouterDelegate const & delegate, RoutesResult & result)
 {
   auto const & startPoint = checkpoints.GetStart();
   auto const & finalPoint = checkpoints.GetFinish();
@@ -426,8 +426,9 @@ RouterResultCode IndexRouter::CalculateRoute(Checkpoints const & checkpoints, m2
       // EdgeEstimator::CalcHeuristic). Non-transit profiles get a distance-biased alternative.
       // Transit has no alternative (route is fixed by the transit network).
       double const altMaxDistanceM = m_vehicleType == VehicleType::Car ? 300'000.0 : 100'000.0;
-      if ((code == RouterResultCode::NoError || code == RouterResultCode::HasWarnings) && !delegate.IsCancelled() &&
-          m_vehicleType != VehicleType::Transit && mercator::DistanceOnEarth(startPoint, finalPoint) <= altMaxDistanceM)
+      if (needAlternatives && (code == RouterResultCode::NoError || code == RouterResultCode::HasWarnings) &&
+          !delegate.IsCancelled() && m_vehicleType != VehicleType::Transit &&
+          mercator::DistanceOnEarth(startPoint, finalPoint) <= altMaxDistanceM)
       {
         // Save the Normal route's adjust-cache; the Shortest computation would overwrite it.
         auto savedLastRoute = std::move(m_lastRoute);

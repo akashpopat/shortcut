@@ -38,7 +38,7 @@ public:
   string GetName() const override { return "Dummy"; }
   void SetGuides(GuidesTracks && /* guides */) override {}
   RouterResultCode CalculateRoute(Checkpoints const & checkpoints, m2::PointD const & startDirection,
-                                  bool adjustToPrevRoute, RouterDelegate const & delegate,
+                                  bool adjustToPrevRoute, bool needAlternatives, RouterDelegate const & delegate,
                                   RoutesResult & result) override
   {
     Route route;
@@ -104,8 +104,8 @@ public:
   string GetName() const override { return "Blocking"; }
   void SetGuides(GuidesTracks && /* guides */) override {}
   RouterResultCode CalculateRoute(Checkpoints const & checkpoints, m2::PointD const & /* startDirection */,
-                                  bool /* adjustToPrevRoute */, RouterDelegate const & /* delegate */,
-                                  RoutesResult & result) override
+                                  bool /* adjustToPrevRoute */, bool /* needAlternatives */,
+                                  RouterDelegate const & /* delegate */, RoutesResult & result) override
   {
     {
       unique_lock<mutex> lk(m_state.m_lock);
@@ -191,7 +191,7 @@ UNIT_CLASS_TEST(AsyncGuiThreadTest, RouteIdsAdvanceForEachBuild)
   auto const calculate = [&async, &checkpoints](DummyRoutingCallbacks & callbacks)
   {
     async.CalculateRoute(checkpoints, {3, 4} /* direction */, false /* adjustToPrevRoute */,
-                         bind(ref(callbacks), _1, _2), nullptr /* needMoreMapsCallback */,
+                         true /* needAlternatives */, bind(ref(callbacks), _1, _2), nullptr /* needMoreMapsCallback */,
                          nullptr /* removeRouteCallback */, nullptr /* progressCallback */);
     callbacks.WaitFinish();
   };
@@ -230,7 +230,7 @@ UNIT_CLASS_TEST(AsyncGuiThreadTest, NoRoadGraphProjectionWhileCalculating)
   TEST_EQUAL(state.GetProjectionCalls(), 1, ());
 
   async.CalculateRoute(Checkpoints({1, 2} /* start */, {5, 6} /* finish */), direction, false /* adjustToPrevRoute */,
-                       bind(ref(callbacks), _1, _2), nullptr /* needMoreMapsCallback */,
+                       true /* needAlternatives */, bind(ref(callbacks), _1, _2), nullptr /* needMoreMapsCallback */,
                        nullptr /* removeRouteCallback */, nullptr /* progressCallback */);
   state.WaitCalculationStarted();
 
@@ -261,8 +261,9 @@ UNIT_CLASS_TEST(AsyncGuiThreadTest, NoAltRouteSwapWhileCalculating)
   TEST_EQUAL(state.GetSwapAltCalls(), 1, ());
 
   async.CalculateRoute(Checkpoints({1, 2} /* start */, {5, 6} /* finish */), {3, 4} /* direction */,
-                       false /* adjustToPrevRoute */, bind(ref(callbacks), _1, _2), nullptr /* needMoreMapsCallback */,
-                       nullptr /* removeRouteCallback */, nullptr /* progressCallback */);
+                       false /* adjustToPrevRoute */, true /* needAlternatives */, bind(ref(callbacks), _1, _2),
+                       nullptr /* needMoreMapsCallback */, nullptr /* removeRouteCallback */,
+                       nullptr /* progressCallback */);
   state.WaitCalculationStarted();
 
   // The routing thread owns the router's adjust cache now.
