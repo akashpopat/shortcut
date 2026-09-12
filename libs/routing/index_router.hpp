@@ -3,6 +3,7 @@
 #include "routing/base/astar_algorithm.hpp"
 #include "routing/base/routing_result.hpp"
 #include "routing/data_source.hpp"
+#include "routing/edge_estimator.hpp"
 #include "routing/features_road_graph.hpp"
 #include "routing/guides_connections.hpp"
 #include "routing/nearest_edge_finder.hpp"
@@ -321,6 +322,9 @@ private:
   /// A major refactoring is needed, but IndexRouer becomes stateless (is a plus).
   std::unique_ptr<SegmentedRoute> m_lastAltRoute;
   std::unique_ptr<FakeEdgesContainer> m_lastAltFakeEdges;
+  // Strategy of the route variant the user follows, flipped by SwapAltRouteToActive and reset by
+  // ClearState. Adjustments and full rebuilds use it, see issue #13205.
+  EdgeEstimator::Strategy m_activeStrategy = EdgeEstimator::Strategy::Normal;
 
   // If a ckeckpoint is near to the guide track we need to build route through this track.
   GuidesConnections m_guides;
