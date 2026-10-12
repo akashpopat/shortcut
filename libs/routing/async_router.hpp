@@ -60,7 +60,8 @@ public:
   /// Interrupt routing and clear buffers
   void ClearState();
   /// Forward to the underlying IRouter. See IRouter::SwapAltRouteToActive.
-  void SwapAltRouteToActive();
+  /// Refuses pending/running calculations and result IDs that do not match the cached adjustment state.
+  bool SwapAltRouteToActive(uint64_t routesId);
 
   /// Forwards to the underlying IRouter.
   /// @return false (no projection) also if there is no router or a route is being calculated.
@@ -135,6 +136,9 @@ private:
   /// True while the routing thread uses |m_router| for a calculation without holding |m_guard|.
   bool m_isCalculating = false;
   bool m_needAlternatives = true;
+  /// Id of the valid result represented by the router's adjustment caches. Requests and state
+  /// clearing invalidate it immediately; only successful completion can publish a nonzero id.
+  uint64_t m_cachedRoutesId = 0;
   std::shared_ptr<RouterDelegateProxy> m_delegateProxy;
   std::shared_ptr<AbsentRegionsFinder> m_absentRegionsFinder;
   std::shared_ptr<IRouter> m_router;

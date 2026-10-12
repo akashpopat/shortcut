@@ -178,6 +178,7 @@ void AsyncRouter::SetRouter(std::unique_ptr<IRouter> && router, std::unique_ptr<
 
   m_router = std::move(router);
   m_absentRegionsFinder = std::move(finder);
+  m_cachedRoutesId = 0;
 }
 
 void AsyncRouter::CalculateRoute(Checkpoints const & checkpoints, m2::PointD const & direction, bool adjustToPrevRoute,
@@ -192,6 +193,7 @@ void AsyncRouter::CalculateRoute(Checkpoints const & checkpoints, m2::PointD con
   m_startDirection = direction;
   m_adjustToPrevRoute = adjustToPrevRoute;
   m_needAlternatives = needAlternatives;
+  m_cachedRoutesId = 0;
 
   ResetDelegate();
 
@@ -213,18 +215,23 @@ void AsyncRouter::ClearState()
   unique_lock ul(m_guard);
 
   m_clearState = true;
+  m_cachedRoutesId = 0;
   m_threadCondVar.notify_one();
 
   ResetDelegate();
 }
 
-void AsyncRouter::SwapAltRouteToActive()
+bool AsyncRouter::SwapAltRouteToActive(uint64_t routesId)
 {
   lock_guard ul(m_guard);
-  // Called on the GUI thread. A running calculation uses the router's adjust cache on the routing
-  // thread without holding |m_guard| and replaces it with its own result, so leave it alone.
-  if (m_router && !m_isCalculating)
-    m_router->SwapAltRouteToActive();
+  // Requests invalidate the generation before the worker can touch its caches. Only a successful
+  // completion republishes it together with the idle state.
+  if (!m_router || routesId == 0 || routesId != m_cachedRoutesId)
+    return false;
+
+  ASSERT(!m_isCalculating, ());
+  m_router->SwapAltRouteToActive();
+  return true;
 }
 
 // static
@@ -322,6 +329,7 @@ void AsyncRouter::CalculateRoute()
     checkpoints = m_checkpoints;
     startDirection = m_startDirection;
     adjustToPrevRoute = m_adjustToPrevRoute;
+    needAlternatives = m_needAlternatives;
     delegateProxy = m_delegateProxy;
     router = m_router;
     absentRegionsFinder = m_absentRegionsFinder;
@@ -330,7 +338,6 @@ void AsyncRouter::CalculateRoute()
     router->SetGuides(std::move(m_guides));
     m_guides.clear();
     m_isCalculating = true;
-    needAlternatives = m_needAlternatives;
   }
 
   // The search for absent regions borrows the delegate: join it on every exit before releasing |delegateProxy|.
@@ -349,10 +356,15 @@ void AsyncRouter::CalculateRoute()
 
   try
   {
-    // The routing thread stops using the router when this scope is left, normally or by an exception.
-    SCOPE_GUARD(routerIdle, [this]
+    bool completed = false;
+    // Publish the cache generation together with the idle state. A failed or superseded request
+    // cannot safely associate the old displayed alternatives with the router's current caches.
+    SCOPE_GUARD(routerIdle, [&]
     {
       lock_guard ul(m_guard);
+      bool const cacheIsValid = completed && code == RouterResultCode::NoError && result->IsValid() &&
+                                m_delegateProxy == delegateProxy && !m_clearState;
+      m_cachedRoutesId = cacheIsValid ? routeId : 0;
       m_isCalculating = false;
     });
 
@@ -374,6 +386,7 @@ void AsyncRouter::CalculateRoute()
     LogCode(code, elapsedSec);
     if (result->IsValid())
       LOG(LINFO, ("ETA:", result->GetActive().GetTotalTimeSec(), "sec."));
+    completed = true;
   }
   catch (RootException const & e)
   {
