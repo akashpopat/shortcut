@@ -483,6 +483,69 @@ UNIT_TEST(DownloadChunks)
   }
 }
 
+UNIT_TEST(HttpRequest_EmptyUrls_Fails)
+{
+  string const kFileName = "http_empty_urls_test_file";
+  DeleteTempDownloadFiles();
+
+  DownloadObserver observer;
+  std::unique_ptr<HttpRequest> const request{
+      HttpRequest::GetFile({}, kFileName, kBigFileSize, bind(&DownloadObserver::OnDownloadFinish, &observer, _1),
+                           bind(&DownloadObserver::OnDownloadProgress, &observer, _1))};
+  TEST(request, ());
+  TEST_EQUAL(request->GetStatus(), DownloadStatus::InProgress, ("Completion must be deferred"));
+  QCoreApplication::exec();
+  observer.TestFailed();
+  FinishDownloadFail(kFileName);
+}
+
+UNIT_TEST(HttpRequest_EmptyUrls_CancelBeforeCompletion)
+{
+  string const kFileName = "http_empty_urls_cancel_test_file";
+  DeleteTempDownloadFiles();
+
+  bool finished = false;
+  {
+    std::unique_ptr<HttpRequest> const request(
+        HttpRequest::GetFile({}, kFileName, kBigFileSize, [&](HttpRequest &) { finished = true; }));
+    TEST(request, ());
+  }
+  // FIFO posting drains the canceled completion before quitting the event loop.
+  auto const posted = platform::GuiThread().Push([] { QCoreApplication::quit(); });
+  TEST(posted.m_isSuccess, ());
+  QCoreApplication::exec();
+  TEST(!finished, ("Cancelled request must not notify its owner"));
+  TEST(!Platform::IsFileExistsByFullPath(kFileName + DOWNLOADING_FILE_EXTENSION), ());
+  TEST(!Platform::IsFileExistsByFullPath(kFileName + RESUME_FILE_EXTENSION), ());
+}
+
+UNIT_TEST(HttpRequest_ResumeCompletedChunks_Finishes)
+{
+  string const kFileName = "http_resume_complete_test_file";
+  DeleteTempDownloadFiles();
+  {
+    FileWriter writer(kFileName + DOWNLOADING_FILE_EXTENSION);
+    writer.Write("Test1", 5);
+  }
+  ChunksDownloadStrategy strategy({kTestUrl1});
+  strategy.AddChunk({0, 4}, ChunksDownloadStrategy::CHUNK_COMPLETE);
+  strategy.SaveChunks(5, kFileName + RESUME_FILE_EXTENSION);
+
+  bool finished = false;
+  std::unique_ptr<HttpRequest> const request(HttpRequest::GetFile({kTestUrl1}, kFileName, 5, [&](HttpRequest & req)
+  {
+    TEST_EQUAL(req.GetStatus(), DownloadStatus::Completed, ());
+    finished = true;
+    QCoreApplication::quit();
+  }));
+  TEST(request, ());
+  TEST(!finished, ("Completion must be deferred"));
+  QCoreApplication::exec();
+  TEST(finished, ());
+  TEST_EQUAL(ReadFileAsString(kFileName), "Test1", ());
+  FinishDownloadSuccess(kFileName);
+}
+
 namespace
 {
 int64_t constexpr beg1 = 123, end1 = 1230, beg2 = 44000, end2 = 47683;

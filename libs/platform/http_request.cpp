@@ -1,6 +1,7 @@
 #include "platform/http_request.hpp"
 
 #include "platform/chunks_download_strategy.hpp"
+#include "platform/gui_thread.hpp"
 #include "platform/http_thread_callback.hpp"
 #include "platform/platform.hpp"
 
@@ -15,6 +16,7 @@
 #include "base/assert.hpp"
 #include "base/logging.hpp"
 
+#include <atomic>
 #include <list>
 #include <memory>
 
@@ -121,6 +123,9 @@ class FileHttpRequest
   typedef std::pair<HttpThread *, int64_t> ThreadHandleT;
   typedef std::list<ThreadHandleT> ThreadsContainerT;
   ThreadsContainerT m_threads;
+
+  // Lets a deferred completion detect that the request was destroyed (cancelled) before it ran.
+  std::shared_ptr<std::atomic<bool>> m_alive = std::make_shared<std::atomic<bool>>(true);
 
   std::string m_filePath;
   std::unique_ptr<FileWriter> m_writer;
@@ -246,7 +251,12 @@ class FileHttpRequest
     if (m_status == DownloadStatus::InProgress)
       return;
 
-    // 1. Save downloaded chunks if some error occured.
+    FinishDownloading();
+  }
+
+  void FinishDownloading()
+  {
+    // 1. Save downloaded chunks if some error occurred.
     if (m_status == DownloadStatus::Failed || m_status == DownloadStatus::FileNotFound)
       SaveResumeChunks();
 
@@ -265,6 +275,19 @@ class FileHttpRequest
 
     // 4. Finish downloading.
     m_onFinish(*this);
+  }
+
+  void CompleteLater(DownloadStatus status)
+  {
+    // Complete after the caller has taken ownership, like the transport callbacks.
+    auto const posted = platform::GuiThread().Push([this, alive = m_alive, status]
+    {
+      if (!alive->load(std::memory_order_acquire))
+        return;
+      m_status = status;
+      FinishDownloading();
+    });
+    CHECK(posted.m_isSuccess, (m_filePath));
   }
 
   void CloseWriter()
@@ -289,8 +312,6 @@ public:
     , m_filePath(filePath)
     , m_doCleanProgressFiles(doCleanProgressFiles)
   {
-    ASSERT(!urls.empty(), ());
-
     // Load resume downloading information.
     m_progress.m_bytesDownloaded = m_strategy.LoadOrInitChunks(m_filePath + RESUME_FILE_EXTENSION, fileSize, chunkSize);
     m_progress.m_bytesTotal = fileSize;
@@ -315,11 +336,17 @@ public:
     // Assign here, because previous functions can throw an exception.
     m_writer.swap(writer);
     Platform::DisableBackupForFile(filePath + DOWNLOADING_FILE_EXTENSION);
-    StartThreads();
+    auto const result = StartThreads();
+    if (result == ChunksDownloadStrategy::EDownloadFailed)
+      CompleteLater(DownloadStatus::Failed);
+    else if (result == ChunksDownloadStrategy::EDownloadSucceeded)
+      CompleteLater(DownloadStatus::Completed);
   }
 
   virtual ~FileHttpRequest()
   {
+    m_alive->store(false, std::memory_order_release);
+
     // Do safe delete with removing from list in case if DeleteNativeHttpThread
     // can produce final notifications to this->OnFinish().
     while (!m_threads.empty())
