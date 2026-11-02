@@ -286,6 +286,34 @@ UNIT_CLASS_TEST(Runner, Bookmarks_ExportKML)
   TEST(base::GetFileSize(fileName, dummy), ());
 }
 
+UNIT_CLASS_TEST(Runner, Bookmarks_DeleteEditedTrack)
+{
+  BookmarkManager bmManager(BM_CALLBACKS);
+  bmManager.EnableTestMode(true);
+
+  auto const catId = bmManager.CreateBookmarkCategory("cat", false /* autoSave */);
+  kml::TrackId trackId;
+  {
+    kml::TrackData trackData;
+    trackData.m_layers.push_back(kml::TrackLayer());
+    trackData.m_geometry.AddLine({{{0.0, 0.0}, 1}, {{1.0, 0.0}, 2}});
+    trackData.m_geometry.AddTimestamps({});
+
+    auto es = bmManager.GetEditSession();
+    trackId = es.CreateTrack(std::move(trackData))->GetId();
+    es.AttachTrack(trackId, catId);
+  }
+
+  // The pending update of a deleted track must be dropped, not applied when the session ends.
+  {
+    auto es = bmManager.GetEditSession();
+    es.GetTrackForEdit(trackId)->SetName("edited");
+    es.DeleteTrack(trackId);
+  }
+  TEST(bmManager.GetTrack(trackId) == nullptr, ());
+  TEST(bmManager.GetTrackIds(catId).empty(), ());
+}
+
 namespace
 {
 void DeleteCategoryFiles(vector<string> const & arrFiles)
