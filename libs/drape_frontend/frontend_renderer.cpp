@@ -2060,7 +2060,7 @@ void FrontendRenderer::RefreshPivotTransform(ScreenBase const & screen)
 
 void FrontendRenderer::RefreshBgColor()
 {
-  auto const scale = std::min(df::GetDrawTileScale(m_userEventStream.GetCurrentScreen()), scales::GetUpperStyleScale());
+  auto const scale = GetStyleZoom(m_userEventStream.GetCurrentScreen());
   auto const c = dp::Color(drule::rules().GetBgColor(scale), 255);
 
   CHECK(m_context != nullptr, ());
@@ -2086,7 +2086,7 @@ void FrontendRenderer::CheckIsometryMinScale(ScreenBase const & screen)
 void FrontendRenderer::ResolveZoomLevel(ScreenBase const & screen)
 {
   int const prevZoomLevel = m_currentZoomLevel;
-  m_currentZoomLevel = GetDrawTileScale(screen);
+  m_currentZoomLevel = GetStyleZoom(screen);
   gui::DrapeGui::Instance().GetScaleFpsHelper().SetScale(m_currentZoomLevel);
 
   if (prevZoomLevel != m_currentZoomLevel)

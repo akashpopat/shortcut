@@ -298,6 +298,11 @@ int GetDrawTileScale(m2::RectD const & r)
   return GetDrawTileScale(r, p.GetTileSize(), p.GetVisualScale());
 }
 
+int GetStyleZoom(ScreenBase const & screen)
+{
+  return std::clamp(GetDrawTileScale(screen), 1, scales::GetUpperStyleScale());
+}
+
 void ExtractZoomFactors(ScreenBase const & s, double & zoom, int & index, float & lerpCoef)
 {
   double const zoomLevel = GetZoomLevel(s.GetScale());
