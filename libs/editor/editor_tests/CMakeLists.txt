@@ -12,6 +12,7 @@ set(SRC
   osm_editor_test.cpp
   osm_editor_test.hpp
   review_test.cpp
+  server_api_test.cpp
   ui2oh_test.cpp
   xml_feature_test.cpp
 )
