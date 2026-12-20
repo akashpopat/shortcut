@@ -354,6 +354,7 @@ RouterResultCode IndexRouter::CalculateRoute(Checkpoints const & checkpoints, m2
   try
   {
     SCOPE_GUARD(featureRoadGraphClear, [this] { ClearState(); });
+    m_dataSource.SetCancellable(delegate.GetCancellable());
 
     if (adjustToPrevRoute && m_lastRoute && m_lastFakeEdges && finalPoint == m_lastRoute->GetFinish())
     {
@@ -374,6 +375,10 @@ RouterResultCode IndexRouter::CalculateRoute(Checkpoints const & checkpoints, m2
   }
   catch (RootException const & e)
   {
+    // A map update cancels the calculation, then MwmDataSource throws on the new version.
+    if (delegate.IsCancelled())
+      return RouterResultCode::Cancelled;
+
     LOG(LERROR, ("Can't find path from", mercator::ToLatLon(startPoint), "to", mercator::ToLatLon(finalPoint), ":\n ",
                  e.what()));
     return RouterResultCode::InternalError;
@@ -1147,7 +1152,7 @@ void IndexRouter::PointsOnEdgesSnapping::FillDeadEndsCache(m2::PointD const & po
   m_deadEnds[1].clear();
   RoadsToNearestEdges(point, closestRoads, [this](EdgeProjectionT const & proj)
   {
-    auto const segment = GetSegmentByEdge(proj.first);
+    auto const segment = ConvertEdgeToSegment(*m_router.m_numMwmIds, proj.first);
     return !IsDeadEndCached(segment, true /* isOutgoing */, true /* useRoutingOptions */, m_graph, m_deadEnds[1]);
   }, candidates);
 }
@@ -1166,8 +1171,11 @@ void IndexRouter::PointsOnEdgesSnapping::EraseIfDeadEnd(m2::PointD const & check
     // So the number of checked edges should be minimized as possible.
     // Below a heuristic is used. If the closest to |checkpoint| segment of a feature
     // in forward direction is a dead end all segments of the feature is considered as dead ends.
-    auto const segment = GetSegmentByEdge(Edge::MakeReal(fullRoadInfo.m_featureId, true /* forward */,
-                                                         squaredDistAndIndex.second, junctions[0], junctions[1]));
+    // The scan doesn't keep the mwm alive, and a map update during it deregisters the scanned version:
+    // take the handle (it throws if the versions differ) before any Edge is made of the retained roads.
+    auto const & featureId = fullRoadInfo.m_featureId;
+    Segment const segment(m_router.m_dataSource.GetNumMwmId(featureId.m_mwmId), featureId.m_index,
+                          squaredDistAndIndex.second, true /* forward */);
     return (IsDeadEndCached(segment, true /* isOutgoing */, false /* useRoutingOptions */, m_graph, deadEnds) &&
             m_deadEnds[0].count(segment) == 0);
   });
@@ -1218,15 +1226,6 @@ void IndexRouter::PointsOnEdgesSnapping::RoadsToNearestEdges(m2::PointD const & 
     finder.AddInformationSource(road);
 
   finder.MakeResult(edgeProj, kMaxRoadCandidates);
-}
-
-Segment IndexRouter::PointsOnEdgesSnapping::GetSegmentByEdge(Edge const & edge) const
-{
-  auto const & featureId = edge.GetFeatureId();
-  auto const & info = featureId.m_mwmId.GetInfo();
-  CHECK(info, ());
-  auto const numMwmId = m_router.m_numMwmIds->GetId(info->GetLocalFile().GetCountryFile());
-  return Segment(numMwmId, edge.GetFeatureId().m_index, edge.GetSegId(), edge.IsForward());
 }
 
 // static
@@ -1281,7 +1280,7 @@ bool IndexRouter::PointsOnEdgesSnapping::FindBestSegments(m2::PointD const & che
 
   bestSegments.clear();
   for (auto const & edge : bestEdges)
-    bestSegments.emplace_back(GetSegmentByEdge(edge));
+    bestSegments.emplace_back(ConvertEdgeToSegment(*m_router.m_numMwmIds, edge));
 
   return true;
 }
@@ -1329,7 +1328,7 @@ bool IndexRouter::PointsOnEdgesSnapping::FindBestEdges(m2::PointD const & checkp
   // if they don't match RoutingOptions.
   auto const isGood = [&](EdgeProjectionT const & edgeProj)
   {
-    auto const segment = GetSegmentByEdge(edgeProj.first);
+    auto const segment = ConvertEdgeToSegment(*m_router.m_numMwmIds, edgeProj.first);
     if (IsDeadEndCached(segment, isOutgoing, true /* useRoutingOptions */, m_graph, deadEnds[1]) &&
         m_deadEnds[1].count(segment) == 0)
     {
