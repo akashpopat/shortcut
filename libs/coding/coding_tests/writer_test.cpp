@@ -112,13 +112,7 @@ UNIT_TEST(FileWriter_DeleteFile)
     TEST_EQUAL(reader.Size(), 3, ());
   }
   FileWriter::DeleteFileX(fileName);
-  try
-  {
-    FileReader reader(fileName);
-    TEST(false, ("Exception should be thrown!"));
-  }
-  catch (FileReader::OpenException &)
-  {}
+  TEST_THROW(FileReader reader(fileName), FileReader::OpenException, ());
 }
 
 UNIT_TEST(FileWriter_AppendAndOpenExisting)
