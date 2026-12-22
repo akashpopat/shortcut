@@ -8,6 +8,7 @@
 #include "base/exception.hpp"
 #include "base/logging.hpp"
 #include "base/macros.hpp"
+#include "base/scope_guard.hpp"
 #include "base/timer.hpp"
 
 #include <functional>
@@ -311,6 +312,14 @@ void AsyncRouter::CalculateRoute()
     router->SetGuides(std::move(m_guides));
     m_guides.clear();
   }
+
+  // The search for absent regions borrows the delegate: join it on every exit before releasing |delegateProxy|.
+  // Does nothing after GetAbsentRegions().
+  SCOPE_GUARD(joinRegionsSearch, [&absentRegionsFinder]
+  {
+    if (absentRegionsFinder)
+      absentRegionsFinder->GetAllRegions();
+  });
 
   auto route = std::make_shared<Route>(router->GetName(), routeId);
   RouterResultCode code = RouterResultCode::NoError;

@@ -32,7 +32,8 @@ public:
    * @brief Prepares the set of absent regions (MWMs) for later retrieval.
    *
    * This determines the MWMs in which the checkpoints are located. If the checkpoints are located in
-   * different MWMs, it creates a new thread `m_routerThread` and starts routing in it.
+   * different MWMs, it creates a new thread `m_routerThread` and starts routing in it. The thread borrows
+   * `delegate`: call `GetAllRegions()` or `GetAbsentRegions()` before releasing it.
    *
    * If any of `checkpoints` is located in a missing MWM, it is added to `m_absentRegions`.
    *

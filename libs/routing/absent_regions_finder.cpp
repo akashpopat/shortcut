@@ -24,13 +24,9 @@ RouterResultCode AbsentRegionsFinder::GenerateAbsentRegions(Checkpoints const & 
                                                             RouterDelegate const & delegate)
 {
   std::lock_guard<std::mutex> lock(m_mutex);
+  ASSERT(!m_routerThread, ("The previous search is not joined"));
   m_regions.clear();
   m_absentRegions.clear();
-  if (m_routerThread)
-  {
-    m_routerThread->Cancel();
-    m_routerThread.reset();
-  }
 
   std::string currCountry, prevCountry;
   bool differentRegions = false;
