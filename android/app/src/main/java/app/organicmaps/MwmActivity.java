@@ -634,8 +634,8 @@ public class MwmActivity extends BaseMwmFragmentActivity
     }
 
     mNavigationController =
-        new NavigationController(this, v -> onSettingsOptionSelected(), v -> onTrackRecordingOptionSelected(),
-                this::updateBottomWidgetsOffset);
+        new NavigationController(this, v -> onNavigationSettingsOptionSelected(),
+                                 v -> onTrackRecordingOptionSelected(), this::updateBottomWidgetsOffset);
     // TrafficManager.INSTANCE.attach(mNavigationController);
 
     initMainMenu();
@@ -2491,6 +2491,14 @@ public class MwmActivity extends BaseMwmFragmentActivity
   private void onOpenSettings()
   {
     Intent intent = new Intent(this, SettingsActivity.class);
+    mSettingsLauncher.launch(intent);
+  }
+
+  private void onNavigationSettingsOptionSelected()
+  {
+    closeFloatingPanels();
+    Intent intent = new Intent(this, SettingsActivity.class);
+    intent.putExtra(SettingsActivity.EXTRA_OPEN_NAVIGATION_SETTINGS, true);
     mSettingsLauncher.launch(intent);
   }
 
