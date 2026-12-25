@@ -1,6 +1,7 @@
 #include "testing/testing.hpp"
 
 #include "platform/chunks_download_strategy.hpp"
+#include "platform/gui_thread.hpp"
 #include "platform/http_request.hpp"
 #include "platform/platform.hpp"
 
