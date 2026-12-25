@@ -208,13 +208,11 @@ char const *kRenderAltitudeImagesQueueLabel = "mapsme.mwmrouter.renderAltitudeIm
   NSMutableArray<NSString *> *routeNotifications = [@[] mutableCopy];
   std::vector<std::string> notifications;
   auto & routingManager = GetFramework().GetRoutingManager();
-  if ([MWMTextToSpeech tts].allowsTurnInstructions) {
-    auto announceStreets =
-        [NSUserDefaults.standardUserDefaults boolForKey:@"UserDefaultsNeedToEnableStreetNamesTTS"];
-    routingManager.GenerateNotifications(notifications, announceStreets);
-  } else {
-    routingManager.GetSpeedCamManager().GenerateNotifications(notifications);
-  }
+  // Always run the core generator (like Android): it also updates the "then" (turn after next) arrow
+  // shown in the navigation panel. The core omits turn texts when turn notifications are disabled.
+  auto const announceStreets =
+      [NSUserDefaults.standardUserDefaults boolForKey:@"UserDefaultsNeedToEnableStreetNamesTTS"];
+  routingManager.GenerateNotifications(notifications, announceStreets);
 
   for (auto const &text : notifications)
     [routeNotifications addObject:@(text.c_str())];

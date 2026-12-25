@@ -310,13 +310,11 @@ static NSString * MWMTurnImageName(routing::turns::CarDirection turn, BOOL isPri
 - (void)onLocationUpdate:(CLLocation *)location {
   NSMutableArray<NSString *> * routeNotifications = [NSMutableArray array];
   std::vector<std::string> notifications;
-  if ([MWMTextToSpeech tts].allowsTurnInstructions) {
-    auto announceStreets =
-        [NSUserDefaults.standardUserDefaults boolForKey:@"UserDefaultsNeedToEnableStreetNamesTTS"];
-    self.rm.GenerateNotifications(notifications, announceStreets);
-  } else {
-    self.rm.GetSpeedCamManager().GenerateNotifications(notifications);
-  }
+  // Always run the core generator: it also updates the "then" (turn after next) arrow.
+  // The core omits turn texts when turn notifications are disabled.
+  auto const announceStreets =
+      [NSUserDefaults.standardUserDefaults boolForKey:@"UserDefaultsNeedToEnableStreetNamesTTS"];
+  self.rm.GenerateNotifications(notifications, announceStreets);
   for (auto const & text : notifications) {
     [routeNotifications addObject:@(text.c_str())];
   }

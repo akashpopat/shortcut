@@ -573,7 +573,9 @@ void RoutingSession::GenerateNotifications(std::vector<std::string> & notificati
   if (m_routingRebuildCount > m_routingRebuildAnnounceCount)
   {
     m_routingRebuildAnnounceCount = m_routingRebuildCount;
-    notifications.emplace_back(m_turnNotificationsMgr.GenerateRecalculatingText());
+    // Like turn texts, only voice it when turn notifications are enabled (e.g. not in iOS speed-camera-only mode).
+    if (m_turnNotificationsMgr.IsEnabled())
+      notifications.emplace_back(m_turnNotificationsMgr.GenerateRecalculatingText());
     return;
   }
 
@@ -586,7 +588,8 @@ void RoutingSession::GenerateNotifications(std::vector<std::string> & notificati
           || (m_moveAwayCounterSinceLastAnnounce > kAnnounceRouteMissedCount)))
   {
     m_moveAwayCounterSinceLastAnnounce = 0;
-    notifications.emplace_back(m_turnNotificationsMgr.GenerateOffRouteText(m_lastDistance));
+    if (m_turnNotificationsMgr.IsEnabled())
+      notifications.emplace_back(m_turnNotificationsMgr.GenerateOffRouteText(m_lastDistance));
     return;
   }
 
