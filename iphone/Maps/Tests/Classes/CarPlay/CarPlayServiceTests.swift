@@ -641,6 +641,16 @@ final class CarPlayServiceTests: XCTestCase {
     XCTAssertEqual(variants, ["CA 85 Bayshore Freeway", "Bayshore Freeway", "CA 85"])
   }
 
+  func testLongRoadNameGetsTruncatedFallbackVariant() {
+    let variants = NavigationInstructionFormatter.instructionVariants(roadName: "Southwest Beaverton Hillsdale Highway",
+                                                                      roadRef: "",
+                                                                      junctionRef: "",
+                                                                      destinationRef: "",
+                                                                      destination: "")
+
+    XCTAssertEqual(variants, ["Southwest Beaverton Hillsdale Highway", "Southwest Beaverton…"])
+  }
+
   func testCarPlayInstrumentClusterMetadataSetsDestinationsAndLocalizedExit() throws {
     guard #available(iOS 17.4, *) else { throw XCTSkip("Navigation metadata requires iOS 17.4") }
     let maneuver = CPManeuver()

@@ -339,10 +339,17 @@ final class NavigationInstructionFormatter: NSObject {
         exitParts,
       ]
     } else {
+      // A long road name as the shortest variant squeezes the maneuver arrow on small
+      // dashboards, so offer a truncated name as a last resort.
+      let maxTruncatedNameLength = 20
+      let truncatedNameParts: [InstructionPart] = name.count > maxTruncatedNameLength
+        ? [.text(clean(String(name.prefix(maxTruncatedNameLength - 1))) + "…")]
+        : []
       candidates = [
         joined([refParts, nameParts], separator: " "),
         nameParts,
         refParts,
+        truncatedNameParts,
       ]
     }
 
