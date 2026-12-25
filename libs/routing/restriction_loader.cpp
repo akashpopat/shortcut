@@ -16,7 +16,6 @@
 
 #include "defines.hpp"
 
-#include <algorithm>
 #include <cstdint>
 #include <iterator>
 #include <utility>
@@ -135,16 +134,12 @@ void ConvertRestrictionsOnlyToNo(IndexGraph const & graph, RestrictionVec const 
       if (common == Joint::kInvalidId)
         break;
 
-      std::vector<uint32_t> commonFeatures;
-      commonFeatures.resize(i + 1);
-      std::copy(restriction.begin(), restriction.begin() + i, commonFeatures.begin());
-
       graph.ForEachPoint(common, [&](RoadPoint const & rp)
       {
         if (rp.GetFeatureId() != curFeatureId)
         {
-          commonFeatures.back() = rp.GetFeatureId();
-          restrictionsNo.emplace_back(commonFeatures);
+          auto & ban = restrictionsNo.emplace_back(restriction.begin(), restriction.begin() + i + 1);
+          ban.back() = rp.GetFeatureId();
         }
       });
     }
