@@ -188,7 +188,7 @@
     <string name="pref_zoom_summary">Mostrar na tela</string>
     <string name="prefs_group_advanced">Avançadas</string>
     <string name="download_resources_custom_url_title">Servidor de Mapas Personalizado</string>
-    <string name="download_resources_custom_url_message">Substitua o servidor padrão usado para baixar mapas. Deixe em branco para usar o servidor padrão do Shortcut.</string>
+    <string name="download_resources_custom_url_message">Substitua o servidor padrão usado para baixar mapas. Deixe em branco para usar o servidor padrão do CoMaps.</string>
     <string name="download_resources_custom_url_summary_none">Não definido</string>
     <string name="download_resources_custom_url_error_scheme">Insira uma URL começando com http:// ou https://</string>
     <!-- Generic «Auto» string -->
@@ -742,7 +742,7 @@
     <string name="app_site_url">https://comaps.app/pt-BR/</string>
     <string name="dialog_routing_change_intermediate">Não foi possível localizar o ponto intermediário</string>
     <string name="editor_time_from">De</string>
-    <string name="how_to_support_us">Voluntarie-se e melhore o Shortcut</string>
+    <string name="how_to_support_us">Voluntarie-se e melhore o CoMaps</string>
     <string name="google_play_services">Serviço de localização integrada do Google</string>
     <string name="editor_time_title">Horário de funcionamento</string>
     <string name="enable_long_tap_fullscreen_description">Dê um toque longo no mapa novamente para ver a interface</string>

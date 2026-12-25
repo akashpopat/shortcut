@@ -48,7 +48,7 @@ the map data and most of the code Shortcut is made of.
 
 Shortcut changes are listed in [docs/SHORTCUT.md](docs/SHORTCUT.md).
 
-**Because CoMaps does not accept AI-generated contributions, Shortcut changes are not sent upstream as code.**
+**CoMaps' AI policy bans agent-mode/autonomous contributions and AI-written pull request text, so Shortcut changes are not sent upstream as code.**
 Ideas and road-test results that work out can be shared with CoMaps as issues.
 
 ## Maps
@@ -81,6 +81,10 @@ tools/shortcut/sync-upstream.sh
 
 This merges the latest CoMaps `main` and re-applies Shortcut branding (`tools/shortcut/rebrand.sh`).
 Logo and icon assets come from `tools/shortcut/make_icons.py`.
+
+## Privacy and terms
+
+See [docs/PRIVACY.md](docs/PRIVACY.md) and [docs/TERMS.md](docs/TERMS.md).
 
 ## License
 

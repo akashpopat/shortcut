@@ -116,7 +116,7 @@
     <string name="prefs_group_advanced">ຂັ້ນສູງ</string>
     <string name="prefs_group_advanced_summary">ເປີດໃຊ້ການບັນທຶກ Log</string>
     <string name="download_resources_custom_url_title">ເຊີບເວີແຜນທີ່ກຳນົດເອງ</string>
-    <string name="download_resources_custom_url_message">ປ່ຽນແທນເຊີບເວີດາວໂຫຼດແຜນທີ່ມາດຕະຖານ. ປະວ່າງໄວ້ເພື່ອໃຊ້ເຊີບເວີມາດຕະຖານຂອງ Shortcut.</string>
+    <string name="download_resources_custom_url_message">ປ່ຽນແທນເຊີບເວີດາວໂຫຼດແຜນທີ່ມາດຕະຖານ. ປະວ່າງໄວ້ເພື່ອໃຊ້ເຊີບເວີມາດຕະຖານຂອງ CoMaps.</string>
     <string name="download_resources_custom_url_summary_none">ຍັງບໍ່ໄດ້ຕັ້ງຄ່າ</string>
     <string name="download_resources_custom_url_error_scheme">ກະລຸນາປ້ອນ URL ທີ່ຂຶ້ນຕົ້ນດ້ວຍ http:// ຫຼື https://</string>
     <string name="pref_map_style_title">ໂໝດກາງຄືນ</string>
@@ -147,7 +147,7 @@
     <string name="help">ຊ່ວຍເຫຼືອ</string>
     <string name="faq">ຄຳຖາມທີ່ພົບເລື້ອຍ</string>
     <string name="donate">ບໍລິຈາກ</string>
-    <string name="how_to_support_us">ເປັນອາສາສະໝັກ ແລະ ຊ່ວຍພັດທະນາ Shortcut</string>
+    <string name="how_to_support_us">ເປັນອາສາສະໝັກ ແລະ ຊ່ວຍພັດທະນາ CoMaps</string>
     <string name="copyright">ລິຂະສິດ</string>
     <string name="report_a_bug">ລາຍງານບັກ</string>
     <string name="compass_calibration_recommended">ປັບປຸງທິດທາງຂອງລູກສອນໂດຍການແກວ່ງໂທລະສັບເປັນຮູບເລກແປດເພື່ອປັບເຂັມທິດ.</string>

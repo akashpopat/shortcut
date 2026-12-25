@@ -6,7 +6,7 @@
   <project_license>Apache-2.0</project_license>
   <content_rating type="oars-1.1" />
 
-  <name>CoMaps</name>
+  <name>Shortcut</name>
   <summary>Free offline maps for everyone</summary>
   <summary xml:lang="da">Gratis offlinekort for alle</summary>
   <summary xml:lang="de">Kostenlose Offline-Karten für alle</summary>
@@ -16,7 +16,7 @@
   <summary xml:lang="pt_BR">Mapas offline gratuitos para todos</summary>
   <summary xml:lang="ru">Свободные карты для всех</summary>
   <developer id="app.comaps">
-    <name>CoMaps Community</name>
+    <name>Shortcut contributors (fork of CoMaps)</name>
   </developer>
 
   <launchable type="desktop-id">app.comaps.comaps.desktop</launchable>

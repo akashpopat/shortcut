@@ -1,6 +1,10 @@
 #include "platform/http_client.hpp"
 
+#include "platform/platform.hpp"
+
 #include "coding/base64.hpp"
+
+#include "private.h"
 
 #include <sstream>
 
@@ -8,7 +12,10 @@ namespace platform
 {
 using std::string;
 
-HttpClient::HttpClient(string const & url) : m_urlRequested(url) {}
+// Shortcut: identify the app on every request, as the CoMaps CDN usage policy requires for forks.
+HttpClient::HttpClient() : m_headers{{"User-Agent", string(APP_USER_AGENT_PRODUCT) + "/" + GetPlatform().Version()}} {}
+
+HttpClient::HttpClient(string const & url) : HttpClient() { m_urlRequested = url; }
 
 bool HttpClient::RunHttpRequest(string & response, SuccessChecker checker /* = nullptr */)
 {

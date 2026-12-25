@@ -52,15 +52,39 @@ def icon_svg(bg: str | None, fg: str, size: int = 1024, corner: float = 0) -> st
     )
 
 
-def render_png(svg: str, out: pathlib.Path, size: int) -> None:
+def render_png(svg: str, out: pathlib.Path, size: int, opaque: bool = False) -> None:
+    """Rasterizes an SVG. `opaque` drops the alpha channel (the App Store rejects app icons with alpha)."""
     with tempfile.NamedTemporaryFile("w", suffix=".svg", delete=False) as f:
         f.write(svg)
         tmp = f.name
-    subprocess.run(
-        ["magick", "-background", "none", "-density", "96", tmp, "-resize", f"{size}x{size}", str(out)],
-        check=True,
-    )
+    cmd = ["magick", "-background", "none", "-density", "96", tmp, "-resize", f"{size}x{size}"]
+    if opaque:
+        cmd += ["-alpha", "off"]
+    subprocess.run(cmd + [str(out)], check=True)
     pathlib.Path(tmp).unlink()
+
+
+# Filled outline of the mark (no strokes), for formats that only accept fills (SF Symbols).
+MARK_FILLED = (
+    "M17,46 L17,33 C17,24.7 23.7,18 32,18 L38,18 L38,24 L32,24 C27,24 23,28 23,33 L23,46 Z "
+    "M36,12.5 L47,21 L36,29.5 Z "
+    "M15.5,46 C15.5,43.515 17.515,41.5 20,41.5 C22.485,41.5 24.5,43.515 24.5,46 "
+    "C24.5,48.485 22.485,50.5 20,50.5 C17.515,50.5 15.5,48.485 15.5,46 Z"
+)
+
+
+def transform_path(d: str, scale: float, dx: float, dy: float) -> str:
+    """Scales/translates a path made only of absolute M/L/C/Z commands with x,y pairs."""
+    out = []
+    for token in d.split():
+        cmd = ""
+        if token[0].isalpha():
+            cmd, token = token[0], token[1:]
+        if token:
+            x, y = (float(v) for v in token.split(","))
+            token = f"{x * scale + dx:.3f},{y * scale + dy:.3f}"
+        out.append(cmd + token)
+    return " ".join(out)
 
 
 # ------------------------------------------------------ Android vector output
@@ -213,9 +237,9 @@ def ios() -> None:
         maps / "Images.xcassets/Debug Icon.appiconset": ("-Debug", DEBUG_BG),
     }
     for folder, (suffix, bg) in sets.items():
-        render_png(icon_svg(bg, BRAND_FG), folder / f"Light{suffix}.png", 1024)
-        render_png(icon_svg("#000000", BRAND_FG_DARK if not suffix else bg), folder / f"Dark{suffix}.png", 1024)
-        render_png(icon_svg("#000000", "#D9D9D9"), folder / f"Tinted{suffix}.png", 1024)
+        render_png(icon_svg(bg, BRAND_FG), folder / f"Light{suffix}.png", 1024, opaque=True)
+        render_png(icon_svg("#000000", BRAND_FG_DARK if not suffix else bg), folder / f"Dark{suffix}.png", 1024, opaque=True)
+        render_png(icon_svg("#000000", "#D9D9D9"), folder / f"Tinted{suffix}.png", 1024, opaque=True)
         print("wrote", folder.relative_to(ROOT))
 
     icon_composer(maps / "Icon.icon", BRAND_BG)
@@ -223,7 +247,49 @@ def ios() -> None:
 
     write(maps / "Images.xcassets/Interface/Logo.imageset/Logo.svg", icon_svg(BRAND_BG, BRAND_FG))
 
+    # SF Symbol used by the About screen and the widget/Live Activity logo.
+    for symbol in (
+        maps / "Images.xcassets/Interface/Symbols/comaps.symbolset/comaps.svg",
+        maps / "CoMapsWidgetExtension/Assets.xcassets/Interface/Symbols/comaps.symbolset/comaps.svg",
+    ):
+        sf_symbol(symbol)
+
+
+def sf_symbol(path: pathlib.Path) -> None:
+    """Replaces the glyphs in an SF Symbols template, keeping its guides and weight groups."""
+    import re
+
+    # Template glyphs sit on the baseline (y=0) and rise to about y=-77; scale the mark to match.
+    scale = 2.1
+    d = transform_path(MARK_FILLED, scale, 10 - 15.5 * scale, 7 - 50.5 * scale)
+    glyph = (
+        '\n   <path class="monochrome-0 multicolor-0:custom hierarchical-0:primary SFSymbolsPreviewWireframe" '
+        f'd="{d}"/>\n  '
+    )
+    text = path.read_text(encoding="utf-8")
+    text, n = re.subn(r'(<g id="(?:Black|Regular|Ultralight)-S"[^>]*>).*?(</g>)', lambda m: m.group(1) + glyph + m.group(2),
+                      text, flags=re.S)
+    assert n == 3, f"expected 3 weight groups in {path}, found {n}"
+    path.write_text(text, encoding="utf-8")
+    print("wrote", path.relative_to(ROOT))
+
+
+def desktop() -> None:
+    """Qt desktop app: window/about logo, Linux icons, macOS .icns."""
+    res = ROOT / "qt/res"
+    render_png(icon_svg(BRAND_BG, BRAND_FG, corner=12), res / "logo.png", 512)
+    write(res / "logo-scalable.svg", icon_svg(BRAND_BG, BRAND_FG, size=512, corner=12))
+    with tempfile.TemporaryDirectory() as tmp:
+        iconset = pathlib.Path(tmp) / "mac.iconset"
+        iconset.mkdir()
+        for px in (16, 32, 128, 256, 512):
+            render_png(icon_svg(BRAND_BG, BRAND_FG, corner=12), iconset / f"icon_{px}x{px}.png", px)
+            render_png(icon_svg(BRAND_BG, BRAND_FG, corner=12), iconset / f"icon_{px}x{px}@2x.png", px * 2)
+        subprocess.run(["iconutil", "-c", "icns", str(iconset), "-o", str(res / "mac/mac.icns")], check=True)
+    print("wrote qt/res/logo.png, qt/res/mac/mac.icns")
+
 
 if __name__ == "__main__":
     android()
     ios()
+    desktop()

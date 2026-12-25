@@ -116,7 +116,7 @@
     <string name="app_site_url">https://comaps.app/hr/</string>
     <string name="location_is_disabled_long_text">Trenutno su vam sve lokacijske usluge onemogućene za ovaj uređaj ili aplikaciju. Omogućite ih u Postavkama.</string>
     <string name="precise_location_is_disabled_long_text">Kako biste osigurali točnu navigaciju, uključite Preciznu lokaciju u postavkama</string>
-    <string name="about_menu_title">O CoMapsu</string>
+    <string name="about_menu_title">O Shortcutu</string>
     <string name="about_headline">Otvoreni projekt kojeg pokreće zajednica</string>
     <string name="about_proposition_1">• Jednostavan za korištenje i dotjeran</string>
     <string name="about_proposition_3">• Izvanmrežno, brz i kompaktan</string>
@@ -173,7 +173,7 @@
     <string name="category_water">Voda</string>
     <string name="category_rv">Objekti za kampere</string>
     <string name="share_bookmarks_email_subject">Moji Shortcut favoriti</string>
-    <string name="share_bookmarks_email_body">Pozdrav!\n\nU privitku su moji favoriti; molim vas otvorite ih u Shortcut aplikaciji. Ako je nemate instaliranu, možete je preuzeti ovdje: https://github.com/akashpopat/shortcut\n\nUživajte u putovanju s CoMapsom!</string>
+    <string name="share_bookmarks_email_body">Pozdrav!\n\nU privitku su moji favoriti; molim vas otvorite ih u Shortcut aplikaciji. Ako je nemate instaliranu, možete je preuzeti ovdje: https://github.com/akashpopat/shortcut\n\nUživajte u putovanju s Shortcutom!</string>
     <string name="load_kmz_title">Učitavanje favorita</string>
     <string name="load_kmz_successful">Favoriti su uspješno učitani! Možete ih pronaći na karti ili na zaslonu Upravitelj favorita.</string>
     <string name="load_kmz_failed">Učitavanje favorita nije uspjelo. Datoteka je možda oštećena ili neispravna.</string>
@@ -182,7 +182,7 @@
     <string name="unknown_current_position">Vaša lokacija još nije utvrđena</string>
     <string name="cant_change_this_setting">Žao nam je, postavke Pohrane karata trenutno su onemogućene</string>
     <string name="downloading_is_active">Preuzimanje karte je trenutno u tijeku</string>
-    <string name="my_position_share_sms">Pogledajte moju trenutnu lokaciju u CoMapsu! %1$s ili %2$s Nemate offline karte? Preuzmite ih ovdje: https://github.com/akashpopat/shortcut</string>
+    <string name="my_position_share_sms">Pogledajte moju trenutnu lokaciju u Shortcutu! %1$s ili %2$s Nemate offline karte? Preuzmite ih ovdje: https://github.com/akashpopat/shortcut</string>
     <string name="my_position_share_email_subject">Hej, pogledaj moju trenutnu lokaciju na Shortcut karti!</string>
     <string name="copied_to_clipboard">Kopirano u međuspremnik: %s</string>
     <string name="data_version">OpenStreetMap podaci: %s</string>
@@ -239,7 +239,7 @@
     <string name="search_show_on_map">Prikaži na karti</string>
     <string name="feedback">Povratne informacije</string>
     <string name="faq">Često postavljana pitanja</string>
-    <string name="how_to_support_us">Volontiraj i poboljšaj Shortcut</string>
+    <string name="how_to_support_us">Volontiraj i poboljšaj CoMaps</string>
     <string name="compass_calibration_recommended">Poboljšajte preciznost pokazivača smjera gibanja kruženjem telefona u obliku osmice kako biste kalibrirali kompas.</string>
     <string name="compass_calibration_required">Pomičite telefon u obliku figure osmice kako biste kalibrirali kompas i popravili strelicu indikatora smjera na karti.</string>
     <string name="enable_long_tap_fullscreen_description">Ponovno dugo dodirnite kartu da biste prikazali sučelje</string>
@@ -270,7 +270,7 @@
     <string name="pref_zoom_summary">Prikaz na karti</string>
     <string name="prefs_group_advanced">Napredno</string>
     <string name="download_resources_custom_url_title">Prilagođeni poslužitelj karata</string>
-    <string name="download_resources_custom_url_message">Zamijenite zadani poslužitelj za preuzimanje karata. Ostavite prazno za korištenje Shortcut zadanog poslužitelja.</string>
+    <string name="download_resources_custom_url_message">Zamijenite zadani poslužitelj za preuzimanje karata. Ostavite prazno za korištenje CoMaps zadanog poslužitelja.</string>
     <string name="download_resources_custom_url_summary_none">Nije postavljeno</string>
     <string name="download_resources_custom_url_error_scheme">Molimo unesite URL koji počinje s http:// ili https://</string>
     <string name="deep_orange">Tamno narančasta</string>

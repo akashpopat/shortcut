@@ -194,7 +194,7 @@ android {
         getByName("debug") {
             storeFile = project.projectDir.resolve(File(comapsDebugKeystorePath))
             storePassword = "12345678"
-            keyAlias = "$appName Debug"
+            keyAlias = "CoMaps Debug" // Alias inside the inherited public debug keystore; not user-visible.
             keyPassword = "12345678"
         }
         create("test") {

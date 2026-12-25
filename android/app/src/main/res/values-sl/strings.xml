@@ -108,7 +108,7 @@
     <string name="pref_zoom_summary">Prikaži na zemljevidu</string>
     <string name="prefs_group_advanced">Napredno</string>
     <string name="download_resources_custom_url_title">Strežnik zemljevida po meri</string>
-    <string name="download_resources_custom_url_message">Prepiše privzeti strežnik za prenos zemljevidov, ki se uporablja za prenos zemljevidov. Pustite prazno, če želite uporabiti privzeti strežnik Shortcut.</string>
+    <string name="download_resources_custom_url_message">Prepiše privzeti strežnik za prenos zemljevidov, ki se uporablja za prenos zemljevidov. Pustite prazno, če želite uporabiti privzeti strežnik CoMaps.</string>
     <string name="download_resources_custom_url_summary_none">Ni nastavljeno</string>
     <string name="download_resources_custom_url_error_scheme">Vnesite polni URL, ki se začne z http:// ali https://</string>
     <string name="pref_map_style_title">Nočni način</string>
@@ -137,7 +137,7 @@
     <string name="help">Pomoč</string>
     <string name="faq">Pogosta vprašanja</string>
     <string name="donate">Daruj</string>
-    <string name="how_to_support_us">Prispevajte in izboljšajte Shortcut</string>
+    <string name="how_to_support_us">Prispevajte in izboljšajte CoMaps</string>
     <string name="copyright">Avtorske pravice</string>
     <string name="report_a_bug">Prijavite napako</string>
     <string name="compass_calibration_recommended">Če usmeritev puščic ni dovolj dobra, lahko umerite kompas na napravi tako, da jo premikate v obliki osmice.</string>

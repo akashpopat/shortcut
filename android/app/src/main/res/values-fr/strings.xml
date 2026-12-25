@@ -198,7 +198,7 @@
     <string name="pref_zoom_summary">Afficher sur la carte</string>
     <string name="prefs_group_advanced">Avancé</string>
     <string name="download_resources_custom_url_title">Serveur de cartes personnalisées</string>
-    <string name="download_resources_custom_url_message">Serveur pour télécharger les cartes. Laissez vide pour utiliser le serveur par défaut Shortcut.</string>
+    <string name="download_resources_custom_url_message">Serveur pour télécharger les cartes. Laissez vide pour utiliser le serveur par défaut CoMaps.</string>
     <string name="download_resources_custom_url_summary_none">Non défini</string>
     <string name="download_resources_custom_url_error_scheme">Veuillez saisir une URL complète commençant par http:// ou https://</string>
     <!-- Settings «Map» category: «Night style» title -->
@@ -249,7 +249,7 @@
     <!-- Button in the main menu -->
     <string name="donate">Faire un don</string>
     <!-- Button in the main Help dialog -->
-    <string name="how_to_support_us">Devenez contributeur et améliorez Shortcut</string>
+    <string name="how_to_support_us">Devenez contributeur et améliorez CoMaps</string>
     <!-- Button in the main Help dialog -->
     <string name="copyright">Tous droits réservés</string>
     <!-- Text in menu + Button in the main Help dialog -->

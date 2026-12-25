@@ -229,7 +229,7 @@
 /* Button in the About screen */
 "report_incorrect_map_bug" = "Hibás térképadatok jelentése vagy javítása";
 /* Button in the About screen */
-"volunteer" = "Önkéntes munka és a Shortcut fejlesztése";
+"volunteer" = "Önkéntes munka és a CoMaps fejlesztése";
 /* "Social media" section header in the About screen */
 "follow_us" = "Csatlakozzon hozzánk";
 /* Alert text */
@@ -484,7 +484,7 @@
 /* Title for OSM note section in the editor */
 "editor_other_info" = "Megjegyzés az OpenStreetMap közreműködőinek (nem kötelező)";
 "editor_detailed_description_hint" = "Részletes megjegyzés";
-"editor_detailed_description" = "Az Ön által javasolt térképmódosításokat elküldjük az OpenStreetMap közösségnek. Írja le azokat a további részleteket, amelyek nem szerkeszthetők az CoMapsben.";
+"editor_detailed_description" = "Az Ön által javasolt térképmódosításokat elküldjük az OpenStreetMap közösségnek. Írja le azokat a további részleteket, amelyek nem szerkeszthetők az Shortcutben.";
 "editor_more_about_osm" = "További részletek az OpenStreetMap adatbázisról";
 "editor_operator" = "Üzemeltető";
 /* To indicate the operator of ATMs, bicycle rentals, electric vehicle charging stations... */

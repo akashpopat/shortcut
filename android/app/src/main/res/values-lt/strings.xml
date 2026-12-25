@@ -186,7 +186,7 @@
     <string name="pref_zoom_summary">Rodyti žemėlapyje</string>
     <string name="prefs_group_advanced">Kita</string>
     <string name="download_resources_custom_url_title">Pasirinktinis žemėlapių serveris</string>
-    <string name="download_resources_custom_url_message">Žemėlapiams parsisiųsti galite nurodyti kitą, nei numatytasis, serverį. Palikite lauką tuščią, jei norite naudoti numatytąjį „Shortcut“ serverį.</string>
+    <string name="download_resources_custom_url_message">Žemėlapiams parsisiųsti galite nurodyti kitą, nei numatytasis, serverį. Palikite lauką tuščią, jei norite naudoti numatytąjį „CoMaps“ serverį.</string>
     <string name="download_resources_custom_url_summary_none">Nenurodytas</string>
     <string name="download_resources_custom_url_error_scheme">Įveskite URL adresą, prasidedantį „http://“ arba „https://“</string>
     <!-- Settings «Map» category: «Night style» title -->
@@ -229,7 +229,7 @@
     <!-- Button in the main menu -->
     <string name="donate">Paaukoti</string>
     <!-- Button in the main Help dialog -->
-    <string name="how_to_support_us">Prisidėti prie „Shortcut“ tobulinimo</string>
+    <string name="how_to_support_us">Prisidėti prie „CoMaps“ tobulinimo</string>
     <!-- Button in the main Help dialog -->
     <string name="copyright">Autorių teisės</string>
     <!-- Text in menu + Button in the main Help dialog -->

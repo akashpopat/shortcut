@@ -191,7 +191,7 @@
     <string name="brown">Bruna</string>
     <string name="cyan">Cejana</string>
     <string name="faq">Oftaj demandoj</string>
-    <string name="how_to_support_us">Volontulu kaj plibonigu Shortcut</string>
+    <string name="how_to_support_us">Volontulu kaj plibonigu CoMaps</string>
     <string name="copyright">Kopirajto</string>
     <string name="downloader_update_all_button">Ĝisdatigi ĉion</string>
     <string name="downloader_near_me_subtitle">Proksime de mi</string>
@@ -436,7 +436,7 @@
     <string name="downloader_no_space_message">Bonvolu forigi ĉiujn nenecesajn datumojn</string>
     <string name="editor_login_error_dialog">Ensaluta eraro</string>
     <string name="editor_profile_changes">Konfirmitaj ŝanĝoj</string>
-    <string name="download_resources_custom_url_message">Superregu la defaŭltan servilon por mapelŝutado. Lasu malplena por uzi la defaŭltan servilon de Shortcut.</string>
+    <string name="download_resources_custom_url_message">Superregu la defaŭltan servilon por mapelŝutado. Lasu malplena por uzi la defaŭltan servilon de CoMaps.</string>
     <string name="pref_tts_street_names_description">Kiam ebligita, la nomo de la strato aŭ elirejo, sur kiun oni devas turniĝi, estos voĉlegata.</string>
     <string name="editor_focus_map_on_location">Trenu la mapon por meti la krucon ĉe la loko de la loko aŭ komerco.</string>
     <string name="editor_edit_place_title">Redaktado</string>

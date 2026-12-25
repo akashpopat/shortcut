@@ -46,7 +46,7 @@ public:
 
   using Headers = ankerl::unordered_dense::map<std::string, std::string>;
 
-  HttpClient() = default;
+  HttpClient();
   explicit HttpClient(std::string const & url);
 
   // Synchronous (blocking) call, should be implemented for each platform

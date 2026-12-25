@@ -54,7 +54,7 @@
     <string name="pref_zoom_summary">Mostrar no mapa</string>
     <string name="prefs_group_advanced">Avanzado</string>
     <string name="download_resources_custom_url_title">Servidor persoal do mapa</string>
-    <string name="download_resources_custom_url_message">Sobrescribe o servidor predefinido para descargar mapas. Deixar baleiro para usar o servidor por defecto de Shortcut.</string>
+    <string name="download_resources_custom_url_message">Sobrescribe o servidor predefinido para descargar mapas. Deixar baleiro para usar o servidor por defecto de CoMaps.</string>
     <string name="download_resources_custom_url_summary_none">Sen establecer</string>
     <string name="download_resources_custom_url_error_scheme">Escribe un URL que comece por http:// ou https://</string>
     <string name="downloader_update_all_button">Actualizar todos</string>
@@ -220,7 +220,7 @@
     <string name="rate_the_app">Valore a aplicación</string>
     <string name="faq">Preguntas frecuentes</string>
     <string name="donate">Doar</string>
-    <string name="how_to_support_us">Voluntariado para mellorar Shortcut</string>
+    <string name="how_to_support_us">Voluntariado para mellorar CoMaps</string>
     <string name="copyright">Dereitos de autor</string>
     <string name="report_a_bug">Informar dun fallo</string>
     <string name="compass_calibration_recommended">Mellore a dirección da frecha movendo o teléfono en forma de oito para calibrar o compás.</string>

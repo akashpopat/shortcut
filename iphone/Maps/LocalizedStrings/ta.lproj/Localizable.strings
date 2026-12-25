@@ -107,7 +107,7 @@
 "category_water" = "தண்ணீர்";
 /* Search category for RV facilities; any changes should be duplicated in categories.txt @category_rv! */
 "category_rv" = "RV வசதிகள்";
-"share_bookmarks_email_body" = "வணக்கம்! \n\nநான் சேமித்தவை இணைக்கப்பட்டுள்ளன; அவற்றை Shortcut இல் திறக்கவும். நீங்கள் அதை நிறுவவில்லை என்றால், அதை இங்கே பதிவிறக்கம் செய்யலாம்: https://github.com/akashpopat/shortcut \n\nCoMaps மூலம் பயணம் செய்து மகிழுங்கள்!";
+"share_bookmarks_email_body" = "வணக்கம்! \n\nநான் சேமித்தவை இணைக்கப்பட்டுள்ளன; அவற்றை Shortcut இல் திறக்கவும். நீங்கள் அதை நிறுவவில்லை என்றால், அதை இங்கே பதிவிறக்கம் செய்யலாம்: https://github.com/akashpopat/shortcut \n\nShortcut மூலம் பயணம் செய்து மகிழுங்கள்!";
 /* message title of loading file */
 "load_kmz_title" = "பிடித்தவைகளை ஏற்றுகிறது";
 /* Kmz file successful loading */
@@ -229,7 +229,7 @@
 /* Button in the About screen */
 "report_incorrect_map_bug" = "தவறான வரைபடத் தரவைப் புகாரளிக்கவும் அல்லது சரிசெய்யவும்";
 /* Button in the About screen */
-"volunteer" = "தன்னார்வத் தொண்டு மற்றும் Shortcut ஐ மேம்படுத்தவும்";
+"volunteer" = "தன்னார்வத் தொண்டு மற்றும் CoMaps ஐ மேம்படுத்தவும்";
 /* "Social media" section header in the About screen */
 "follow_us" = "எங்களுடன் இணையுங்கள்";
 /* Alert text */
@@ -798,7 +798,7 @@
 /* Restaurant or other food place's menu URL field in the Editor */
 "website_menu" = "பட்டியல் இணைப்பு";
 /* Message for the bug report alert. */
-"bugreport_alert_message" = "டெவலப்பர்களுக்கு பிழை அறிக்கையை அனுப்ப விரும்புகிறீர்களா? \nCoMaps எந்தப் பிழைத் தகவலையும் தானாகச் சேகரிக்காது என்பதால் நாங்கள் எங்கள் பயனர்களை நம்பியுள்ளோம். Shortcut ஐ ஆதரித்ததற்கு முன்கூட்டியே நன்றி!";
+"bugreport_alert_message" = "டெவலப்பர்களுக்கு பிழை அறிக்கையை அனுப்ப விரும்புகிறீர்களா? \nShortcut எந்தப் பிழைத் தகவலையும் தானாகச் சேகரிக்காது என்பதால் நாங்கள் எங்கள் பயனர்களை நம்பியுள்ளோம். Shortcut ஐ ஆதரித்ததற்கு முன்கூட்டியே நன்றி!";
 /* Title for the iCloud synchronization setting */
 "icloud_sync" = "ஐமுகில் ஒத்திசைவு (ஆவண்ணா)";
 /* Title for the "Enable iCloud Synchronization" alert. */

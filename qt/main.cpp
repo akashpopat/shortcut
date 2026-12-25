@@ -154,7 +154,7 @@ int main(int argc, char * argv[])
 #ifdef BUILD_DESIGNER
   QApplication::setApplicationName("CoMaps Designer");
 #else
-  QApplication::setApplicationName("CoMaps");
+  QApplication::setApplicationName("Shortcut");
 #endif
 
 #ifdef DEBUG

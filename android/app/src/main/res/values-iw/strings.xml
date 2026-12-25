@@ -239,7 +239,7 @@
     <!-- Button in the main menu -->
     <string name="donate">לתרום</string>
     <!-- Button in the main Help dialog -->
-    <string name="how_to_support_us">התנדבות למען שיפור Shortcut</string>
+    <string name="how_to_support_us">התנדבות למען שיפור CoMaps</string>
     <!-- Button in the main Help dialog -->
     <string name="copyright">זכויות יוצרים</string>
     <!-- Text in menu + Button in the main Help dialog -->

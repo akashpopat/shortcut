@@ -65,7 +65,7 @@
     <string name="pref_zoom_summary">Diskwedhes war\'n mappa</string>
     <string name="prefs_group_advanced">Avonsys</string>
     <string name="download_resources_custom_url_title">Servell Vappys Personel</string>
-    <string name="download_resources_custom_url_message">Aslea an servell dhefowt devnydhys rag iskargow mappa. Gwitha gwag rag devnydhya an servell Shortcut defowt.</string>
+    <string name="download_resources_custom_url_message">Aslea an servell dhefowt devnydhys rag iskargow mappa. Gwitha gwag rag devnydhya an servell CoMaps defowt.</string>
     <string name="download_resources_custom_url_summary_none">Nag yw gorrys</string>
     <string name="download_resources_custom_url_error_scheme">Ynworrewgh gorgevren mayth ow talleth gans http:// po https:// mar pleg</string>
     <string name="pref_map_style_title">Fordh Nos</string>
@@ -422,7 +422,7 @@
     <string name="pref_tts_playing_test_voice">Checkyewgh an ughelder po settyansow system Tekst-dhe-Areth mar ny glewowgh an lev lemmyn</string>
     <string name="pref_map_auto_zoom">Moghhe/lehe yn awtomatek</string>
     <string name="placepage_distance">Pellder</string>
-    <string name="how_to_support_us">Bodhegewgh ha gwellhewgh Shortcut</string>
+    <string name="how_to_support_us">Bodhegewgh ha gwellhewgh CoMaps</string>
     <string name="compass_calibration_recommended">Gwellhe tu seth gans ow kwaya an glapkodh yn gwayans niver eth rag selya an vornaswydh.</string>
     <string name="compass_calibration_required">Gwaya an glapkodh yn gwayans niver eth rag selya an vornaswydh hag ewnhe an tu seth war\'n mappa.</string>
     <string name="enable_long_tap_fullscreen_description">Tevewgh hir war\'n mappa arta rag gweles an ynterfas</string>

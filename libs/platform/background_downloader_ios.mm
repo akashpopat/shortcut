@@ -2,6 +2,9 @@
 
 #include "base/logging.hpp"
 #include "platform/downloader_utils.hpp"
+#include "platform/platform.hpp"
+
+#include "private.h"
 
 // How many seconds to wait before the request fails.
 static constexpr NSTimeInterval kTimeoutIntervalInSeconds = 10;
@@ -82,6 +85,9 @@ static constexpr NSTimeInterval kTimeoutIntervalInSeconds = 10;
       [NSURLSessionConfiguration backgroundSessionConfigurationWithIdentifier:name];
     configuration.sessionSendsLaunchEvents = YES;
     configuration.timeoutIntervalForRequest = kTimeoutIntervalInSeconds;
+    // Shortcut: identify the app to map servers (CoMaps CDN usage policy for forks).
+    configuration.HTTPAdditionalHeaders =
+        @{@"User-Agent": @((std::string(APP_USER_AGENT_PRODUCT) + "/" + GetPlatform().Version()).c_str())};
     _session = [NSURLSession sessionWithConfiguration:configuration delegate:self delegateQueue:nil];
     _tasks = [NSMutableDictionary dictionary];
     _saveStrategy = saveStrategy;

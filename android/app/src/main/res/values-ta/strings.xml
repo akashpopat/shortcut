@@ -390,7 +390,7 @@
     <string name="measurement_units_summary">மைல்கள் மற்றும் கிலோமீட்டர்களுக்கு இடையே தேர்வு செய்யவும்</string>
     <string name="description">குறிப்புகள்</string>
     <string name="share_bookmarks_email_subject">எனது Shortcut பிடித்தவை</string>
-    <string name="share_bookmarks_email_body">வணக்கம்! \n\nஎனக்குப் பிடித்தவை இணைக்கப்பட்டுள்ளன; அவற்றை Shortcut இல் திறக்கவும். நீங்கள் அதை நிறுவவில்லை என்றால், அதை இங்கே பதிவிறக்கம் செய்யலாம்: https://github.com/akashpopat/shortcut \n\nCoMaps மூலம் பயணம் செய்து மகிழுங்கள்!</string>
+    <string name="share_bookmarks_email_body">வணக்கம்! \n\nஎனக்குப் பிடித்தவை இணைக்கப்பட்டுள்ளன; அவற்றை Shortcut இல் திறக்கவும். நீங்கள் அதை நிறுவவில்லை என்றால், அதை இங்கே பதிவிறக்கம் செய்யலாம்: https://github.com/akashpopat/shortcut \n\nShortcut மூலம் பயணம் செய்து மகிழுங்கள்!</string>
     <string name="unknown_file_type">பயன்பாட்டால் கோப்பு வகை அங்கீகரிக்கப்படவில்லை: \n%1$s</string>
     <string name="failed_to_open_file">%1$s கோப்பைத் திறக்க முடியவில்லை \n\n%2$s</string>
     <string name="cant_change_this_setting">மன்னிக்கவும், வரைபட சேமிப்பக அமைப்புகள் தற்போது முடக்கப்பட்டுள்ளன</string>
@@ -403,7 +403,7 @@
     <string name="pref_zoom_summary">வரைபடத்தில் காட்டவும்</string>
     <string name="prefs_group_advanced">மேம்பட்ட</string>
     <string name="download_resources_custom_url_title">தனிப்பயன் வரைபட சேவையகம்</string>
-    <string name="download_resources_custom_url_message">வரைபடப் பதிவிறக்கங்களுக்குப் பயன்படுத்தப்படும் இயல்புநிலை வரைபடப் பதிவிறக்க சேவையகத்தை மேலெழுதவும். Shortcut இயல்புநிலை சேவையகத்தைப் பயன்படுத்த, காலியாக விடவும்.</string>
+    <string name="download_resources_custom_url_message">வரைபடப் பதிவிறக்கங்களுக்குப் பயன்படுத்தப்படும் இயல்புநிலை வரைபடப் பதிவிறக்க சேவையகத்தை மேலெழுதவும். CoMaps இயல்புநிலை சேவையகத்தைப் பயன்படுத்த, காலியாக விடவும்.</string>
     <string name="download_resources_custom_url_summary_none">அமைக்கப்படவில்லை</string>
     <string name="download_resources_custom_url_error_scheme">http:// அல்லது https:// உடன் தொடங்கும் முகவரி ஐ உள்ளிடவும்</string>
     <string name="pref_map_style_title">இரவு முறை</string>
@@ -413,7 +413,7 @@
     <string name="menu">பட்டியல்</string>
     <string name="panoramax">Panoramax படம்</string>
     <string name="feedback">பின்னூட்டம்</string>
-    <string name="how_to_support_us">தன்னார்வத் தொண்டு மற்றும் Shortcut ஐ மேம்படுத்தவும்</string>
+    <string name="how_to_support_us">தன்னார்வத் தொண்டு மற்றும் CoMaps ஐ மேம்படுத்தவும்</string>
     <string name="compass_calibration_recommended">திசைகாட்டியை அளவீடு செய்ய, எண்-எட்டு இயக்கத்தில் தொலைபேசியை நகர்த்துவதன் மூலம் அம்புக்குறியின் திசையை மேம்படுத்தவும்.</string>
     <string name="compass_calibration_required">திசைகாட்டியை அளவீடு செய்ய மற்றும் வரைபடத்தில் அம்புக்குறியின் திசையை சரிசெய்ய, எண்-எட்டு இயக்கத்தில் தொலைபேசியை நகர்த்தவும்.</string>
     <string name="downloader_cancel_all">அனைத்தையும் நீக்கறல்</string>

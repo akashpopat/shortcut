@@ -31,6 +31,9 @@ public final class Constants
     public static final String PIXELFED = "https://pixelfed.social/comaps";
     public static final String CODE_REPO = "https://github.com/akashpopat/shortcut";
     public static final String UPSTREAM_CODE_REPO = "https://codeberg.org/comaps/comaps";
+    // Shortcut's own legal pages (CoMaps' terms and privacy policy don't apply to Shortcut).
+    public static final String TERMS_OF_USE = "https://github.com/akashpopat/shortcut/blob/main/docs/TERMS.md";
+    public static final String PRIVACY_POLICY = "https://github.com/akashpopat/shortcut/blob/main/docs/PRIVACY.md";
 
     public static final String COPYRIGHT = "file:///android_asset/copyright.html";
     public static final String FAQ = "file:///android_asset/faq.html";

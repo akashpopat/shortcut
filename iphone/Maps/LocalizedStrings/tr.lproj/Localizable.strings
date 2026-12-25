@@ -107,7 +107,7 @@
 "category_water" = "Su";
 /* Search category for RV facilities; any changes should be duplicated in categories.txt @category_rv! */
 "category_rv" = "Karavan tesisleri";
-"share_bookmarks_email_body" = "Merhaba! \n \nEktekiler yer imlerim, lütfen bunları Shortcut'te açın. Eğer uygulama kurulu değilse, buradan indirebilirsin: https://github.com/akashpopat/shortcut \n \nCoMaps ile gezmenin tadını çıkarın!";
+"share_bookmarks_email_body" = "Merhaba! \n \nEktekiler yer imlerim, lütfen bunları Shortcut'te açın. Eğer uygulama kurulu değilse, buradan indirebilirsin: https://github.com/akashpopat/shortcut \n \nShortcut ile gezmenin tadını çıkarın!";
 /* message title of loading file */
 "load_kmz_title" = "Yer İmleri Yükleniyor";
 /* Kmz file successful loading */
@@ -229,7 +229,7 @@
 /* Button in the About screen */
 "report_incorrect_map_bug" = "Haritadaki hataları bildir ya da düzelt";
 /* Button in the About screen */
-"volunteer" = "Gönüllü ol ve Shortcut'i iyileştir";
+"volunteer" = "Gönüllü ol ve CoMaps'i iyileştir";
 /* "Social media" section header in the About screen */
 "follow_us" = "Bize Bağlanın";
 /* Alert text */
@@ -798,7 +798,7 @@
 /* Restaurant or other food place's menu URL field in the Editor */
 "website_menu" = "Menü Bağlantısı";
 /* Message for the bug report alert. */
-"bugreport_alert_message" = "Geliştiricilere bir hata raporu göndermek ister misiniz?\nCoMaps otomatik olarak herhangi bir hata bilgisi toplamadığı için bu konuda kullanıcılarımıza güveniyoruz. Shortcut'i desteklediğiniz için şimdiden teşekkür ederiz!";
+"bugreport_alert_message" = "Geliştiricilere bir hata raporu göndermek ister misiniz?\nShortcut otomatik olarak herhangi bir hata bilgisi toplamadığı için bu konuda kullanıcılarımıza güveniyoruz. Shortcut'i desteklediğiniz için şimdiden teşekkür ederiz!";
 /* Title for the iCloud synchronization setting */
 "icloud_sync" = "iCloud Senkronizasyonu (Beta)";
 /* Title for the "Enable iCloud Synchronization" alert. */

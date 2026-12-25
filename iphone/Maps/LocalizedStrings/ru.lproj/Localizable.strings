@@ -229,7 +229,7 @@
 /* Button in the About screen */
 "report_incorrect_map_bug" = "Сообщить или исправить неправильные данные на карте";
 /* Button in the About screen */
-"volunteer" = "Стать добровольцем, чтобы сделать Shortcut лучше";
+"volunteer" = "Стать добровольцем, чтобы сделать CoMaps лучше";
 /* "Social media" section header in the About screen */
 "follow_us" = "Свяжитесь с нами";
 /* Alert text */

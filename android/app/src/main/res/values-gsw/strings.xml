@@ -211,7 +211,7 @@
     <string name="pref_zoom_summary">Uf de Charte aazeige</string>
     <string name="prefs_group_advanced">Fortgschritte</string>
     <string name="download_resources_custom_url_title">Benutzerdefinierte Charteserver</string>
-    <string name="download_resources_custom_url_message">Standardserver für Chartedownloads überschriibe. Leer laa, zum de Shortcut-Standardserver z bruuche.</string>
+    <string name="download_resources_custom_url_message">Standardserver für Chartedownloads überschriibe. Leer laa, zum de CoMaps-Standardserver z bruuche.</string>
     <string name="download_resources_custom_url_summary_none">Nöd konfiguriert</string>
     <string name="download_resources_custom_url_error_scheme">Bitte e vollständigi URL iigeh, wo mit https:// oder http:// aafangt</string>
     <string name="pref_map_style_title">Nachtmodus</string>
@@ -240,7 +240,7 @@
     <string name="help">Hilf</string>
     <string name="faq">Hüüfigi Frage und Antworte</string>
     <string name="donate">Spende</string>
-    <string name="how_to_support_us">Freiwillig helfe und Shortcut verbessere</string>
+    <string name="how_to_support_us">Freiwillig helfe und CoMaps verbessere</string>
     <string name="copyright">Copyright</string>
     <string name="report_a_bug">App-Fehler melde</string>
     <string name="compass_calibration_recommended">Verbesser d Pfiilrichtig, indem du s Telefon inere Achterbewegig bewegsch, zum de Kompass z kalibriere.</string>

@@ -159,7 +159,7 @@
     <string name="prefs_group_advanced">Advanced</string>
     <string name="prefs_group_advanced_summary">Enable logging</string>
     <string name="download_resources_custom_url_title">Custom Map Server</string>
-    <string name="download_resources_custom_url_message">Override the default map download server used for map downloads. Leave empty to use Shortcut default server.</string>
+    <string name="download_resources_custom_url_message">Override the default map download server used for map downloads. Leave empty to use CoMaps default server.</string>
     <string name="download_resources_custom_url_summary_none">Not set</string>
     <string name="download_resources_custom_url_error_scheme">Please enter a URL starting with http:// or https://</string>
     <string name="pref_map_style_title">Night Mode</string>
@@ -189,7 +189,7 @@
     <string name="help">Help</string>
     <string name="faq">Frequently Asked Questions</string>
     <string name="donate">Donate</string>
-    <string name="how_to_support_us">Volunteer and improve Shortcut</string>
+    <string name="how_to_support_us">Volunteer and improve CoMaps</string>
     <string name="copyright">Copyright</string>
     <string name="report_a_bug">Report a bug</string>
     <string name="compass_calibration_recommended">Improve arrow direction by moving the phone in a figure-eight motion to calibrate the compass.</string>

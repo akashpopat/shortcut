@@ -927,7 +927,7 @@
     <string name="prefs_speed_cameras_information">A sebességkamera-figyelmeztetések le vannak tiltva azokban az országokban, ahol ezeket tiltja a törvényt.</string>
     <string name="avoid_paved">Burkolt utak elkerülése</string>
     <string name="list_description_empty">A lista szerkesztése leírás hozzáadása céljából</string>
-    <string name="download_resources_custom_url_message">Az alapértelmezett térképletöltési kiszolgáló felülbírálása. A Shortcut alapértelmezésének használatához hagyja üresen.</string>
+    <string name="download_resources_custom_url_message">Az alapértelmezett térképletöltési kiszolgáló felülbírálása. A CoMaps alapértelmezésének használatához hagyja üresen.</string>
     <string name="download_resources_custom_url_summary_none">Nincs beállítva</string>
     <string name="download_resources_custom_url_error_scheme">Adjon meg egy http:// vagy https:// kezdetű webcímet</string>
     <string name="pref_alt_map_lang_handling">Alternatív térképnyelvek</string>
@@ -947,7 +947,7 @@
     <string name="not_following_route">Nem követi az útvonalat</string>
     <string name="route_recalculating">Útvonal újraszámítása…</string>
     <string name="pref_openexternallinks_title">Külső hivatkozások automatikus megnyitása</string>
-    <string name="pref_openexternallinks_summary">Külső hivatkozások automatikus megnyitása a CoMapsban</string>
+    <string name="pref_openexternallinks_summary">Külső hivatkozások automatikus megnyitása a Shortcutban</string>
     <string name="pref_aa_support_title">Android Auto</string>
     <string name="pref_aa_support_summary_yes">Az alkalmazás a Google Playből lett telepítve, így használhatja az autójában.</string>
     <string name="pref_aa_support_summary_no">Az alkalmazás nem a Google Playből lett telepítve, így nem használhatja az autójában. Koppintson a beállításra, hogy több információt kapjon a GYIK oldalunkon.</string>

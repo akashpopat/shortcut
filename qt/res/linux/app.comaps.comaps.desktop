@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Version=1.0
-Name=CoMaps
+Name=Shortcut
 Comment=Detailed Offline Maps of the World
 Comment[ast]=Mapes detallaos del mundu ensin conexón
 Comment[bg]=Детайлни офлайн карти на света
@@ -20,5 +20,5 @@ TryExec=CoMaps
 Exec=CoMaps %u
 MimeType=x-scheme-handler/geo;
 Categories=Maps;Education;Geography;Geoscience;Qt;
-Keywords=Map;Maps;Offline Maps;CoMaps;OSM;OpenStreetMap;
+Keywords=Map;Maps;Offline Maps;Shortcut;OSM;OpenStreetMap;
 X-KDE-FormFactor=desktop;tablet;handset;

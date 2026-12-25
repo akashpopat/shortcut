@@ -156,7 +156,7 @@ struct InformationView: View {
                             Text("privacy_policy")
                         }
                         .sheet(isPresented: $showPrivacyPolicy) {
-                            SafariView(url: URL(string: String(localized: "translated_om_site_url") + "privacy/")!, dismissButton: .close)
+                            SafariView(url: URL(string: "https://github.com/akashpopat/shortcut/blob/main/docs/PRIVACY.md")!, dismissButton: .close)
                         }
                         
                         Button {
@@ -165,7 +165,7 @@ struct InformationView: View {
                             Text("terms_of_use")
                         }
                         .sheet(isPresented: $showTermsOfUse) {
-                            SafariView(url: URL(string: String(localized: "translated_om_site_url") + "terms/")!, dismissButton: .close)
+                            SafariView(url: URL(string: "https://github.com/akashpopat/shortcut/blob/main/docs/TERMS.md")!, dismissButton: .close)
                         }
                         
                         NavigationLink {

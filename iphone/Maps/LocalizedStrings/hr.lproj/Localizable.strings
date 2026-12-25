@@ -119,7 +119,7 @@
 /* Warning message when doing search around current position */
 "unknown_current_position" = "Vaša lokacija još nije utvrđena";
 /* Subject for emailed bookmark */
-"bookmark_share_email_subject" = "Hej, pogledaj moju oznaku u CoMapsu!";
+"bookmark_share_email_subject" = "Hej, pogledaj moju oznaku u Shortcutu!";
 /* Subject for emailed position */
 "my_position_share_email_subject" = "Hej, pogledaj moju trenutnu lokaciju na Shortcut karti!";
 /* Share by email button text, also used in editor and About. */

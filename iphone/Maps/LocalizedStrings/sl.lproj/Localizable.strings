@@ -107,7 +107,7 @@
 "category_water" = "Voda";
 /* Search category for RV facilities; any changes should be duplicated in categories.txt @category_rv! */
 "category_rv" = "Prostori za avtodome";
-"share_bookmarks_email_body" = "Pozdravljeni!\n\nV prilogi so moji zaznamki; odprite jih v CoMapsu. Če ga še nimate nameščenega, ga lahko prenesete tukaj: https://github.com/akashpopat/shortcut\n\nUživajte v potovanju s Shortcut!";
+"share_bookmarks_email_body" = "Pozdravljeni!\n\nV prilogi so moji zaznamki; odprite jih v Shortcutu. Če ga še nimate nameščenega, ga lahko prenesete tukaj: https://github.com/akashpopat/shortcut\n\nUživajte v potovanju s Shortcut!";
 /* message title of loading file */
 "load_kmz_title" = "Nalaganje zaznamkov";
 /* Kmz file successful loading */
@@ -229,7 +229,7 @@
 /* Button in the About screen */
 "report_incorrect_map_bug" = "Poročaj ali popravi napako v podatkih zemljevida";
 /* Button in the About screen */
-"volunteer" = "Postanite prostovoljec in izboljšajte Shortcut";
+"volunteer" = "Postanite prostovoljec in izboljšajte CoMaps";
 /* "Social media" section header in the About screen */
 "follow_us" = "Povežite se z nami";
 /* Alert text */
@@ -484,7 +484,7 @@
 /* Title for OSM note section in the editor */
 "editor_other_info" = "Komentar za prostovoljce na OpenStreetMap (neobvezno)";
 "editor_detailed_description_hint" = "Podrobni komentar";
-"editor_detailed_description" = "Spremembe zemljevida, ki ste jih predlagali, bodo poslane skupnosti OpenStreetMap. Opišite kakršnekoli podrobnosti, ki jih ne morete urediti v CoMapsu.";
+"editor_detailed_description" = "Spremembe zemljevida, ki ste jih predlagali, bodo poslane skupnosti OpenStreetMap. Opišite kakršnekoli podrobnosti, ki jih ne morete urediti v Shortcutu.";
 "editor_more_about_osm" = "Več o OpenStreetMap";
 "editor_operator" = "Izvajalec";
 /* To indicate the operator of ATMs, bicycle rentals, electric vehicle charging stations... */

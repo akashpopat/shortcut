@@ -185,7 +185,7 @@
     <string name="pref_zoom_summary">Tampilkan di peta</string>
     <string name="prefs_group_advanced">Lanjutan</string>
     <string name="download_resources_custom_url_title">Server Peta Khusus</string>
-    <string name="download_resources_custom_url_message">Ganti server unduhan peta bawaan yang digunakan. Biarkan kosong untuk menggunakan server bawaan Shortcut.</string>
+    <string name="download_resources_custom_url_message">Ganti server unduhan peta bawaan yang digunakan. Biarkan kosong untuk menggunakan server bawaan CoMaps.</string>
     <string name="download_resources_custom_url_summary_none">Tidak diatur</string>
     <string name="download_resources_custom_url_error_scheme">Silakan masukkan URL yang dimulai dengan http:// atau https://</string>
     <!-- Settings «Map» category: «Night style» title -->
@@ -234,7 +234,7 @@
     <!-- Button in the main menu -->
     <string name="donate">Donasi</string>
     <!-- Button in the main Help dialog -->
-    <string name="how_to_support_us">Jadilah sukarelawan dan perbaiki Shortcut</string>
+    <string name="how_to_support_us">Jadilah sukarelawan dan perbaiki CoMaps</string>
     <!-- Button in the main Help dialog -->
     <string name="copyright">Hak Cipta</string>
     <!-- Text in menu + Button in the main Help dialog -->

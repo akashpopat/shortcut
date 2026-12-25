@@ -189,7 +189,7 @@
     <string name="pref_zoom_summary">Zobrazit na obrazovce</string>
     <string name="prefs_group_advanced">Pokročilé</string>
     <string name="download_resources_custom_url_title">Vlastní mapový server</string>
-    <string name="download_resources_custom_url_message">Přepsat výchozí server používaný ke stahování map. Nechte pole prázdné, pokud chcete použít výchozí server Shortcut.</string>
+    <string name="download_resources_custom_url_message">Přepsat výchozí server používaný ke stahování map. Nechte pole prázdné, pokud chcete použít výchozí server CoMaps.</string>
     <string name="download_resources_custom_url_summary_none">Není nastaveno</string>
     <string name="download_resources_custom_url_error_scheme">Zadejte prosím celou adresu URL začínající na http:// nebo https://</string>
     <!-- Settings «Map» category: «Night style» title -->
@@ -238,7 +238,7 @@
     <!-- Button in the main menu -->
     <string name="donate">Darovat</string>
     <!-- Button in the main Help dialog -->
-    <string name="how_to_support_us">Staňte se dobrovolníkem a vylepšete Shortcut</string>
+    <string name="how_to_support_us">Staňte se dobrovolníkem a vylepšete CoMaps</string>
     <!-- Button in the main Help dialog -->
     <string name="copyright">Autorská práva</string>
     <!-- Text in menu + Button in the main Help dialog -->

@@ -149,7 +149,7 @@
     <string name="description">Notlar</string>
     <!-- Email Subject when sharing bookmark list -->
     <string name="share_bookmarks_email_subject">Shortcut\'taki Yer İmlerim</string>
-    <string name="share_bookmarks_email_body">Merhaba! \n \nEktekiler benim Shortcut yer imlerim. Eğer Shortcut\'i yüklediyseniz lütfen ektekileri açın. Eğer yüklemediyseniz, bu bağlantıyı takip ederek iOS ve Android cihazınız için uygulamayı yükleyebilirsiniz: https://github.com/akashpopat/shortcut \n \nCoMaps ile seyahat etmenin keyfini çıkarın!</string>
+    <string name="share_bookmarks_email_body">Merhaba! \n \nEktekiler benim Shortcut yer imlerim. Eğer Shortcut\'i yüklediyseniz lütfen ektekileri açın. Eğer yüklemediyseniz, bu bağlantıyı takip ederek iOS ve Android cihazınız için uygulamayı yükleyebilirsiniz: https://github.com/akashpopat/shortcut \n \nShortcut ile seyahat etmenin keyfini çıkarın!</string>
     <!-- message title of loading file -->
     <string name="load_kmz_title">Yer İmleri Yükleniyor</string>
     <!-- Kmz file successful loading -->
@@ -193,7 +193,7 @@
     <string name="pref_zoom_title">Yakınlaştırma düğmeleri</string>
     <string name="pref_zoom_summary">Haritada göster</string>
     <string name="download_resources_custom_url_title">Özel Harita Sunucusu</string>
-    <string name="download_resources_custom_url_message">Harita indirmek için kullanılan varsayılan sunucu yerine farklı sunucu kullanabilirsiniz. Shortcut varsayılan sunucusunu kullanmak için boş bırakın.</string>
+    <string name="download_resources_custom_url_message">Harita indirmek için kullanılan varsayılan sunucu yerine farklı sunucu kullanabilirsiniz. CoMaps varsayılan sunucusunu kullanmak için boş bırakın.</string>
     <!-- Settings «Map» category: «Night style» title -->
     <string name="pref_map_style_title">Gece Modu</string>
     <!-- Generic «Off» string -->
@@ -240,7 +240,7 @@
     <!-- Button in the main menu -->
     <string name="donate">Bağış yap</string>
     <!-- Button in the main Help dialog -->
-    <string name="how_to_support_us">Gönüllü olun ve Shortcut\'i iyileştirin</string>
+    <string name="how_to_support_us">Gönüllü olun ve CoMaps\'i iyileştirin</string>
     <!-- Button in the main Help dialog -->
     <string name="copyright">Telif hakkı</string>
     <!-- Text in menu + Button in the main Help dialog -->

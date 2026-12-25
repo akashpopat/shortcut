@@ -227,7 +227,7 @@
     <string name="prefs_group_advanced">Advanced</string>
     <string name="prefs_group_advanced_summary">Enable logging</string>
     <string name="download_resources_custom_url_title">Custom Map Server</string>
-    <string name="download_resources_custom_url_message">Override the default map download server used for map downloads. Leave empty to use Shortcut default server.</string>
+    <string name="download_resources_custom_url_message">Override the default map download server used for map downloads. Leave empty to use CoMaps default server.</string>
     <string name="download_resources_custom_url_summary_none">Not set</string>
     <string name="download_resources_custom_url_error_scheme">Please enter a URL starting with http:// or https://</string>
     <!-- Settings «Map» category: «Night style» title -->
@@ -286,7 +286,7 @@
     <!-- Button in the main menu -->
     <string name="donate">Donate</string>
     <!-- Button in the main Help dialog -->
-    <string name="how_to_support_us">Volunteer and improve Shortcut</string>
+    <string name="how_to_support_us">Volunteer and improve CoMaps</string>
     <!-- Button in the main Help dialog -->
     <string name="copyright">Copyright</string>
     <!-- Text in menu + Button in the main Help dialog -->

@@ -107,7 +107,7 @@
 "category_water" = "Su";
 /* Search category for RV facilities; any changes should be duplicated in categories.txt @category_rv! */
 "category_rv" = "Karvan qurğuları";
-"share_bookmarks_email_body" = "Salam!\n\nCoMaps əlfəcinlərim əlavə olunub. Zəhmət olmasa Shortcut-da onları açın. Əgər onu quraşdırmamısınızsa, bu linkə daxil olub cihazınıza yükləyə bilərsiniz: https://github.com/akashpopat/shortcut\n\nCoMaps ilə səyahətdən həzz alın!";
+"share_bookmarks_email_body" = "Salam!\n\nShortcut əlfəcinlərim əlavə olunub. Zəhmət olmasa Shortcut-da onları açın. Əgər onu quraşdırmamısınızsa, bu linkə daxil olub cihazınıza yükləyə bilərsiniz: https://github.com/akashpopat/shortcut\n\nShortcut ilə səyahətdən həzz alın!";
 /* message title of loading file */
 "load_kmz_title" = "Əlfəcinlər yüklənir";
 /* Kmz file successful loading */
@@ -504,7 +504,7 @@
 "location_services_disabled_on_device_2" = "2. Məxfilik seçin";
 "location_services_disabled_on_device_3" = "3. Məkan Xidmətləri seçin";
 "location_services_disabled_on_device_4" = "4. Məkan Xidmətlərini yandırın";
-"location_services_disabled_on_device_additional_message" = "Və ya Məkan olmadan CoMapsdən istifadə etməyə davam edin";
+"location_services_disabled_on_device_additional_message" = "Və ya Məkan olmadan Shortcutdən istifadə etməyə davam edin";
 /* abbreviation for meters */
 "m" = "m";
 /* abbreviation for kilometers */
@@ -798,7 +798,7 @@
 /* Restaurant or other food place's menu URL field in the Editor */
 "website_menu" = "Menyu keçidi";
 /* Message for the bug report alert. */
-"bugreport_alert_message" = "Tərtibatçılara səhv hesabatı göndərmək istərdinizmi?\nCoMaps heç bir səhv məlumatını avtomatik toplamadığından istifadəçilərimizə etibar edirik. Shortcut dəstəklədiyiniz üçün əvvəlcədən təşəkkür edirik!";
+"bugreport_alert_message" = "Tərtibatçılara səhv hesabatı göndərmək istərdinizmi?\nShortcut heç bir səhv məlumatını avtomatik toplamadığından istifadəçilərimizə etibar edirik. Shortcut dəstəklədiyiniz üçün əvvəlcədən təşəkkür edirik!";
 /* Title for the iCloud synchronization setting */
 "icloud_sync" = "iCloud Syncronization (Beta)";
 /* Title for the "Enable iCloud Synchronization" alert. */

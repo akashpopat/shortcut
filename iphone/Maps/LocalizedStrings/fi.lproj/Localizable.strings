@@ -107,7 +107,7 @@
 "category_water" = "Vesi";
 /* Search category for RV facilities; any changes should be duplicated in categories.txt @category_rv! */
 "category_rv" = "Karavaanaritilat";
-"share_bookmarks_email_body" = "Hei!\nLiitteenä suosikkini. Avaa ne Shortcut-sovelluksella. Jos sinulla ei ole vielä sovellusta, voit ladata sen osoitteesta: https://github.com/akashpopat/shortcut\n\nNauti matkustamisesta CoMapsin kanssa!";
+"share_bookmarks_email_body" = "Hei!\nLiitteenä suosikkini. Avaa ne Shortcut-sovelluksella. Jos sinulla ei ole vielä sovellusta, voit ladata sen osoitteesta: https://github.com/akashpopat/shortcut\n\nNauti matkustamisesta Shortcutin kanssa!";
 /* message title of loading file */
 "load_kmz_title" = "Ladataan suosikkeja";
 /* Kmz file successful loading */
@@ -411,7 +411,7 @@
 /* OpenStreetMap Profile */
 "osm_profile" = "OpenStreetMap-profiili";
 "osm_profile_promt" = "Luo OpenStreetMap-tili tai kirjaudu sisään, jotta voit julkaista karttamuokkauksesi maailmalle.";
-"osm_profile_explanation" = "[OpenStreetMap.org](https://openstreetmap.org) (OSM) on yhteisöprojekti, jonka tarkoituksena on rakentaa ilmainen ja avoin kartta. Se on CoMapsin tärkein karttatietojen lähde ja toimii samalla tavalla kuin Wikipedia. Voit lisätä tai muokata paikkoja, ja ne tulevat miljoonien käyttäjien saataville kaikkialla maailmassa. \nLiity yhteisöön ja auta tekemään parempi kartta kaikille!";
+"osm_profile_explanation" = "[OpenStreetMap.org](https://openstreetmap.org) (OSM) on yhteisöprojekti, jonka tarkoituksena on rakentaa ilmainen ja avoin kartta. Se on Shortcutin tärkein karttatietojen lähde ja toimii samalla tavalla kuin Wikipedia. Voit lisätä tai muokata paikkoja, ja ne tulevat miljoonien käyttäjien saataville kaikkialla maailmassa. \nLiity yhteisöön ja auta tekemään parempi kartta kaikille!";
 "osm_profile_login" = "Kirjaudu OpenStreetMap-tilille";
 "osm_profile_reauthorize_promt" = "OpenStreetMap-tilin yhteys tähän sovellukseen irrotettiin";
 "osm_profile_reauthorize" = "Yhdistä uudelleen OpenStreetMapiin";
@@ -781,7 +781,7 @@
 /* App tip #09 */
 "app_tip_09" = "Päätavoitteemme on rakentaa nopeita, yksityisyyteen keskittyviä, helppokäyttöisiä karttoja, joista pidät.";
 /* Text on the Android Auto or CarPlay placeholder screen that maps are displayed on the phone screen */
-"car_used_on_the_phone_screen" = "Käytät nyt CoMapsia puhelimen näytöllä";
+"car_used_on_the_phone_screen" = "Käytät nyt Shortcutia puhelimen näytöllä";
 /* Text on the phone placeholder screen that maps are displayed on the car screen */
 "car_used_on_the_car_screen" = "Käytät nyt Shortcut auton näytöllä";
 /* Displayed on the phone screen. Button to display maps on the phone screen instead of a car */
@@ -798,7 +798,7 @@
 /* Restaurant or other food place's menu URL field in the Editor */
 "website_menu" = "Valikkolinkki";
 /* Message for the bug report alert. */
-"bugreport_alert_message" = "Haluatko lähettää vikailmoituksen kehittäjille?\nLuotamme käyttäjiin, sillä Shortcut ei kerää virhetietoja automaattisesti. Kiitos etukäteen CoMapsin tukemisesta!";
+"bugreport_alert_message" = "Haluatko lähettää vikailmoituksen kehittäjille?\nLuotamme käyttäjiin, sillä Shortcut ei kerää virhetietoja automaattisesti. Kiitos etukäteen Shortcutin tukemisesta!";
 /* Title for the iCloud synchronization setting */
 "icloud_sync" = "iCloud-synkronointi (beeta)";
 /* Title for the "Enable iCloud Synchronization" alert. */

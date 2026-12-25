@@ -149,7 +149,7 @@
     <string name="description">Qeydlər</string>
     <!-- Email Subject when sharing bookmark list -->
     <string name="share_bookmarks_email_subject">Shortcut əlfəcinləri sizinlə paylaşıldı</string>
-    <string name="share_bookmarks_email_body">Salam! \n \nCoMaps əlfəcinlərim əlavə olunub. Zəhmət olmasa Shortcut-da onları açın. Əgər onu quraşdırmamısınızsa, bu linkə daxil olub cihazınıza yükləyə bilərsiniz: https://github.com/akashpopat/shortcut \n \nCoMaps ilə səyahətdən həzz alın!</string>
+    <string name="share_bookmarks_email_body">Salam! \n \nShortcut əlfəcinlərim əlavə olunub. Zəhmət olmasa Shortcut-da onları açın. Əgər onu quraşdırmamısınızsa, bu linkə daxil olub cihazınıza yükləyə bilərsiniz: https://github.com/akashpopat/shortcut \n \nShortcut ilə səyahətdən həzz alın!</string>
     <!-- message title of loading file -->
     <string name="load_kmz_title">Əlfəcinlər yüklənir</string>
     <!-- Kmz file successful loading -->

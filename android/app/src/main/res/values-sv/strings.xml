@@ -232,7 +232,7 @@
     <!-- Button in the main menu -->
     <string name="donate">Donera</string>
     <!-- Button in the main Help dialog -->
-    <string name="how_to_support_us">Bidra ideellt och förbättra Shortcut</string>
+    <string name="how_to_support_us">Bidra ideellt och förbättra CoMaps</string>
     <!-- Button in the main Help dialog -->
     <string name="copyright">Upphovsrätt</string>
     <!-- Text in menu + Button in the main Help dialog -->
@@ -874,7 +874,7 @@
     <string name="prefs_group_advanced_summary">Aktivera loggning</string>
     <string name="download_resources_custom_url_summary_none">Inte angivet</string>
     <string name="editor_business_vacant_button">Verksamhetslokalen är ledig</string>
-    <string name="download_resources_custom_url_message">Ange en annan server för kartnedladdningar. Lämna fältet tomt för att använda Shortcut standardserver.</string>
+    <string name="download_resources_custom_url_message">Ange en annan server för kartnedladdningar. Lämna fältet tomt för att använda CoMaps standardserver.</string>
     <string name="tts_toggle_enable">Aktivera röstinstruktioner</string>
     <string name="tts_toggle_disable">Inaktivera röstinstruktioner</string>
     <string name="enable_long_tap_fullscreen">Tryck och håll för att dölja användargränssnittet</string>

@@ -149,7 +149,7 @@
     <string name="description">メモ</string>
     <!-- Email Subject when sharing bookmark list -->
     <string name="share_bookmarks_email_subject">Shortcutお気に入りリスト</string>
-    <string name="share_bookmarks_email_body">"こんにちは！ \n \nお気に入りリストをファイルに添付しました。Shortcutで開いてください。もしShortcutをインストールしていない場合は、https://github.com/akashpopat/shortcut  からダウンロードができます。\n \nCoMapsでの旅を楽しんでください！"</string>
+    <string name="share_bookmarks_email_body">"こんにちは！ \n \nお気に入りリストをファイルに添付しました。Shortcutで開いてください。もしShortcutをインストールしていない場合は、https://github.com/akashpopat/shortcut  からダウンロードができます。\n \nShortcutでの旅を楽しんでください！"</string>
     <!-- message title of loading file -->
     <string name="load_kmz_title">お気に入りを読み込み中</string>
     <!-- Kmz file successful loading -->
@@ -240,7 +240,7 @@
     <!-- Button in the main menu -->
     <string name="donate">寄付</string>
     <!-- Button in the main Help dialog -->
-    <string name="how_to_support_us">ボランティアでShortcutを改善する</string>
+    <string name="how_to_support_us">ボランティアでCoMapsを改善する</string>
     <!-- Button in the main Help dialog -->
     <string name="copyright">著作権</string>
     <!-- Text in menu + Button in the main Help dialog -->
@@ -837,7 +837,7 @@
     <string name="pref_about_summary">問題を報告、助けを得る、寄付をお願いします\nVersion: v%1$s</string>
     <string name="prefs_group_advanced">高度な設定</string>
     <string name="download_resources_custom_url_title">カスタム地図サーバー</string>
-    <string name="download_resources_custom_url_message">デフォルトの地図ダウンロードサーバーをオーバーライドします。Shortcutのデフォルトサーバーを使用する場合は、空のままにしてください。</string>
+    <string name="download_resources_custom_url_message">デフォルトの地図ダウンロードサーバーをオーバーライドします。CoMapsのデフォルトサーバーを使用する場合は、空のままにしてください。</string>
     <string name="download_resources_custom_url_error_scheme">http:// または https:// から始めるURLを指定してください</string>
     <string name="prefs_group_interface">インターフェイス</string>
     <string name="prefs_group_interface_summary">ナイトモード、ボタン、言語</string>

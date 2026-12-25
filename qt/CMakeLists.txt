@@ -102,7 +102,7 @@ if (BUILD_DESIGNER)
   set(BUNDLE_ICON designer.icns)
 else()
   set(BUNDLE_NAME "CoMaps")
-  set(BUNDLE_DISPLAY_NAME "CoMaps Desktop")
+  set(BUNDLE_DISPLAY_NAME "Shortcut Desktop")
   set(BUNDLE_ICON mac.icns)
 endif()
 

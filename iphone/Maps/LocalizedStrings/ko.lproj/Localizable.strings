@@ -798,7 +798,7 @@
 /* Restaurant or other food place's menu URL field in the Editor */
 "website_menu" = "메뉴 링크";
 /* Message for the bug report alert. */
-"bugreport_alert_message" = "개발자에게 버그 리포트를 보내시겠습니까?\nCoMaps은 오류 정보를 자동으로 수집하지 않으므로 사용자의 도움을 받아야 합니다. Shortcut을 이용해 주셔서 미리 감사드립니다!";
+"bugreport_alert_message" = "개발자에게 버그 리포트를 보내시겠습니까?\nShortcut은 오류 정보를 자동으로 수집하지 않으므로 사용자의 도움을 받아야 합니다. Shortcut을 이용해 주셔서 미리 감사드립니다!";
 /* Title for the iCloud synchronization setting */
 "icloud_sync" = "iCloud Syncronization (Beta)";
 /* Title for the "Enable iCloud Synchronization" alert. */

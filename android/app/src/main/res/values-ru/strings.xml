@@ -194,7 +194,7 @@
     <string name="pref_zoom_summary">Показать на карте</string>
     <string name="prefs_group_advanced">Расширенные</string>
     <string name="download_resources_custom_url_title">Альтернативный сервер карт</string>
-    <string name="download_resources_custom_url_message">Переопределить сервер карт по умолчанию, используемый для их загрузки. Оставьте поле пустым, чтобы использовать сервер Shortcut по умолчанию.</string>
+    <string name="download_resources_custom_url_message">Переопределить сервер карт по умолчанию, используемый для их загрузки. Оставьте поле пустым, чтобы использовать сервер CoMaps по умолчанию.</string>
     <string name="download_resources_custom_url_summary_none">Не настроено</string>
     <string name="download_resources_custom_url_error_scheme">Пожалуйста, введите URL, начинающийся с http:// или https://</string>
     <!-- Settings «Map» category: «Night style» title -->
@@ -245,7 +245,7 @@
     <!-- Button in the main menu -->
     <string name="donate">Поддержать деньгами</string>
     <!-- Button in the main Help dialog -->
-    <string name="how_to_support_us">Помочь и улучшить Shortcut</string>
+    <string name="how_to_support_us">Помочь и улучшить CoMaps</string>
     <!-- Button in the main Help dialog -->
     <string name="copyright">Копирайт</string>
     <!-- Text in menu + Button in the main Help dialog -->

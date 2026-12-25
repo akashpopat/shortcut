@@ -98,9 +98,9 @@ public class HelpFragment extends BaseMwmFragment implements View.OnClickListene
     View termOfUseView = root.findViewById(R.id.term_of_use_link);
     View privacyPolicyView = root.findViewById(R.id.privacy_policy);
     termOfUseView.setOnClickListener(
-        v -> Utils.openUrl(requireActivity(), getResources().getString(R.string.app_site_url) + "terms/"));
+        v -> Utils.openUrl(requireActivity(), Constants.Url.TERMS_OF_USE));
     privacyPolicyView.setOnClickListener(
-        v -> Utils.openUrl(requireActivity(), getResources().getString(R.string.app_site_url) + "privacy/"));
+        v -> Utils.openUrl(requireActivity(), Constants.Url.PRIVACY_POLICY));
 
     shareLauncher = SharingUtils.RegisterLauncher(this);
 
@@ -114,7 +114,7 @@ public class HelpFragment extends BaseMwmFragment implements View.OnClickListene
   {
     final int id = v.getId();
     if (id == R.id.web)
-      Utils.openUrl(requireActivity(), getResources().getString(R.string.app_site_url));
+      Utils.openUrl(requireActivity(), Constants.Url.CODE_REPO); // Shortcut has no website; use the repository.
     else if (id == R.id.news)
       Utils.openUrl(requireActivity(), "https://www.comaps.app/news/");
     else if (id == R.id.email)

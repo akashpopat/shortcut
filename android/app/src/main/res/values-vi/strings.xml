@@ -185,7 +185,7 @@
     <string name="pref_zoom_summary">Hiển thị trên bản đồ</string>
     <string name="prefs_group_advanced">Nâng cao</string>
     <string name="download_resources_custom_url_title">Tùy chỉnh máy chủ bản đồ</string>
-    <string name="download_resources_custom_url_message">Ghi đè máy chủ tải xuống bản đồ mặc định. Để trống để sử dụng máy chủ mặc định của Shortcut.</string>
+    <string name="download_resources_custom_url_message">Ghi đè máy chủ tải xuống bản đồ mặc định. Để trống để sử dụng máy chủ mặc định của CoMaps.</string>
     <string name="download_resources_custom_url_summary_none">Chưa đặt</string>
     <string name="download_resources_custom_url_error_scheme">Vui lòng nhập một URL bắt đầu bằng http:// hoặc https://</string>
     <!-- Settings «Map» category: «Night style» title -->
@@ -234,7 +234,7 @@
     <!-- Button in the main menu -->
     <string name="donate">Quyên tặng</string>
     <!-- Button in the main Help dialog -->
-    <string name="how_to_support_us">Giúp cải thiện Shortcut</string>
+    <string name="how_to_support_us">Giúp cải thiện CoMaps</string>
     <!-- Button in the main Help dialog -->
     <string name="copyright">Bản quyền</string>
     <!-- Text in menu + Button in the main Help dialog -->

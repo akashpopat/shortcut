@@ -192,7 +192,7 @@
     <string name="pref_zoom_summary">اعرض على الخريطة</string>
     <string name="prefs_group_advanced">متقدم</string>
     <string name="download_resources_custom_url_title">خادم خرائط مخصَّص</string>
-    <string name="download_resources_custom_url_message">تجاوز خادم تنزيل الخرائط المبدئي المستخدم لتنزيل الخرائط. اتركه فارغًا لاستخدام خادم Shortcut المبدئي.</string>
+    <string name="download_resources_custom_url_message">تجاوز خادم تنزيل الخرائط المبدئي المستخدم لتنزيل الخرائط. اتركه فارغًا لاستخدام خادم CoMaps المبدئي.</string>
     <string name="download_resources_custom_url_summary_none">غير مُعيِّن</string>
     <string name="download_resources_custom_url_error_scheme">يُرجى إدخال رابط يبدأ بـ https:// أو http://</string>
     <!-- Settings «Map» category: «Night style» title -->
@@ -243,7 +243,7 @@
     <!-- Button in the main menu -->
     <string name="donate">تبرع</string>
     <!-- Button in the main Help dialog -->
-    <string name="how_to_support_us">تطوع وساهم في تحسين Shortcut</string>
+    <string name="how_to_support_us">تطوع وساهم في تحسين CoMaps</string>
     <!-- Button in the main Help dialog -->
     <string name="copyright">حقوق النشر</string>
     <!-- Text in menu + Button in the main Help dialog -->

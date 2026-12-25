@@ -106,7 +106,7 @@
     <string name="maps_storage">মানচিত্রগুলি রাখার যায়গা বেছে নিন</string>
     <string name="maps_storage_summary">ফোল্ডার বেছে মানচিত্রগুলি ডাউনলোড করুন</string>
     <string name="share_bookmarks_email_subject">আমার Shortcut-এর প্রিয় তালিকা</string>
-    <string name="share_bookmarks_email_body">হ্যালো!\n\nআমি আমার Shortcut-এর প্রিয় তালিকা এখানে সংযোজন করলাম। যদি এটি আপনার কাছে ইনস্টল না করা থাকে, তাহলে আপনি এখান থেকে ডাউনলোড করতে পারেন: https://github.com/akashpopat/shortcut\n\nCoMaps-এর সঙ্গে ভ্রমণ উপভোগ করুন!</string>
+    <string name="share_bookmarks_email_body">হ্যালো!\n\nআমি আমার Shortcut-এর প্রিয় তালিকা এখানে সংযোজন করলাম। যদি এটি আপনার কাছে ইনস্টল না করা থাকে, তাহলে আপনি এখান থেকে ডাউনলোড করতে পারেন: https://github.com/akashpopat/shortcut\n\nShortcut-এর সঙ্গে ভ্রমণ উপভোগ করুন!</string>
     <string name="my_position_share_sms">আমার বর্তমান অবস্থানটি Shortcut-এ দেখুন! %1$s বা %2$s আপনার কাছে অফলাইন মানচিত্র নেই? এইখান থেকে ডাউনলোড করুন: https://github.com/akashpopat/shortcut</string>
     <string name="cant_change_this_setting">ক্ষমা করুন, মানচিত্র রাখার সেটিংগুলি আপাতত বন্ধ রাখা আছে</string>
     <string name="settings">সেটিংস</string>
@@ -162,7 +162,7 @@
     <string name="light_blue">হাল্কা নীল</string>
     <string name="cyan">সায়ান</string>
     <string name="teal">টিল</string>
-    <string name="how_to_support_us">স্বেচ্ছাসেবক হিসেবে কাজ করুন এবং Shortcut উন্নত করুন</string>
+    <string name="how_to_support_us">স্বেচ্ছাসেবক হিসেবে কাজ করুন এবং CoMaps উন্নত করুন</string>
     <string name="downloader_queued">সারিবদ্ধ</string>
     <string name="downloader_near_me_subtitle">আমার নিকটে</string>
     <string name="downloader_download_map">মানচিত্র ডাউনলোড করুন</string>
@@ -436,7 +436,7 @@
     <string name="prefs_group_advanced">উন্নত সেটিংস</string>
     <string name="prefs_group_advanced_summary">লগ সংরক্ষণ চালু করুন</string>
     <string name="download_resources_custom_url_title">কাস্টম মানচিত্র সার্ভার</string>
-    <string name="download_resources_custom_url_message">মানচিত্র ডাউনলোডের জন্য ব্যবহৃত ডিফল্ট সার্ভার পরিবর্তন করুন। Shortcut এর ডিফল্ট সার্ভার ব্যবহার করতে ঘরটি খালি রাখুন।</string>
+    <string name="download_resources_custom_url_message">মানচিত্র ডাউনলোডের জন্য ব্যবহৃত ডিফল্ট সার্ভার পরিবর্তন করুন। CoMaps এর ডিফল্ট সার্ভার ব্যবহার করতে ঘরটি খালি রাখুন।</string>
     <string name="download_resources_custom_url_summary_none">সেট করা হয়নি</string>
     <string name="download_resources_custom_url_error_scheme">দায়া করে একটি URL প্রদান করুন যা http:// বা https:// দিয়ে শুরু হয়</string>
     <string name="tts_toggle_enable">কণ্ঠ নির্দেশনা চালু করুন</string>
