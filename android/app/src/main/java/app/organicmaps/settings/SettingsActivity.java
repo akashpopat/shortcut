@@ -13,10 +13,17 @@ public class SettingsActivity
     extends BaseToolbarActivity implements PreferenceFragmentCompat.OnPreferenceStartFragmentCallback,
                                            PreferenceFragmentCompat.OnPreferenceStartScreenCallback
 {
+  public static final String EXTRA_OPEN_NAVIGATION_SETTINGS = "open_navigation_settings";
+
+  private boolean isNavigationSettingsRequested()
+  {
+    return getIntent().getBooleanExtra(EXTRA_OPEN_NAVIGATION_SETTINGS, false);
+  }
+
   @Override
   protected int getToolbarTitle()
   {
-    return R.string.settings;
+    return isNavigationSettingsRequested() ? R.string.prefs_group_route : R.string.settings;
   }
 
   @Override
@@ -28,7 +35,7 @@ public class SettingsActivity
   @Override
   protected Class<? extends Fragment> getFragmentClass()
   {
-    return SettingsPrefsFragment.class;
+    return isNavigationSettingsRequested() ? NavigationSettingsFragment.class : SettingsPrefsFragment.class;
   }
 
   @Override
