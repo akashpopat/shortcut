@@ -1707,6 +1707,11 @@ RouterResultCode IndexRouter::RedressRoute(vector<Segment> const & segments, bas
         routeSegment.SetSpeedLimit(worldGraph.GetSpeedLimit(segment));
       }
     }
+    else if (m_vehicleType == VehicleType::Bicycle && segment.IsRealSegment())
+    {
+      // Speed limits apply to cyclists too. Speed cameras and traffic stay car-only.
+      routeSegment.SetSpeedLimit(worldGraph.GetSpeedLimit(segment));
+    }
 
     /// @todo By VNG: I suspect that we should convert the |segment| to a real one first, and fetch
     /// MaxSpeed, SpeedCamera, SpeedGroup, RoadTypes then, but current speed camera tests fail:
