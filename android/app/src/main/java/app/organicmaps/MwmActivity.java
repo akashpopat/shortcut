@@ -222,6 +222,13 @@ public class MwmActivity extends BaseMwmFragmentActivity
   @Nullable
   private Dialog mAlertDialog;
 
+  // Set when the location search was started to plan a route from the current location: the location becomes the
+  // route start point once it is found. Cleared on pause, on location errors and when route planning is cancelled.
+  private boolean mUseLocationFixAsRouteStart;
+  // The start point to replace with the found location. Another one means that the user has changed it meanwhile.
+  @Nullable
+  private MapObject mRouteStartToReplace;
+
   @SuppressWarnings("NotNullFieldNotInitialized")
   @NonNull
   private ActivityResultLauncher<String[]> mLocationPermissionRequest;
@@ -684,7 +691,10 @@ public class MwmActivity extends BaseMwmFragmentActivity
           mAlertDialog = new MaterialAlertDialogBuilder(this)
                              .setTitle(R.string.message_invalid_feature_position)
                              .setPositiveButton(R.string.ok, null)
-                             .setOnDismissListener(dialog -> mAlertDialog = null)
+                             .setOnDismissListener(dialog -> {
+                               if (mAlertDialog == dialog)
+                                 mAlertDialog = null;
+                             })
                              .show();
         }
         break;
@@ -1194,7 +1204,10 @@ public class MwmActivity extends BaseMwmFragmentActivity
                          .setPositiveButton(
                              R.string.ok, (dialog, which) -> startActivity(new Intent(this, DownloaderActivity.class)))
                          .setNegativeButton(R.string.cancel, null)
-                         .setOnDismissListener(dialog -> mAlertDialog = null)
+                         .setOnDismissListener(dialog -> {
+                           if (mAlertDialog == dialog)
+                             mAlertDialog = null;
+                         })
                          .show();
     }
   }
@@ -1252,6 +1265,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
     MwmApplication.from(this).getSensorHelper().removeListener(this);
     dismissLocationErrorDialog();
     dismissAlertDialog();
+    cancelUseLocationFixAsRouteStart();
     super.onPause();
   }
 
@@ -1790,6 +1804,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
   @Override
   public void onPlanningCancelled()
   {
+    cancelUseLocationFixAsRouteStart();
     closeFloatingToolbarsAndPanels(true);
     mMapButtonsViewModel.setLayoutMode(MapButtonsController.LayoutMode.regular);
     refreshLightStatusBar();
@@ -1863,7 +1878,10 @@ public class MwmActivity extends BaseMwmFragmentActivity
             .setPositiveButton(R.string.settings,
                                (dialog, which) -> RoutingOptionsActivity.start(this, startRoutingOptionsForResult))
             .setNegativeButton(R.string.cancel, null)
-            .setOnDismissListener(dialog -> mAlertDialog = null)
+            .setOnDismissListener(dialog -> {
+              if (mAlertDialog == dialog)
+                mAlertDialog = null;
+            })
             .show();
   }
 
@@ -1890,7 +1908,10 @@ public class MwmActivity extends BaseMwmFragmentActivity
                                             Config.acceptRoutingDisclaimer();
                                             onRoutingStart();
                                           })
-                       .setOnDismissListener(dialog -> mAlertDialog = null)
+                       .setOnDismissListener(dialog -> {
+                         if (mAlertDialog == dialog)
+                           mAlertDialog = null;
+                       })
                        .show();
 
     return false;
@@ -1968,9 +1989,18 @@ public class MwmActivity extends BaseMwmFragmentActivity
     if (LocationState.getMode() == LocationState.NOT_FOLLOW_NO_POSITION)
     {
       // Location is turned off with the button, or by the system, or permissions are not granted.
+      if (!Map.isEngineCreated())
+        return;
+      // Without permissions the system dialog is shown first, and the route planning is not continued after it.
+      if (LocationUtils.checkLocationPermission(this))
+      {
+        // The route is planned from the current location as soon as it is found, see onLocationUpdated().
+        mUseLocationFixAsRouteStart = true;
+        mRouteStartToReplace = RoutingController.get().getStartPoint();
+        Toast.makeText(this, R.string.unknown_current_position, Toast.LENGTH_SHORT).show();
+      }
       // Calls onMyPositionModeChanged(PENDING_POSITION), which asks for permissions or offers to turn location on.
-      if (Map.isEngineCreated())
-        LocationState.nativeStartPendingPositionMode();
+      LocationState.nativeStartPendingPositionMode();
       return;
     }
 
@@ -1985,6 +2015,39 @@ public class MwmActivity extends BaseMwmFragmentActivity
                            mAlertDialog = null;
                        })
                        .show();
+  }
+
+  private void cancelUseLocationFixAsRouteStart()
+  {
+    mUseLocationFixAsRouteStart = false;
+    mRouteStartToReplace = null;
+  }
+
+  /**
+   * Plans the route from the current location once it is found after the location search was started from the
+   * "route from the current location" dialog, see {@link #onStartPointLocationUnknown()}.
+   */
+  private void useLocationFixAsRouteStart()
+  {
+    if (!Map.isEngineCreated())
+      return;
+    // A route from the current location can't be built until the map knows it too. The map gets the first fix
+    // only after this listener and leaves the search mode then, so the route is planned on the next fix.
+    final int mode = LocationState.getMode();
+    if (mode == LocationState.PENDING_POSITION || mode == LocationState.NOT_FOLLOW_NO_POSITION)
+      return;
+
+    final MapObject startToReplace = mRouteStartToReplace;
+    cancelUseLocationFixAsRouteStart();
+
+    final RoutingController controller = RoutingController.get();
+    // Don't touch the route if planning was finished or the user has chosen another start point meanwhile.
+    if (!controller.isPlanning() || !MapObject.same(controller.getStartPoint(), startToReplace))
+      return;
+
+    final MapObject myPosition = MwmApplication.from(this).getLocationHelper().getMyPosition();
+    if (myPosition != null)
+      controller.setStartPoint(myPosition);
   }
 
   @Override
@@ -2002,6 +2065,8 @@ public class MwmActivity extends BaseMwmFragmentActivity
     if (LocationState.getMode() == LocationState.NOT_FOLLOW_NO_POSITION)
     {
       Logger.i(LOCATION_TAG, "Location updates are stopped by the user manually.");
+      // Also the result of location errors: permissions were refused, location services are off, etc.
+      cancelUseLocationFixAsRouteStart();
       if (locationHelper.isActive())
         locationHelper.stop();
       return;
@@ -2060,6 +2125,9 @@ public class MwmActivity extends BaseMwmFragmentActivity
   public void onLocationUpdated(@NonNull Location location)
   {
     dismissLocationErrorDialog();
+
+    if (mUseLocationFixAsRouteStart)
+      useLocationFixAsRouteStart();
 
     final RoutingController routing = RoutingController.get();
     if (!routing.isNavigating())
@@ -2279,6 +2347,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
   {
     Logger.d(LOCATION_TAG, "settings = " + LocationUtils.areLocationServicesTurnedOn(this));
 
+    cancelUseLocationFixAsRouteStart();
     // Calls onMyPositionModeChanged(NOT_FOLLOW_NO_POSITION).
     LocationState.nativeOnLocationError(LocationState.ERROR_GPS_OFF);
 
@@ -2389,7 +2458,10 @@ public class MwmActivity extends BaseMwmFragmentActivity
                                  Logger.d(POWER_MANAGEMENT_TAG, "The Power Save disclaimer was ignored");
                                  mPowerSaveDisclaimerShown = true;
                                })
-            .setOnDismissListener(dialog -> mAlertDialog = null)
+            .setOnDismissListener(dialog -> {
+              if (mAlertDialog == dialog)
+                mAlertDialog = null;
+            })
             .setPositiveButton(R.string.settings, (dlg, which) -> {
               Logger.d(POWER_MANAGEMENT_TAG, "Launching the system Power Save settings");
               mPowerSaveDisclaimerShown = true;
@@ -2413,7 +2485,10 @@ public class MwmActivity extends BaseMwmFragmentActivity
                                (dialog, which)
                                    -> Utils.sendBugReport(mShareLauncher, this, getString(R.string.load_kmz_title),
                                                           getString(R.string.unknown_file_type, uri)))
-            .setOnDismissListener(dialog -> mAlertDialog = null)
+            .setOnDismissListener(dialog -> {
+              if (mAlertDialog == dialog)
+                mAlertDialog = null;
+            })
             .show();
   }
 
@@ -2430,7 +2505,10 @@ public class MwmActivity extends BaseMwmFragmentActivity
                                (dialog, which)
                                    -> Utils.sendBugReport(mShareLauncher, this, getString(R.string.load_kmz_title),
                                                           getString(R.string.failed_to_open_file, uri, error)))
-            .setOnDismissListener(dialog -> mAlertDialog = null)
+            .setOnDismissListener(dialog -> {
+              if (mAlertDialog == dialog)
+                mAlertDialog = null;
+            })
             .show();
   }
 
@@ -2448,7 +2526,10 @@ public class MwmActivity extends BaseMwmFragmentActivity
                        .setTitle(R.string.load_kmz_title)
                        .setMessage(R.string.load_kmz_failed)
                        .setPositiveButton(R.string.ok, null)
-                       .setOnDismissListener(dialog -> mAlertDialog = null)
+                       .setOnDismissListener(dialog -> {
+                         if (mAlertDialog == dialog)
+                           mAlertDialog = null;
+                       })
                        .show();
   }
 
