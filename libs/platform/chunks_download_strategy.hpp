@@ -55,6 +55,8 @@ private:
   };
 
   std::vector<ChunkT> m_chunks;
+  /// End offset of the last completed chunk loaded from the resume file.
+  int64_t m_requiredFileSize = 0;
 
   std::vector<ServerT> m_servers;
 
@@ -80,6 +82,10 @@ public:
   std::string ChunkFinished(bool success, RangeT const & range);
 
   size_t ActiveServersCount() const { return m_servers.size(); }
+
+  /// @return Minimal size of the partially downloaded file that is needed to keep
+  /// all completed chunks loaded by LoadOrInitChunks, 0 if chunks were (re)initialized.
+  int64_t RequiredFileSize() const { return m_requiredFileSize; }
 
   enum ResultT
   {

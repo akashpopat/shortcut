@@ -38,6 +38,8 @@ std::pair<ChunksDownloadStrategy::ChunkT *, int> ChunksDownloadStrategy::GetChun
 
 void ChunksDownloadStrategy::InitChunks(int64_t fileSize, int64_t chunkSize, ChunkStatusT status)
 {
+  m_requiredFileSize = 0;
+  m_chunks.clear();
   if (chunkSize == 0)
   {
     int64_t constexpr kMb = 1024 * 1024;
@@ -133,6 +135,7 @@ int64_t ChunksDownloadStrategy::LoadOrInitChunks(std::string const & fName, int6
 
         // Reset status "downloading" to "free".
         int64_t downloadedSize = 0;
+        m_requiredFileSize = 0;
         size_t completed = 0;
         for (size_t i = 0; i < count - 1; ++i)
         {
@@ -141,6 +144,7 @@ int64_t ChunksDownloadStrategy::LoadOrInitChunks(std::string const & fName, int6
           else
           {
             downloadedSize += (m_chunks[i + 1].m_pos - m_chunks[i].m_pos);
+            m_requiredFileSize = m_chunks[i + 1].m_pos;
             ++completed;
           }
         }

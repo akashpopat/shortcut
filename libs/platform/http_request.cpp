@@ -1,7 +1,6 @@
 #include "platform/http_request.hpp"
 
 #include "platform/chunks_download_strategy.hpp"
-#include "platform/gui_thread.hpp"
 #include "platform/http_thread_callback.hpp"
 #include "platform/platform.hpp"
 
@@ -280,7 +279,8 @@ class FileHttpRequest
   void CompleteLater(DownloadStatus status)
   {
     // Complete after the caller has taken ownership, like the transport callbacks.
-    auto const posted = platform::GuiThread().Push([this, alive = m_alive, status]
+    // Platform::RunTask is used because platform::GuiThread is not implemented on Android.
+    auto const posted = GetPlatform().RunTask(Platform::Thread::Gui, [this, alive = m_alive, status]
     {
       if (!alive->load(std::memory_order_acquire))
         return;
@@ -319,13 +319,17 @@ public:
     FileWriter::Op openMode = FileWriter::OP_WRITE_TRUNCATE;
     if (m_progress.m_bytesDownloaded != 0)
     {
-      // Check that resume information is correct with existing file.
-      uint64_t size;
-      if (base::GetFileSize(filePath + DOWNLOADING_FILE_EXTENSION, size) && size <= static_cast<uint64_t>(fileSize))
+      // Check that resume information is correct with existing file:
+      // it must exist and be large enough to cover all completed chunks.
+      uint64_t size = 0;
+      if (base::GetFileSize(filePath + DOWNLOADING_FILE_EXTENSION, size) && size <= static_cast<uint64_t>(fileSize) &&
+          static_cast<int64_t>(size) >= m_strategy.RequiredFileSize())
         openMode = FileWriter::OP_WRITE_EXISTING;
       else
       {
-        LOG(LWARNING, ("Incomplete file size is bigger than expected, re-downloading."));
+        LOG(LWARNING, ("Restarting download: file size", size, "doesn't match resume state, required >=",
+                       m_strategy.RequiredFileSize(), "and <=", fileSize));
+        m_progress.m_bytesDownloaded = 0;
         m_strategy.InitChunks(fileSize, chunkSize);
       }
     }

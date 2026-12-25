@@ -1,7 +1,6 @@
 #include "testing/testing.hpp"
 
 #include "platform/chunks_download_strategy.hpp"
-#include "platform/gui_thread.hpp"
 #include "platform/http_request.hpp"
 #include "platform/platform.hpp"
 
@@ -489,6 +488,8 @@ UNIT_TEST(HttpRequest_EmptyUrls_Fails)
   string const kFileName = "http_empty_urls_test_file";
   DeleteTempDownloadFiles();
 
+  // The deferred completion is posted with Platform::RunTask.
+  Platform::ThreadRunner runner;
   DownloadObserver observer;
   std::unique_ptr<HttpRequest> const request{
       HttpRequest::GetFile({}, kFileName, kBigFileSize, bind(&DownloadObserver::OnDownloadFinish, &observer, _1),
@@ -505,6 +506,7 @@ UNIT_TEST(HttpRequest_EmptyUrls_CancelBeforeCompletion)
   string const kFileName = "http_empty_urls_cancel_test_file";
   DeleteTempDownloadFiles();
 
+  Platform::ThreadRunner runner;
   bool finished = false;
   {
     std::unique_ptr<HttpRequest> const request(
@@ -512,7 +514,7 @@ UNIT_TEST(HttpRequest_EmptyUrls_CancelBeforeCompletion)
     TEST(request, ());
   }
   // FIFO posting drains the canceled completion before quitting the event loop.
-  auto const posted = platform::GuiThread().Push([] { QCoreApplication::quit(); });
+  auto const posted = GetPlatform().RunTask(Platform::Thread::Gui, [] { QCoreApplication::quit(); });
   TEST(posted.m_isSuccess, ());
   QCoreApplication::exec();
   TEST(!finished, ("Cancelled request must not notify its owner"));
@@ -524,6 +526,8 @@ UNIT_TEST(HttpRequest_ResumeCompletedChunks_Finishes)
 {
   string const kFileName = "http_resume_complete_test_file";
   DeleteTempDownloadFiles();
+
+  Platform::ThreadRunner runner;
   {
     FileWriter writer(kFileName + DOWNLOADING_FILE_EXTENSION);
     writer.Write("Test1", 5);
@@ -543,6 +547,34 @@ UNIT_TEST(HttpRequest_ResumeCompletedChunks_Finishes)
   TEST(!finished, ("Completion must be deferred"));
   QCoreApplication::exec();
   TEST(finished, ());
+  TEST_EQUAL(ReadFileAsString(kFileName), "Test1", ());
+  FinishDownloadSuccess(kFileName);
+}
+
+UNIT_TEST(HttpRequest_ResumeCompletedChunks_ShortFile_Restarts)
+{
+  string const kFileName = "http_resume_short_file_test_file";
+  DeleteTempDownloadFiles();
+
+  Platform::ThreadRunner runner;
+  {
+    // The resume file claims all five bytes, but only two of them are in the file.
+    FileWriter writer(kFileName + DOWNLOADING_FILE_EXTENSION);
+    writer.Write("Te", 2);
+  }
+  ChunksDownloadStrategy strategy({kTestUrl1});
+  strategy.AddChunk({0, 4}, ChunksDownloadStrategy::CHUNK_COMPLETE);
+  strategy.SaveChunks(5, kFileName + RESUME_FILE_EXTENSION);
+
+  DownloadObserver observer;
+  std::unique_ptr<HttpRequest> const request{
+      HttpRequest::GetFile({kTestUrl1}, kFileName, 5, bind(&DownloadObserver::OnDownloadFinish, &observer, _1),
+                           bind(&DownloadObserver::OnDownloadProgress, &observer, _1))};
+  TEST(request, ());
+  TEST_EQUAL(request->GetProgress().m_bytesDownloaded, 0, ("Stale resume must be dropped"));
+  QCoreApplication::exec();
+  // The file is downloaded again, the short one must not be renamed to the final file.
+  observer.TestOk();
   TEST_EQUAL(ReadFileAsString(kFileName), "Test1", ());
   FinishDownloadSuccess(kFileName);
 }
