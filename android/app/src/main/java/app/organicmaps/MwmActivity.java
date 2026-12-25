@@ -2517,6 +2517,11 @@ public class MwmActivity extends BaseMwmFragmentActivity
 
     requestPostNotificationsPermission();
 
+    // If location was turned off with the location button, show the "searching" spinner again.
+    // Calls onMyPositionModeChanged(PENDING_POSITION). The engine may not exist yet during startup.
+    if (Map.isEngineCreated())
+      LocationState.nativeStartPendingPositionMode();
+
     if (mCurrentWindowInsets != null)
     {
       final int offset = mCurrentWindowInsets.getInsets(WindowInsetsCompat.Type.systemBars()).top;
