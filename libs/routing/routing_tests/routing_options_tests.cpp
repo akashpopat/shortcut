@@ -2,7 +2,11 @@
 
 #include "routing/routing_options.hpp"
 
+#include "indexer/classificator.hpp"
+#include "indexer/classificator_loader.hpp"
+
 #include <cstdint>
+#include <string>
 #include <vector>
 
 using namespace routing;
@@ -63,6 +67,25 @@ UNIT_TEST(RoutingOptionTest)
   Checker({RoutingOptions::Option::Toll});
   Checker({RoutingOptions::Option::Dirty, RoutingOptions::Option::Motorway});
   Checker({});
+}
+
+UNIT_TEST(RoutingOptionsClassifier_Motorway)
+{
+  classificator::Load();
+  Classificator const & c = classif();
+  RoutingOptionsClassifier const & classifier = RoutingOptionsClassifier::Instance();
+
+  // Motorway links are avoided together with motorways.
+  for (auto const & path : std::vector<std::vector<std::string>>{{"highway", "motorway"},
+                                                                 {"highway", "motorway", "bridge"},
+                                                                 {"highway", "motorway_link"},
+                                                                 {"highway", "motorway_link", "tunnel"}})
+  {
+    TEST_EQUAL(classifier.Get(c.GetTypeByPath(path)), RoutingOptions::Option::Motorway, (path));
+  }
+
+  TEST(!classifier.Get(c.GetTypeByPath({"highway", "trunk"})), ());
+  TEST(!classifier.Get(c.GetTypeByPath({"highway", "trunk_link"})), ());
 }
 
 UNIT_CLASS_TEST(RoutingOptionsTests, GetSetTest)

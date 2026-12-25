@@ -94,6 +94,7 @@ RoutingOptionsClassifier::RoutingOptionsClassifier()
 
   pair<vector<string>, RoutingOptions::Option> const types[] = {
       {{"highway", "motorway"}, RoutingOptions::Option::Motorway},
+      {{"highway", "motorway_link"}, RoutingOptions::Option::Motorway},
 
       {{"hwtag", "toll"}, RoutingOptions::Option::Toll},
 
