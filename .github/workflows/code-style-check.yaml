@@ -34,9 +34,21 @@ jobs:
           clang-format --version
       - name: Checkout sources
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Check code style
-        run: tools/unix/clang-format.sh
+      - name: Check code style of changed lines
+        # Shortcut: upstream CoMaps code is not fully clang-formatted, so only lines changed by the PR are checked.
+        run: |
+          base=$(git merge-base "origin/${{ github.base_ref }}" HEAD)
+          out=$(git clang-format --binary "$(which clang-format)" --diff "$base" -- \
+                '*.cpp' '*.hpp' '*.h' '*.mm' '*.m' '*.java' || true)
+          if [ -n "$out" ] && ! echo "$out" | grep -qE "^(no modified files to format|clang-format did not modify any files)"; then
+            echo "$out"
+            echo "::error::Changed lines are not clang-formatted. Run: git clang-format $base"
+            exit 1
+          fi
+          echo "Changed lines are formatted."
 
       - name: Post clang-format comments
         if: failure()
