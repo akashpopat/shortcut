@@ -44,23 +44,23 @@ drape_ptr<SequenceAnimation> GetPrettyMoveAnimation(ScreenBase const & screen, d
   double const moveDuration = PositionInterpolator::GetMoveDuration(startPt, endPt, screen.PixelRectIn3d(), startScale);
   ASSERT_GREATER(moveDuration, 0.0, ());
 
-  double const scaleFactor = moveDuration / kMaxAnimationTimeSec * 2.0;
+  double const scaleFactor = moveDuration / kMaxPrettyAnimationTimeSec * 2.0;
 
   auto sequenceAnim = make_unique_dp<SequenceAnimation>();
   sequenceAnim->SetCustomType(kPrettyMoveAnim);
 
   auto zoomOutAnim = make_unique_dp<MapLinearAnimation>();
   zoomOutAnim->SetScale(startScale, startScale * scaleFactor);
-  zoomOutAnim->SetMaxDuration(kMaxAnimationTimeSec * 0.5);
+  zoomOutAnim->SetMaxDuration(kMaxPrettyAnimationTimeSec * 0.5);
 
   // TODO (in future): Pass fixed duration instead of screen.
   auto moveAnim = make_unique_dp<MapLinearAnimation>();
   moveAnim->SetMove(startPt, endPt, screen);
-  moveAnim->SetMaxDuration(kMaxAnimationTimeSec);
+  moveAnim->SetMaxDuration(kMaxPrettyAnimationTimeSec);
 
   auto zoomInAnim = make_unique_dp<MapLinearAnimation>();
   zoomInAnim->SetScale(startScale * scaleFactor, endScale);
-  zoomInAnim->SetMaxDuration(kMaxAnimationTimeSec * 0.5);
+  zoomInAnim->SetMaxDuration(kMaxPrettyAnimationTimeSec * 0.5);
 
   sequenceAnim->AddAnimation(std::move(zoomOutAnim));
   sequenceAnim->AddAnimation(std::move(moveAnim));
@@ -84,7 +84,7 @@ drape_ptr<SequenceAnimation> GetPrettyFollowAnimation(ScreenBase const & startSc
   double const moveDuration = PositionInterpolator::GetMoveDuration(startScreen.GetOrg(), tmp.GetOrg(), startScreen);
   ASSERT_GREATER(moveDuration, 0.0, ());
 
-  double const scaleFactor = moveDuration / kMaxAnimationTimeSec * 2.0;
+  double const scaleFactor = moveDuration / kMaxPrettyAnimationTimeSec * 2.0;
 
   tmp = startScreen;
 
@@ -94,20 +94,20 @@ drape_ptr<SequenceAnimation> GetPrettyFollowAnimation(ScreenBase const & startSc
 
     auto zoomOutAnim = make_unique_dp<MapLinearAnimation>();
     zoomOutAnim->SetScale(startScreen.GetScale(), tmp.GetScale());
-    zoomOutAnim->SetMaxDuration(kMaxAnimationTimeSec * 0.5);
+    zoomOutAnim->SetMaxDuration(kMaxPrettyAnimationTimeSec * 0.5);
     sequenceAnim->AddAnimation(std::move(zoomOutAnim));
 
     tmp.MatchGandP3d(userPos, viewportRect.Center());
 
     auto moveAnim = make_unique_dp<MapLinearAnimation>();
     moveAnim->SetMove(startScreen.GetOrg(), tmp.GetOrg(), viewportRect, tmp.GetScale());
-    moveAnim->SetMaxDuration(kMaxAnimationTimeSec);
+    moveAnim->SetMaxDuration(kMaxPrettyAnimationTimeSec);
     sequenceAnim->AddAnimation(std::move(moveAnim));
   }
 
   auto followAnim =
       make_unique_dp<MapFollowAnimation>(tmp, userPos, endPixelPos, targetScale, targetAngle, false /* isAutoZoom */);
-  followAnim->SetMaxDuration(kMaxAnimationTimeSec * 0.5);
+  followAnim->SetMaxDuration(kMaxPrettyAnimationTimeSec * 0.5);
   sequenceAnim->AddAnimation(std::move(followAnim));
   return sequenceAnim;
 }
