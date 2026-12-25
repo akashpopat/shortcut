@@ -6,9 +6,43 @@
 #include "routing/routing_callbacks.hpp"
 
 #include "platform/location.hpp"
+#include "platform/settings.hpp"
+
+#include "i18n/localisation.hpp"
+
+#include <optional>
+#include <string>
 
 using namespace routing;
 using namespace routing::turns;
+
+namespace
+{
+// Street names in routing follow the map language, which by default depends on the system locale.
+// Force the local ("default") names so the expected names below don't depend on the test machine.
+class ScopedLocalMapLanguage
+{
+public:
+  ScopedLocalMapLanguage()
+  {
+    std::string code;
+    if (settings::Get(localisation::kMapLanguageSetting, code))
+      m_savedCode = code;
+    settings::Set(localisation::kMapLanguageSetting, std::string("default"));
+  }
+
+  ~ScopedLocalMapLanguage()
+  {
+    if (m_savedCode)
+      settings::Set(localisation::kMapLanguageSetting, *m_savedCode);
+    else
+      settings::Delete(localisation::kMapLanguageSetting);
+  }
+
+private:
+  std::optional<std::string> m_savedCode;
+};
+}  // namespace
 
 void MoveRoute(Route & route, ms::LatLon const & coords)
 {
@@ -22,6 +56,7 @@ void MoveRoute(Route & route, ms::LatLon const & coords)
 
 UNIT_TEST(RussiaTulskayaToPaveletskayaStreetNamesTest)
 {
+  ScopedLocalMapLanguage const localMapLanguage;
   TRouteResult const routeResult = integration::CalculateRoute(integration::GetVehicleComponents(VehicleType::Car),
                                                                mercator::FromLatLon(55.70839, 37.62145), {0., 0.},
                                                                mercator::FromLatLon(55.73198, 37.63945));
