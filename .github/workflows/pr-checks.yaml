@@ -1,6 +1,7 @@
 # Shortcut: checks required before merging a pull request into main.
-# - core-tests: desktop build of the C++ core and its main unit test suites (TZ=UTC, see below)
-# - android-java: Android Java/Kotlin compile and JVM unit tests (no native build)
+# - core-tests: desktop build of the C++ core; runs 8 unit test suites (TZ=UTC), compiles 2 more
+# - android-java: Android Java/Kotlin compile and JVM unit tests
+# - android-native: full Android build (C++ via NDK) for one ABI, so native/JNI code is compiled
 name: PR checks
 on:
   workflow_dispatch:
@@ -17,7 +18,10 @@ jobs:
   core-tests:
     name: Core unit tests (Linux)
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 150
+    env:
+      RUN_TESTS: routing_tests map_tests drape_frontend_tests drape_tests geometry_tests editor_tests coding_tests generator_tests
+      BUILD_ONLY_TESTS: platform_tests routing_integration_tests
     steps:
       - uses: actions/checkout@v6
         with:
@@ -63,10 +67,12 @@ jobs:
         env:
           CC: clang
           CXX: clang++
+        # RUN_TESTS are run below. BUILD_ONLY_TESTS need a local test server (platform_tests) or
+        # downloaded maps (routing_integration_tests), so they are only compiled.
         run: |
           cmake . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-          cmake --build build --target routing_tests map_tests drape_frontend_tests
+          cmake --build build --target $RUN_TESTS $BUILD_ONLY_TESTS
 
       - name: Run tests
         shell: bash
@@ -77,12 +83,15 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: |
           cd build
-          set -o pipefail
-          for t in routing_tests map_tests drape_frontend_tests; do
+          failed=""
+          for t in $RUN_TESTS; do
             echo "::group::$t"
-            ./$t --data_path=../data 2>&1 | tee ../$t.log
+            if ! ./$t --data_path=../data > ../$t.log 2>&1; then failed="$failed $t"; fi
+            tail -n 15 ../$t.log
             echo "::endgroup::"
           done
+          if [ -n "$failed" ]; then echo "::error::Failed test suites:$failed"; exit 1; fi
+          echo "All suites passed: $RUN_TESTS"
 
       - name: Upload test logs
         if: always()
@@ -125,3 +134,45 @@ jobs:
         shell: bash
         working-directory: android
         run: ./gradlew --no-daemon :app:compileFdroidDebugJavaWithJavac :app:testFdroidDebugUnitTest :sdk:testDebugUnitTest
+
+  android-native:
+    name: Android native build (arm64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      JAVA_HOME: /usr/lib/jvm/temurin-21-jdk-amd64
+      SKIP_MAP_DOWNLOAD: true
+    steps:
+      - name: Install build tools and dependencies
+        shell: bash
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y ninja-build qt6-base-dev qt6-declarative-dev qt6-positioning-dev \
+            libqt6svg6-dev optipng libfreetype-dev libharfbuzz-dev libxrandr-dev libxinerama-dev \
+            libxcursor-dev libxi-dev python3-pip python3-venv zlib1g-dev
+          pip install "protobuf<3.21" --break-system-packages
+
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 200
+
+      - name: Submodules (with retries)
+        shell: bash
+        run: |
+          for i in 1 2 3 4 5; do
+            git submodule update --depth 1 --init --recursive --jobs=8 && exit 0
+            echo "Submodule update failed (attempt $i), retrying in 30s"; sleep 30
+          done
+          exit 1
+
+      - uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: android-native
+
+      - name: Build FdroidDebug (arm64)
+        shell: bash
+        working-directory: android
+        env:
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+        run: ./gradlew --no-daemon -Parm64 assembleFdroidDebug

@@ -591,13 +591,11 @@ void GetTurnDirectionBasic(IRoutingResult const & result, size_t const outgoingS
   // and no candidate goes roughly straight, the apparent turn is just the road bending — drop it.
   // If a straight-ahead candidate exists, keep the turn so we can tell the user which way the
   // road actually goes.
-  if ((!turnInfo.m_ingoing->m_roadNameInfo.m_localName.empty() ||
-       !turnInfo.m_ingoing->m_roadNameInfo.m_ref.empty()) &&
+  if ((!turnInfo.m_ingoing->m_roadNameInfo.m_localName.empty() || !turnInfo.m_ingoing->m_roadNameInfo.m_ref.empty()) &&
       turnInfo.m_ingoing->m_roadNameInfo.m_localName == turnInfo.m_outgoing->m_roadNameInfo.m_localName &&
       turnInfo.m_ingoing->m_roadNameInfo.m_ref == turnInfo.m_outgoing->m_roadNameInfo.m_ref &&
-      turnInfo.m_ingoing->m_highwayClass == turnInfo.m_outgoing->m_highwayClass &&
-      !turnInfo.m_ingoing->m_isLink && !turnInfo.m_outgoing->m_isLink &&
-      !turnInfo.m_ingoing->m_onRoundabout && !turnInfo.m_outgoing->m_onRoundabout)
+      turnInfo.m_ingoing->m_highwayClass == turnInfo.m_outgoing->m_highwayClass && !turnInfo.m_ingoing->m_isLink &&
+      !turnInfo.m_outgoing->m_isLink && !turnInfo.m_ingoing->m_onRoundabout && !turnInfo.m_outgoing->m_onRoundabout)
   {
     double constexpr kSameRoadStraightAngle = 20.0;
     bool const isContinuousFeature = IsContinuousFeature(*turnInfo.m_ingoing, *turnInfo.m_outgoing);

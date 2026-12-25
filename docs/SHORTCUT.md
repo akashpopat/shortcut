@@ -89,3 +89,14 @@ as pull requests: their [AI policy](https://codeberg.org/comaps/Governance/src/b
    `needs-device-verification` label until someone does them.
 5. Ported upstream commits (Organic Maps) are cherry-picked so the original author is kept.
 6. Merges use the GitHub noreply address; personal e-mail addresses never go into commits.
+
+### Notes
+- **Upstream syncs** (`tools/shortcut/sync-upstream.sh`) create a merge commit, which is the right shape for
+  following CoMaps. They are pushed to a branch, go through a pull request for the checks, and are then pushed to
+  `main` by the owner as a fast-forward (the branch rule does not require linear history for that reason; GitHub's
+  merge button stays limited to rebase merges).
+- **History rewrite, 2026-12-25:** `main` was rewritten twice that day to remove a personal e-mail address from
+  commit metadata. Commit IDs quoted in issues or pull requests before 17:33 UTC that day (for example in the
+  "merged commit" links of PRs #70–#82) no longer exist on any branch; the same changes are on `main` under new IDs.
+- **Merging:** pull requests are merged by fast-forwarding `main` to the tested head (`git push origin <sha>:main`),
+  never by squash, so authorship of ported commits is kept and commits carry the owner's noreply address.
