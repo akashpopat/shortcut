@@ -7,6 +7,7 @@ import android.media.AudioManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
@@ -51,8 +52,8 @@ public enum TtsPlayer
   private static final Locale DEFAULT_LOCALE = Locale.US;
   private static final float SPEECH_RATE = 1.0f;
   private static final int TTS_SPEAK_DELAY_MILLIS = 50;
-  // If prompts are still pending this long after the last speak() while the engine is silent, their callbacks
-  // were lost (engine crash, engine skipping onDone, ...) and audio focus is released anyway.
+  // If prompts are still pending and no utterance has started or finished for this long, their callbacks were
+  // lost or the engine is stuck (engine crash, engine skipping onDone, ...) and audio focus is released anyway.
   private static final long PENDING_UTTERANCES_WATCHDOG_MILLIS = 20_000;
 
   @Nullable
@@ -83,6 +84,12 @@ public enum TtsPlayer
   private final Handler delayHandler = new Handler(Looper.getMainLooper());
 
   private final Runnable mPendingUtterancesWatchdog = this::checkPendingUtterances;
+  // Main thread only.
+  private boolean mPendingUtterancesWatchdogArmed;
+  // SystemClock.uptimeMillis() of the last utterance callback, or of arming the watchdog. Main thread only.
+  private long mLastUtteranceProgressMillis;
+  // SystemClock.uptimeMillis() at which the latest prompt is handed to the engine. Main thread only.
+  private long mLastSpeakUptimeMillis;
 
   @SuppressWarnings("NotNullFieldNotInitialized")
   @NonNull
@@ -235,35 +242,39 @@ public enum TtsPlayer
         {
           UiThread.run(() -> {
             // Ignore late callbacks of utterances that were already given up on, so focus is not taken forever.
-            if (mPendingUtterances.contains(utteranceId))
-              AudioManagerCompat.requestAudioFocus(mAudioManager, mAudioFocusRequest);
+            if (!mPendingUtterances.contains(utteranceId))
+              return;
+            mLastUtteranceProgressMillis = SystemClock.uptimeMillis();
+            // Prompts are spoken in order: the older ones are over even if their callbacks were lost.
+            mPendingUtterances.finishOlderThan(utteranceId);
+            AudioManagerCompat.requestAudioFocus(mAudioManager, mAudioFocusRequest);
           });
         }
 
         @Override
         public void onDone(String utteranceId)
         {
-          UiThread.run(() -> onUtteranceFinished(utteranceId));
+          UiThread.run(() -> onUtteranceCallback(utteranceId));
         }
 
         @Override
         @SuppressWarnings("deprecated") // abstract method must be implemented
         public void onError(String utteranceId)
         {
-          UiThread.run(() -> onUtteranceFinished(utteranceId));
+          UiThread.run(() -> onUtteranceCallback(utteranceId));
         }
 
         @Override
         public void onError(String utteranceId, int errorCode)
         {
-          UiThread.run(() -> onUtteranceFinished(utteranceId));
+          UiThread.run(() -> onUtteranceCallback(utteranceId));
         }
 
         @Override
         public void onStop(String utteranceId, boolean interrupted)
         {
           // Flushed or interrupted utterances are reported here instead of onDone().
-          UiThread.run(() -> onUtteranceFinished(utteranceId));
+          UiThread.run(() -> onUtteranceCallback(utteranceId));
         }
       });
       mAudioManager = ContextCompat.getSystemService(context, AudioManager.class);
@@ -327,16 +338,22 @@ public enum TtsPlayer
         AudioManagerCompat.requestAudioFocus(mAudioManager, mAudioFocusRequest);
         final String utteranceId = mPendingUtterances.add();
         final long delay = isMusicActive ? TTS_SPEAK_DELAY_MILLIS : 0;
-        delayHandler.postDelayed(() -> {
+        // Never before the previous prompt: prompts must reach the engine in the order of their IDs.
+        mLastSpeakUptimeMillis = Math.max(SystemClock.uptimeMillis() + delay, mLastSpeakUptimeMillis);
+        delayHandler.postAtTime(() -> {
           if (!mPendingUtterances.contains(utteranceId))
             return;
           // No progress callback is called if the utterance could not be queued.
           if (mTts == null
               || mTts.speak(textToSpeak, TextToSpeech.QUEUE_ADD, mParams, utteranceId) == TextToSpeech.ERROR)
-            onUtteranceFinished(utteranceId);
-        }, delay);
-        delayHandler.removeCallbacks(mPendingUtterancesWatchdog);
-        delayHandler.postDelayed(mPendingUtterancesWatchdog, PENDING_UTTERANCES_WATCHDOG_MILLIS);
+            onUtteranceNotQueued(utteranceId);
+        }, mLastSpeakUptimeMillis);
+        // An armed watchdog is not postponed, otherwise it would never fire while prompts keep coming.
+        if (!mPendingUtterancesWatchdogArmed)
+        {
+          mLastUtteranceProgressMillis = SystemClock.uptimeMillis();
+          armPendingUtterancesWatchdog(PENDING_UTTERANCES_WATCHDOG_MILLIS);
+        }
       }
       catch (IllegalArgumentException e)
       {
@@ -344,23 +361,54 @@ public enum TtsPlayer
       }
   }
 
-  private void onUtteranceFinished(String utteranceId)
+  // The engine reported that the utterance is over (done, failed or stopped).
+  private void onUtteranceCallback(String utteranceId)
+  {
+    mLastUtteranceProgressMillis = SystemClock.uptimeMillis();
+    // Prompts are spoken in order: the older ones are over even if their callbacks were lost.
+    if (mPendingUtterances.finishUpTo(utteranceId))
+      onAllUtterancesFinished();
+  }
+
+  // The utterance was not handed to the engine. Older ones may still be speaking.
+  private void onUtteranceNotQueued(String utteranceId)
   {
     if (mPendingUtterances.finish(utteranceId))
-      abandonAudioFocus();
+      onAllUtterancesFinished();
+  }
+
+  private void onAllUtterancesFinished()
+  {
+    disarmPendingUtterancesWatchdog();
+    abandonAudioFocus();
+  }
+
+  private void armPendingUtterancesWatchdog(long delayMillis)
+  {
+    mPendingUtterancesWatchdogArmed = true;
+    delayHandler.postDelayed(mPendingUtterancesWatchdog, delayMillis);
+  }
+
+  private void disarmPendingUtterancesWatchdog()
+  {
+    mPendingUtterancesWatchdogArmed = false;
+    delayHandler.removeCallbacks(mPendingUtterancesWatchdog);
   }
 
   private void checkPendingUtterances()
   {
+    mPendingUtterancesWatchdogArmed = false;
     if (mPendingUtterances.isEmpty())
       return;
-    if (mTts != null && mTts.isSpeaking())
+    final long idleMillis = SystemClock.uptimeMillis() - mLastUtteranceProgressMillis;
+    if (idleMillis < PENDING_UTTERANCES_WATCHDOG_MILLIS)
     {
-      // Still speaking a long batch: check again later.
-      delayHandler.postDelayed(mPendingUtterancesWatchdog, PENDING_UTTERANCES_WATCHDOG_MILLIS);
+      // Prompts are still being started and finished: check again once that could have stopped for long enough.
+      armPendingUtterancesWatchdog(PENDING_UTTERANCES_WATCHDOG_MILLIS - idleMillis);
       return;
     }
-    Logger.w(TAG, "No completion callback for queued voice prompts, releasing audio focus");
+    // Not even isSpeaking() is trusted here: an engine stuck in the middle of a prompt would keep focus forever.
+    Logger.w(TAG, "No progress of queued voice prompts, releasing audio focus");
     mPendingUtterances.clear();
     abandonAudioFocus();
   }
@@ -370,6 +418,7 @@ public enum TtsPlayer
   {
     // Removes delayed speak() calls and the watchdog.
     delayHandler.removeCallbacksAndMessages(null);
+    mPendingUtterancesWatchdogArmed = false;
     mPendingUtterances.clear();
     abandonAudioFocus();
   }
