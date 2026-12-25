@@ -327,8 +327,8 @@ public:
         openMode = FileWriter::OP_WRITE_EXISTING;
       else
       {
-        LOG(LWARNING, ("Restarting download: file size", size, "doesn't match resume state, required >=",
-                       m_strategy.RequiredFileSize(), "and <=", fileSize));
+        LOG(LWARNING, ("Restarting download: file size", size,
+                       "doesn't match resume state, required >=", m_strategy.RequiredFileSize(), "and <=", fileSize));
         m_progress.m_bytesDownloaded = 0;
         m_strategy.InitChunks(fileSize, chunkSize);
       }
