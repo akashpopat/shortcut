@@ -6,3 +6,4 @@
 ./libs/indexer/drules_struct.pb.cc
 # No need to format this 3party tool.
 tools/osmctools/*.c
+xcode/expat/expat_config.h
