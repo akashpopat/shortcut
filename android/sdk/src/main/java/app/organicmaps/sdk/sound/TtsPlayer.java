@@ -51,6 +51,9 @@ public enum TtsPlayer
   private static final Locale DEFAULT_LOCALE = Locale.US;
   private static final float SPEECH_RATE = 1.0f;
   private static final int TTS_SPEAK_DELAY_MILLIS = 50;
+  // If prompts are still pending this long after the last speak() while the engine is silent, their callbacks
+  // were lost (engine crash, engine skipping onDone, ...) and audio focus is released anyway.
+  private static final long PENDING_UTTERANCES_WATCHDOG_MILLIS = 20_000;
 
   @Nullable
   private static List<Pair<String, String>> sSupportedLanguages = null;
@@ -73,11 +76,13 @@ public enum TtsPlayer
   private AudioManager mAudioManager;
   // Utterances queued by speak() that have not finished yet. Audio focus is kept until the last one is done,
   // so that other players are not paused and resumed between parts of one instruction. Main thread only.
-  private int mPendingUtterances;
+  private final PendingUtterances mPendingUtterances = new PendingUtterances();
 
   private final Bundle mParams = new Bundle();
 
   private final Handler delayHandler = new Handler(Looper.getMainLooper());
+
+  private final Runnable mPendingUtterancesWatchdog = this::checkPendingUtterances;
 
   @SuppressWarnings("NotNullFieldNotInitialized")
   @NonNull
@@ -191,6 +196,7 @@ public enum TtsPlayer
 
   private void lockDown()
   {
+    resetPendingUtterances();
     mUnavailable = true;
     setEnabled(false);
   }
@@ -203,6 +209,8 @@ public enum TtsPlayer
       return;
 
     mInitializing = true;
+    // Callbacks of a previous engine instance will never arrive.
+    resetPendingUtterances();
     // TextToSpeech.OnInitListener() can be called from a non-main thread
     // on LineageOS '20.0-20231127-RELEASE-thyme' 'Xiaomi/thyme/thyme'.
     // https://github.com/organicmaps/organicmaps/issues/6903
@@ -225,26 +233,37 @@ public enum TtsPlayer
         @Override
         public void onStart(String utteranceId)
         {
-          AudioManagerCompat.requestAudioFocus(mAudioManager, mAudioFocusRequest);
+          UiThread.run(() -> {
+            // Ignore late callbacks of utterances that were already given up on, so focus is not taken forever.
+            if (mPendingUtterances.contains(utteranceId))
+              AudioManagerCompat.requestAudioFocus(mAudioManager, mAudioFocusRequest);
+          });
         }
 
         @Override
         public void onDone(String utteranceId)
         {
-          UiThread.run(TtsPlayer.this::onUtteranceFinished);
+          UiThread.run(() -> onUtteranceFinished(utteranceId));
         }
 
         @Override
         @SuppressWarnings("deprecated") // abstract method must be implemented
         public void onError(String utteranceId)
         {
-          UiThread.run(TtsPlayer.this::onUtteranceFinished);
+          UiThread.run(() -> onUtteranceFinished(utteranceId));
         }
 
         @Override
         public void onError(String utteranceId, int errorCode)
         {
-          UiThread.run(TtsPlayer.this::onUtteranceFinished);
+          UiThread.run(() -> onUtteranceFinished(utteranceId));
+        }
+
+        @Override
+        public void onStop(String utteranceId, boolean interrupted)
+        {
+          // Flushed or interrupted utterances are reported here instead of onDone().
+          UiThread.run(() -> onUtteranceFinished(utteranceId));
         }
       });
       mAudioManager = ContextCompat.getSystemService(context, AudioManager.class);
@@ -265,6 +284,8 @@ public enum TtsPlayer
         {
           Logger.d(TAG, "System TTS engine changed – reloading TTS engine");
           mReloadTriggered = true;
+          // The old engine won't report the utterances it was speaking.
+          resetPendingUtterances();
           if (mTts != null)
           {
             mTts.shutdown();
@@ -304,13 +325,18 @@ public enum TtsPlayer
       {
         final boolean isMusicActive = mAudioManager.isMusicActive();
         AudioManagerCompat.requestAudioFocus(mAudioManager, mAudioFocusRequest);
-        ++mPendingUtterances;
+        final String utteranceId = mPendingUtterances.add();
         final long delay = isMusicActive ? TTS_SPEAK_DELAY_MILLIS : 0;
         delayHandler.postDelayed(() -> {
+          if (!mPendingUtterances.contains(utteranceId))
+            return;
           // No progress callback is called if the utterance could not be queued.
-          if (mTts.speak(textToSpeak, TextToSpeech.QUEUE_ADD, mParams, textToSpeak) == TextToSpeech.ERROR)
-            onUtteranceFinished();
+          if (mTts == null
+              || mTts.speak(textToSpeak, TextToSpeech.QUEUE_ADD, mParams, utteranceId) == TextToSpeech.ERROR)
+            onUtteranceFinished(utteranceId);
         }, delay);
+        delayHandler.removeCallbacks(mPendingUtterancesWatchdog);
+        delayHandler.postDelayed(mPendingUtterancesWatchdog, PENDING_UTTERANCES_WATCHDOG_MILLIS);
       }
       catch (IllegalArgumentException e)
       {
@@ -318,11 +344,40 @@ public enum TtsPlayer
       }
   }
 
-  private void onUtteranceFinished()
+  private void onUtteranceFinished(String utteranceId)
   {
-    if (mPendingUtterances > 0)
-      --mPendingUtterances;
-    if (mPendingUtterances == 0)
+    if (mPendingUtterances.finish(utteranceId))
+      abandonAudioFocus();
+  }
+
+  private void checkPendingUtterances()
+  {
+    if (mPendingUtterances.isEmpty())
+      return;
+    if (mTts != null && mTts.isSpeaking())
+    {
+      // Still speaking a long batch: check again later.
+      delayHandler.postDelayed(mPendingUtterancesWatchdog, PENDING_UTTERANCES_WATCHDOG_MILLIS);
+      return;
+    }
+    Logger.w(TAG, "No completion callback for queued voice prompts, releasing audio focus");
+    mPendingUtterances.clear();
+    abandonAudioFocus();
+  }
+
+  // Drops queued and pending prompts (their callbacks won't arrive) and releases audio focus.
+  private void resetPendingUtterances()
+  {
+    // Removes delayed speak() calls and the watchdog.
+    delayHandler.removeCallbacksAndMessages(null);
+    mPendingUtterances.clear();
+    abandonAudioFocus();
+  }
+
+  private void abandonAudioFocus()
+  {
+    // mAudioManager is set once the engine has been initialized.
+    if (mAudioManager != null)
       AudioManagerCompat.abandonAudioFocusRequest(mAudioManager, mAudioFocusRequest);
   }
 
@@ -335,12 +390,11 @@ public enum TtsPlayer
 
   public void stop()
   {
+    // Stopped utterances don't call onDone().
+    resetPendingUtterances();
     if (isReady())
       try
       {
-        // Stopped utterances don't call onDone().
-        mPendingUtterances = 0;
-        AudioManagerCompat.abandonAudioFocusRequest(mAudioManager, mAudioFocusRequest);
         mTts.stop();
       }
       catch (IllegalArgumentException e)
