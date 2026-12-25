@@ -388,6 +388,9 @@ private:
   /// road graph. Otherwise returns true.
   void MatchLocationToRoute(location::GpsInfo & info, location::RouteMatchingInfo & routeMatchingInfo);
   location::RouteMatchingInfo GetRouteMatchingInfo(location::GpsInfo & info);
+  /// Speed limit for the renderer's autozoom and route-direction lookahead: car routes only,
+  /// so that car speed limits on bike routes don't zoom the map out.
+  double GetSpeedLimitForRenderer() const;
   uint32_t GenerateRoutePointsTransactionId() const;
 
   void SetPointsFollowingMode(bool enabled);

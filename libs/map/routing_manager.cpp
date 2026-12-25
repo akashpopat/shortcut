@@ -1415,6 +1415,14 @@ location::RouteMatchingInfo RoutingManager::GetRouteMatchingInfo(location::GpsIn
   return routeMatchingInfo;
 }
 
+double RoutingManager::GetSpeedLimitForRenderer() const
+{
+  // -1 means an unknown speed limit, as RoutingSession::GetCurrentSpeedLimit() returns without one.
+  if (m_currentRouterType != RouterType::Vehicle)
+    return -1.0;
+  return m_routingSession.GetCurrentSpeedLimit();
+}
+
 void RoutingManager::SetDrapeEngine(ref_ptr<df::DrapeEngine> engine, bool is3dAllowed)
 {
   m_drapeEngine.Set(engine);
@@ -1430,7 +1438,7 @@ void RoutingManager::SetDrapeEngine(ref_ptr<df::DrapeEngine> engine, bool is3dAl
                          : std::vector<m2::PointD>();
     m2::PointD const routePt = route ? route->GetFollowedPolyline().GetCurrentIter().m_pt : m2::PointD::Zero();
     df::NavigationContext navigationContext(m_routingSession.IsNavigable(), m_routingSession.GetDistanceToNextTurn(),
-                                            m_routingSession.GetCurrentSpeedLimit(), routePt, std::move(subPoly));
+                                            GetSpeedLimitForRenderer(), routePt, std::move(subPoly));
     m_drapeEngine.SafeCall(&df::DrapeEngine::SetGpsInfo, *m_gpsInfoCache, navigationContext, routeMatchingInfo);
     m_gpsInfoCache.reset();
   }
@@ -1785,7 +1793,7 @@ void RoutingManager::OnExtrapolatedLocationUpdate(location::GpsInfo const & info
                        : std::vector<m2::PointD>();
   m2::PointD const routePt = route ? route->GetFollowedPolyline().GetCurrentIter().m_pt : m2::PointD::Zero();
   df::NavigationContext navigationContext(m_routingSession.IsNavigable(), m_routingSession.GetDistanceToNextTurn(),
-                                          m_routingSession.GetCurrentSpeedLimit(), routePt, std::move(subPoly));
+                                          GetSpeedLimitForRenderer(), routePt, std::move(subPoly));
   m_drapeEngine.SafeCall(&df::DrapeEngine::SetGpsInfo, gpsInfo, navigationContext, routeMatchingInfo);
 }
 
