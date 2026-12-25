@@ -71,6 +71,9 @@ public enum TtsPlayer
           .setOnAudioFocusChangeListener(focusChange -> {})
           .build();
   private AudioManager mAudioManager;
+  // Utterances queued by speak() that have not finished yet. Audio focus is kept until the last one is done,
+  // so that other players are not paused and resumed between parts of one instruction. Main thread only.
+  private int mPendingUtterances;
 
   private final Bundle mParams = new Bundle();
 
@@ -228,20 +231,20 @@ public enum TtsPlayer
         @Override
         public void onDone(String utteranceId)
         {
-          AudioManagerCompat.abandonAudioFocusRequest(mAudioManager, mAudioFocusRequest);
+          UiThread.run(TtsPlayer.this::onUtteranceFinished);
         }
 
         @Override
         @SuppressWarnings("deprecated") // abstract method must be implemented
         public void onError(String utteranceId)
         {
-          AudioManagerCompat.abandonAudioFocusRequest(mAudioManager, mAudioFocusRequest);
+          UiThread.run(TtsPlayer.this::onUtteranceFinished);
         }
 
         @Override
         public void onError(String utteranceId, int errorCode)
         {
-          AudioManagerCompat.abandonAudioFocusRequest(mAudioManager, mAudioFocusRequest);
+          UiThread.run(TtsPlayer.this::onUtteranceFinished);
         }
       });
       mAudioManager = ContextCompat.getSystemService(context, AudioManager.class);
@@ -301,13 +304,26 @@ public enum TtsPlayer
       {
         final boolean isMusicActive = mAudioManager.isMusicActive();
         AudioManagerCompat.requestAudioFocus(mAudioManager, mAudioFocusRequest);
+        ++mPendingUtterances;
         final long delay = isMusicActive ? TTS_SPEAK_DELAY_MILLIS : 0;
-        delayHandler.postDelayed(() -> mTts.speak(textToSpeak, TextToSpeech.QUEUE_ADD, mParams, textToSpeak), delay);
+        delayHandler.postDelayed(() -> {
+          // No progress callback is called if the utterance could not be queued.
+          if (mTts.speak(textToSpeak, TextToSpeech.QUEUE_ADD, mParams, textToSpeak) == TextToSpeech.ERROR)
+            onUtteranceFinished();
+        }, delay);
       }
       catch (IllegalArgumentException e)
       {
         lockDown();
       }
+  }
+
+  private void onUtteranceFinished()
+  {
+    if (mPendingUtterances > 0)
+      --mPendingUtterances;
+    if (mPendingUtterances == 0)
+      AudioManagerCompat.abandonAudioFocusRequest(mAudioManager, mAudioFocusRequest);
   }
 
   public void playTurnNotifications(@NonNull String[] turnNotifications)
@@ -322,6 +338,8 @@ public enum TtsPlayer
     if (isReady())
       try
       {
+        // Stopped utterances don't call onDone().
+        mPendingUtterances = 0;
         AudioManagerCompat.abandonAudioFocusRequest(mAudioManager, mAudioFocusRequest);
         mTts.stop();
       }
