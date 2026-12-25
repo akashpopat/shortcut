@@ -37,7 +37,6 @@ import app.organicmaps.sdk.routing.RoutingController;
 import app.organicmaps.sdk.routing.RoutingInfo;
 import app.organicmaps.sdk.sound.TtsPlayer;
 import app.organicmaps.sdk.util.LocationUtils;
-import app.organicmaps.sdk.util.StringUtils;
 import app.organicmaps.sdk.util.log.Logger;
 import java.util.List;
 import java.util.Objects;
@@ -253,19 +252,8 @@ public class NavigationScreen extends BaseMapScreen implements RoutingController
     final RoutingInfo info = Framework.nativeGetRouteFollowingInfo();
     mTrip = RoutingUtils.createTrip(getCarContext(), info, RoutingController.get().getEndPoint());
     mNavigationManager.updateTrip(mTrip);
-    if (info != null)
-      updateSpeedLimit(info, location);
+    // The speed limit sign and alert are owned by BaseMapScreen (map-matched road limit).
     invalidate();
-  }
-
-  private void updateSpeedLimit(@NonNull final RoutingInfo info, @Nullable Location location)
-  {
-    // speedLimitMps < 0 means unknown and 0 means no limit, so neither can be exceeded. Keep the
-    // map-matched road limit maintained by BaseMapScreen instead of overriding it.
-    if (info.speedLimitMps <= 0)
-      return;
-    final boolean speedLimitExceeded = location != null && location.getSpeed() > info.speedLimitMps;
-    getSurfaceRenderer().setSpeedLimit(StringUtils.nativeFormatSpeed(info.speedLimitMps), speedLimitExceeded);
   }
 
   /**
