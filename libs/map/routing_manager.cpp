@@ -1684,6 +1684,9 @@ void RoutingManager::LoadRoutePoints(LoadRouteHandler const & handler)
       auto const & myPosMark = m_bmManager->MyPositionMark();
       auto editSession = m_bmManager->GetEditSession();
       editSession.ClearGroup(UserMark::Type::ROUTING);
+      // Saved points are already in route order, but the intermediate index isn't serialized.
+      // Restore it from the position in the file and don't let the predictor reorder the points.
+      size_t intermediateIndex = 0;
       for (auto & p : points)
       {
         // Check if the saved route used the user's position
@@ -1696,11 +1699,13 @@ void RoutingManager::LoadRoutePoints(LoadRouteHandler const & handler)
           startPt.m_pointType = RouteMarkType::Start;
           startPt.m_isMyPosition = true;
           startPt.m_position = myPosMark.GetPivot();
-          AddRoutePoint(std::move(startPt));
+          AddRoutePoint(std::move(startPt), false /* reorderIntermediatePoints */);
         }
         else
         {
-          AddRoutePoint(std::move(p));
+          if (p.m_pointType == RouteMarkType::Intermediate)
+            p.m_intermediateIndex = intermediateIndex++;
+          AddRoutePoint(std::move(p), false /* reorderIntermediatePoints */);
         }
       }
 
