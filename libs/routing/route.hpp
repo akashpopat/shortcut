@@ -99,8 +99,13 @@ public:
   struct RoadNameInfo
   {
     FeatureID m_mwmId;
-    /** @brief The name of the road, e.g. “Johnson Ave”. */
+    /** @brief The name of the road, e.g. “Johnson Ave”, in the map language. Use it for display and voice. */
     std::string m_name;
+    /**
+     * @brief The local (default) name of the road. Use it to compare roads, as translated names
+     * may be tagged on only some ways of a street. Equals `m_name` unless set separately.
+     */
+    std::string m_localName;
     /**
      * @brief The number of the next road.
      *
@@ -123,19 +128,22 @@ public:
     ftypes::HighwayClass m_highwayClass = ftypes::HighwayClass::Undefined;
 
     RoadNameInfo() = default;
-    RoadNameInfo(std::string name) : m_name(std::move(name)) {}
+    RoadNameInfo(std::string name) : m_name(std::move(name)), m_localName(m_name) {}
     RoadNameInfo(std::string name, std::string destination_ref)
       : m_name(std::move(name))
+      , m_localName(m_name)
       , m_destination_ref(std::move(destination_ref))
     {}
     RoadNameInfo(std::string name, std::string destination_ref, std::string junction_ref)
       : m_name(std::move(name))
+      , m_localName(m_name)
       , m_destination_ref(std::move(destination_ref))
       , m_junction_ref(std::move(junction_ref))
     {}
     RoadNameInfo(std::string name, std::string ref, std::string junction_ref, std::string destination_ref,
                  std::string destination, bool isLink)
       : m_name(std::move(name))
+      , m_localName(m_name)
       , m_destination_ref(std::move(destination_ref))
       , m_junction_ref(std::move(junction_ref))
       , m_destination(std::move(destination))
@@ -157,7 +165,13 @@ public:
 
     bool operator==(RoadNameInfo const & rni) const
     {
-      return m_name == rni.m_name && m_ref == rni.m_ref && m_junction_ref == rni.m_junction_ref &&
+      return m_name == rni.m_name && m_localName == rni.m_localName && IsSameRoad(rni);
+    }
+
+    /// @returns true if both describe the same road, ignoring the map-language name. Use it in turn generation.
+    bool IsSameRoad(RoadNameInfo const & rni) const
+    {
+      return m_localName == rni.m_localName && m_ref == rni.m_ref && m_junction_ref == rni.m_junction_ref &&
              m_destination_ref == rni.m_destination_ref && m_destination == rni.m_destination;
     }
 

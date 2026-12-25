@@ -106,13 +106,15 @@ void DirectionsEngine::LoadPathAttributes(FeatureID const & featureId, LoadedPat
   pathSegment.m_roadNameInfo.m_destination = ft->GetMetadata(feature::Metadata::FMD_DESTINATION);
   /// @todo Should make some better parsing here (@see further use in GetFullRoadName).
   pathSegment.m_roadNameInfo.m_ref = ft->GetRef();
+  // Turn generation compares the local name, which is the same on all ways of a street.
+  pathSegment.m_roadNameInfo.m_localName = ft->GetName(localisation::kDefaultNameIndex);
   // Use the name in the user's map language (with transliteration if enabled), like the map renderer does,
   // so that the turn panel and voice instructions match the street labels on the map.
   auto translatedName = ft->GetTranslatedName().m_primary;
   if (translatedName && !translatedName->empty())
     pathSegment.m_roadNameInfo.m_name = std::move(*translatedName);
   else
-    pathSegment.m_roadNameInfo.m_name = ft->GetName(localisation::kDefaultNameIndex);
+    pathSegment.m_roadNameInfo.m_name = pathSegment.m_roadNameInfo.m_localName;
 }
 
 void DirectionsEngine::GetSegmentRangeAndAdjacentEdges(IRoadGraph::EdgeListT const & outgoingEdges, Edge const & inEdge,

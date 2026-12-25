@@ -477,7 +477,7 @@ bool IsTurnAcrossDualCarriageway(IRoutingResult const & result, size_t const out
     TurnInfo turn;
     GetTurnInfo(result, outgoingSegmentIndex, vehicleSettings, turn);
 
-    if (turn.m_ingoing->m_roadNameInfo != turn.m_outgoing->m_roadNameInfo)
+    if (!turn.m_ingoing->m_roadNameInfo.IsSameRoad(turn.m_outgoing->m_roadNameInfo))
       return false;
 
     // If the segment between last curve and now is shorter than 30 metres
@@ -591,9 +591,9 @@ void GetTurnDirectionBasic(IRoutingResult const & result, size_t const outgoingS
   // and no candidate goes roughly straight, the apparent turn is just the road bending — drop it.
   // If a straight-ahead candidate exists, keep the turn so we can tell the user which way the
   // road actually goes.
-  if ((!turnInfo.m_ingoing->m_roadNameInfo.m_name.empty() ||
+  if ((!turnInfo.m_ingoing->m_roadNameInfo.m_localName.empty() ||
        !turnInfo.m_ingoing->m_roadNameInfo.m_ref.empty()) &&
-      turnInfo.m_ingoing->m_roadNameInfo.m_name == turnInfo.m_outgoing->m_roadNameInfo.m_name &&
+      turnInfo.m_ingoing->m_roadNameInfo.m_localName == turnInfo.m_outgoing->m_roadNameInfo.m_localName &&
       turnInfo.m_ingoing->m_roadNameInfo.m_ref == turnInfo.m_outgoing->m_roadNameInfo.m_ref &&
       turnInfo.m_ingoing->m_highwayClass == turnInfo.m_outgoing->m_highwayClass &&
       !turnInfo.m_ingoing->m_isLink && !turnInfo.m_outgoing->m_isLink &&
@@ -700,7 +700,7 @@ size_t CheckUTurnOnRoute(IRoutingResult const & result, size_t const outgoingSeg
     if (checkedSegment.m_path.size() < 2)
       return 0;
 
-    if (checkedSegment.m_roadNameInfo.m_name == masterSegment.m_roadNameInfo.m_name &&
+    if (checkedSegment.m_roadNameInfo.m_localName == masterSegment.m_roadNameInfo.m_localName &&
         checkedSegment.m_highwayClass == masterSegment.m_highwayClass &&
         checkedSegment.m_isLink == masterSegment.m_isLink && !checkedSegment.m_onRoundabout)
     {
@@ -752,7 +752,7 @@ size_t CheckUTurnOnRoute(IRoutingResult const & result, size_t const outgoingSeg
       }
 
       // Avoid the UTurn on unnamed roads inside the rectangle based distinct.
-      if (checkedSegment.m_roadNameInfo.m_name.empty())
+      if (checkedSegment.m_roadNameInfo.m_localName.empty())
         return 0;
 
       // Avoid returning to the same edge after uturn somewere else.

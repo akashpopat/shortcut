@@ -256,6 +256,51 @@ UNIT_TEST(TestCheckUTurnOnRoute)
   TEST_EQUAL(CheckUTurnOnRoute(resultTest, 3 /* outgoingSegmentIndex */, NumMwmIds(), vehicleSettings, turn3), 0, ());
 }
 
+UNIT_TEST(RoadNameInfo_IsSameRoadIgnoresTranslatedName)
+{
+  RouteSegment::RoadNameInfo local("Tverskaya ulitsa");
+  RouteSegment::RoadNameInfo translated("Tverskaya ulitsa");
+  translated.m_name = "Tverskaya Street";
+
+  TEST(local.IsSameRoad(translated), ());
+  TEST(!(local == translated), ());
+
+  RouteSegment::RoadNameInfo other("Tverskaya ulitsa");
+  other.m_localName = "Mokhovaya ulitsa";
+  TEST(!local.IsSameRoad(other), ());
+}
+
+// A translated name tagged on only one way of a street must not hide a U-turn on that street.
+UNIT_TEST(CheckUTurnOnRoute_IgnoresTranslatedName)
+{
+  TUnpackedPathSegments pathSegments(3, LoadedPathSegment());
+  pathSegments[0].m_roadNameInfo = {"Tverskaya ulitsa", "", "", "", "", false};
+  pathSegments[0].m_highwayClass = ftypes::HighwayClass::Trunk;
+  pathSegments[0].m_onRoundabout = false;
+  pathSegments[0].m_isLink = false;
+  pathSegments[0].m_path = {{{0, 0}, 0}, {{0, 1}, 0}};
+  pathSegments[0].m_segmentRange =
+      SegmentRange(FeatureID(), 0 /* start seg id */, 1 /* end seg id */, true /* forward */,
+                   pathSegments[0].m_path.front().GetPoint(), pathSegments[0].m_path.back().GetPoint());
+
+  pathSegments[1] = pathSegments[0];
+  pathSegments[1].m_roadNameInfo.m_name = "Tverskaya Street";
+  pathSegments[1].m_path = {{{0, 1}, 0}, {{0, 0}, 0}};
+  pathSegments[1].m_segmentRange =
+      SegmentRange(FeatureID(), 1 /* start seg id */, 2 /* end seg id */, true /* forward */,
+                   pathSegments[1].m_path.front().GetPoint(), pathSegments[1].m_path.back().GetPoint());
+
+  // CheckUTurnOnRoute() needs a segment after the outgoing one (otherwise it's the destination).
+  pathSegments[2] = pathSegments[0];
+  pathSegments[2].m_path.clear();
+
+  RoutingResultTest resultTest(pathSegments);
+  RoutingSettings const vehicleSettings = GetRoutingSettings(VehicleType::Car);
+  TurnItem turn;
+  TEST_EQUAL(CheckUTurnOnRoute(resultTest, 1 /* outgoingSegmentIndex */, NumMwmIds(), vehicleSettings, turn), 1, ());
+  TEST_EQUAL(turn.m_turn, CarDirection::UTurnLeft, ());
+}
+
 UNIT_TEST(CheckUTurnOnRoute_ContinuousHairpin)
 {
   NumMwmId constexpr kMwmId = 0;

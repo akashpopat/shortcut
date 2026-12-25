@@ -273,7 +273,10 @@ void Route::GetClosestStreetNameAfterIdx(size_t segIdx, RouteSegment::RoadNameIn
     if (roadNameInfo.m_destination.empty() && !roadNameInfoNext.m_destination.empty())
       roadNameInfo.m_destination = roadNameInfoNext.m_destination;
     if (!roadNameInfoNext.m_name.empty())
+    {
       roadNameInfo.m_name = roadNameInfoNext.m_name;
+      roadNameInfo.m_localName = roadNameInfoNext.m_localName;
+    }
   }
 }
 
