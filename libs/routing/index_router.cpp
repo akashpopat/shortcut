@@ -305,39 +305,49 @@ void IndexRouter::ClearState()
 bool IndexRouter::FindClosestProjectionToRoad(m2::PointD const & point, m2::PointD const & direction, double radius,
                                               EdgeProj & proj)
 {
-  auto const rect = mercator::RectByCenterXYAndSizeInMeters(point, radius);
-  std::vector<EdgeProjectionT> candidates;
-
-  uint32_t const count = direction.IsAlmostZero() ? 1 : 4;
-  m_roadGraph.FindClosestEdges(rect, count, candidates);
-
-  if (candidates.empty())
-    return false;
-
-  if (direction.IsAlmostZero())
+  // Called from the GUI thread, where nothing catches, unlike CalculateRoute on the routing thread:
+  // don't let an exception from the road graph or its MwmDataSource escape.
+  try
   {
-    // We have no direction so return the first closest edge.
-    proj.m_edge = candidates[0].first;
-    proj.m_point = candidates[0].second.GetPoint();
+    auto const rect = mercator::RectByCenterXYAndSizeInMeters(point, radius);
+    std::vector<EdgeProjectionT> candidates;
+
+    uint32_t const count = direction.IsAlmostZero() ? 1 : 4;
+    m_roadGraph.FindClosestEdges(rect, count, candidates);
+
+    if (candidates.empty())
+      return false;
+
+    if (direction.IsAlmostZero())
+    {
+      // We have no direction so return the first closest edge.
+      proj.m_edge = candidates[0].first;
+      proj.m_point = candidates[0].second.GetPoint();
+      return true;
+    }
+
+    // We have direction so we can find the closest codirectional edge.
+    Edge codirectionalEdge;
+    if (!PointsOnEdgesSnapping::FindClosestCodirectionalEdge(point, direction, candidates, codirectionalEdge))
+      return false;
+
+    for (auto const & [edge, projection] : candidates)
+    {
+      if (edge == codirectionalEdge)
+      {
+        proj.m_edge = edge;
+        proj.m_point = projection.GetPoint();
+        break;
+      }
+    }
+
     return true;
   }
-
-  // We have direction so we can find the closest codirectional edge.
-  Edge codirectionalEdge;
-  if (!PointsOnEdgesSnapping::FindClosestCodirectionalEdge(point, direction, candidates, codirectionalEdge))
-    return false;
-
-  for (auto const & [edge, projection] : candidates)
+  catch (RootException const & e)
   {
-    if (edge == codirectionalEdge)
-    {
-      proj.m_edge = edge;
-      proj.m_point = projection.GetPoint();
-      break;
-    }
+    LOG(LWARNING, ("Can't find the closest projection to road for", mercator::ToLatLon(point), ":", e.what()));
+    return false;
   }
-
-  return true;
 }
 
 void IndexRouter::SetGuides(GuidesTracks && guides)
