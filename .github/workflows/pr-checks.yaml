@@ -131,10 +131,27 @@ jobs:
         shell: bash
         run: ./configure.sh
 
+      - name: Cache Gradle dependencies
+        # Without this every run downloads all dependencies and Maven Central answers 429 when many PRs build.
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/libs.versions.toml', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-
+
       - name: Compile and run unit tests
         shell: bash
         working-directory: android
-        run: ./gradlew --no-daemon :app:compileFdroidDebugJavaWithJavac :app:testFdroidDebugUnitTest :sdk:testDebugUnitTest
+        run: |
+          # Retry: dependency downloads occasionally fail (rate limits, network).
+          for attempt in 1 2 3; do
+            ./gradlew --no-daemon :app:compileFdroidDebugJavaWithJavac :app:testFdroidDebugUnitTest :sdk:testDebugUnitTest && exit 0
+            echo "::warning::Gradle failed (attempt $attempt); retrying after a pause"
+            sleep $((attempt * 120))
+          done
+          exit 1
 
   android-native:
     name: Android native build (arm64)
@@ -170,10 +187,27 @@ jobs:
         with:
           key: android-native
 
+      - name: Cache Gradle dependencies
+        # Without this every run downloads all dependencies and Maven Central answers 429 when many PRs build.
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/libs.versions.toml', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-
+
       - name: Build FdroidDebug (arm64)
         shell: bash
         working-directory: android
         env:
           CMAKE_C_COMPILER_LAUNCHER: ccache
           CMAKE_CXX_COMPILER_LAUNCHER: ccache
-        run: ./gradlew --no-daemon -Parm64 assembleFdroidDebug
+        run: |
+          # Retry: dependency downloads occasionally fail (rate limits, network).
+          for attempt in 1 2 3; do
+            ./gradlew --no-daemon -Parm64 assembleFdroidDebug && exit 0
+            echo "::warning::Gradle failed (attempt $attempt); retrying after a pause"
+            sleep $((attempt * 120))
+          done
+          exit 1
