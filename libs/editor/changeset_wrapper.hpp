@@ -43,6 +43,9 @@ public:
   /// Add item to ';' separated list for a changeset key
   void AddToChangesetKeyList(std::string key, std::string value);
 
+  /// Raw (not XML-escaped) tags that are sent with the changeset.
+  ServerApi06::KeyValueTags const & GetChangesetTags() const { return m_changesetComments; }
+
 private:
   ServerApi06::KeyValueTags m_changesetComments;
   ServerApi06 m_api;

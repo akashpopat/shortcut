@@ -121,8 +121,7 @@ void ChangesetWrapper::AddChangesetTag(std::string key, std::string value)
   if (strings::Truncate(value, kMaximumOsmChars))
     value += "…";
 
-  value = strings::EscapeForXML(value);
-
+  // Do not escape here: ServerApi06::ChangesetTagsToXML escapes keys and values.
   m_changesetComments.insert_or_assign(std::move(key), std::move(value));
 }
 
