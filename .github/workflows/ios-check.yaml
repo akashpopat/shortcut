@@ -1,6 +1,14 @@
 name: iOS Check
 on:
   workflow_dispatch: # Manual trigger
+  # Shortcut: also run on PRs that touch iOS or shared core code (informational; macOS runners are flaky).
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'iphone/**'
+      - 'xcode/**'
+      - 'libs/**'
+      - '.github/workflows/ios-check.yaml'
   push:
     branches:
       - main

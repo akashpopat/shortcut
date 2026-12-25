@@ -1,0 +1,127 @@
+# Shortcut: checks required before merging a pull request into main.
+# - core-tests: desktop build of the C++ core and its main unit test suites (TZ=UTC, see below)
+# - android-java: Android Java/Kotlin compile and JVM unit tests (no native build)
+name: PR checks
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [ main ]
+  push:
+    branches: [ main ]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core-tests:
+    name: Core unit tests (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - name: Submodules (with retries; Codeberg occasionally returns 5xx)
+        shell: bash
+        run: |
+          for i in 1 2 3 4 5; do
+            git submodule update --depth 1 --init --recursive --jobs=8 && exit 0
+            echo "Submodule update failed (attempt $i), retrying in 30s"; sleep 30
+          done
+          exit 1
+
+      - name: Install dependencies
+        shell: bash
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y build-essential clang cmake ninja-build python3 python3-venv \
+            qt6-base-dev qt6-positioning-dev libqt6svg6-dev libc++-dev libfreetype-dev libglvnd-dev \
+            libgl1-mesa-dev libharfbuzz-dev libicu-dev libsqlite3-dev libxrandr-dev libxinerama-dev \
+            libxcursor-dev libxi-dev zlib1g-dev
+
+      - name: Cache world maps
+        uses: actions/cache@v4
+        with:
+          path: data/world_mwm
+          key: world-mwm-${{ hashFiles('data/countries.txt') }}
+
+      - name: Configure repository
+        shell: bash
+        run: |
+          # Identify ourselves to the CoMaps map servers (CoMaps CDN usage policy).
+          echo 'user-agent = "Shortcut-CI (+https://github.com/akashpopat/shortcut)"' > ~/.curlrc
+          ./configure.sh
+
+      - uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: core-tests
+
+      - name: Build test targets
+        shell: bash
+        env:
+          CC: clang
+          CXX: clang++
+        run: |
+          cmake . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake --build build --target routing_tests map_tests drape_frontend_tests
+
+      - name: Run tests
+        shell: bash
+        # Three routing tests depend on daylight-saving time zones (pre-existing upstream); UTC makes the
+        # suite deterministic.
+        env:
+          TZ: UTC
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          cd build
+          set -o pipefail
+          for t in routing_tests map_tests drape_frontend_tests; do
+            echo "::group::$t"
+            ./$t --data_path=../data 2>&1 | tee ../$t.log
+            echo "::endgroup::"
+          done
+
+      - name: Upload test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: core-test-logs
+          path: '*_tests.log'
+          if-no-files-found: ignore
+
+  android-java:
+    name: Android compile and JVM unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      JAVA_HOME: /usr/lib/jvm/temurin-21-jdk-amd64
+      SKIP_MAP_DOWNLOAD: true
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - name: Submodules (with retries)
+        shell: bash
+        run: |
+          for i in 1 2 3 4 5; do
+            git submodule update --depth 1 --init --recursive --jobs=8 && exit 0
+            echo "Submodule update failed (attempt $i), retrying in 30s"; sleep 30
+          done
+          exit 1
+
+      - name: Install Python venv
+        shell: bash
+        run: sudo apt-get update -y && sudo apt-get install -y python3-venv
+
+      - name: Configure repository
+        shell: bash
+        run: ./configure.sh
+
+      - name: Compile and run unit tests
+        shell: bash
+        working-directory: android
+        run: ./gradlew --no-daemon :app:compileFdroidDebugJavaWithJavac :app:testFdroidDebugUnitTest :sdk:testDebugUnitTest
