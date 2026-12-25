@@ -1939,6 +1939,17 @@ public class MwmActivity extends BaseMwmFragmentActivity
             (dialog, which) -> {
               // The current location may change while this dialog is still shown on the screen.
               final MapObject myPosition = MwmApplication.from(this).getLocationHelper().getMyPosition();
+              if (myPosition == null)
+              {
+                // Without a location fix the route would be rebuilt from the same start point,
+                // and pressing Start again would show this dialog again.
+                new MaterialAlertDialogBuilder(this)
+                    .setTitle(R.string.current_location_unknown_error_title)
+                    .setMessage(R.string.dialog_routing_error_location_not_found)
+                    .setPositiveButton(R.string.ok, null)
+                    .show();
+                return;
+              }
               controller.setStartPoint(myPosition);
             }
         )
