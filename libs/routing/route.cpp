@@ -34,7 +34,11 @@ std::string DebugPrint(RouteSegment::RoadNameInfo const & rni)
 {
   stringstream out;
   out << "RoadNameInfo "
-      << "{ m_name = " << rni.m_name << ", m_ref = " << rni.m_ref << ", m_junction_ref = " << rni.m_junction_ref
+      << "{ m_name = " << rni.m_name;
+  // operator== compares the local name too: print it when it is not just a copy of the name.
+  if (rni.m_localName != rni.m_name)
+    out << ", m_localName = " << rni.m_localName;
+  out << ", m_ref = " << rni.m_ref << ", m_junction_ref = " << rni.m_junction_ref
       << ", m_destination_ref = " << rni.m_destination_ref << ", m_destination = " << rni.m_destination
       << ", m_isLink = " << rni.m_isLink << " }";
   return out.str();

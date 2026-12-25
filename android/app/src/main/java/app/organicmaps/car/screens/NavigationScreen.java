@@ -1,6 +1,5 @@
 package app.organicmaps.car.screens;
 
-import android.location.Location;
 import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -52,7 +51,7 @@ public class NavigationScreen extends BaseMapScreen implements RoutingController
   @NonNull
   private final NavigationManager mNavigationManager;
   @NonNull
-  private final LocationListener mLocationListener = this::updateTrip;
+  private final LocationListener mLocationListener = location -> updateTrip();
 
   @NonNull
   private Trip mTrip = new Trip.Builder().setLoading(true).build();
@@ -144,7 +143,7 @@ public class NavigationScreen extends BaseMapScreen implements RoutingController
     if (LocationUtils.checkFineLocationPermission(getCarContext()))
       NavigationService.startForegroundService(getCarContext(),
                                                CarAppService.getCarNotificationExtender(getCarContext()));
-    updateTrip(/* location */ null);
+    updateTrip();
   }
 
   @Override
@@ -247,7 +246,7 @@ public class NavigationScreen extends BaseMapScreen implements RoutingController
     return ttsActionBuilder.build();
   }
 
-  private void updateTrip(@Nullable Location location)
+  private void updateTrip()
   {
     final RoutingInfo info = Framework.nativeGetRouteFollowingInfo();
     mTrip = RoutingUtils.createTrip(getCarContext(), info, RoutingController.get().getEndPoint());
