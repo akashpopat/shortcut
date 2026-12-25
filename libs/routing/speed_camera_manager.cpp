@@ -199,14 +199,11 @@ void SpeedCameraManager::FindCamerasOnRouteAndCache(double passedDistanceMeters)
     auto const direction = endPoint - startPoint;
 
     auto const & speedCamsVector = lastSegment.GetSpeedCams();
-    double segmentLength = m_route.lock()->GetSegLenMeters(firstNotChecked);
+    double const segmentLength = m_route.lock()->GetSegLenMeters(firstNotChecked);
 
     for (auto const & speedCam : speedCamsVector)
-    {
-      segmentLength *= speedCam.m_coef;
-      m_cachedSpeedCameras.emplace(distToPrevSegment + segmentLength, speedCam.m_maxSpeedKmPH,
+      m_cachedSpeedCameras.emplace(distToPrevSegment + segmentLength * speedCam.m_coef, speedCam.m_maxSpeedKmPH,
                                    startPoint + direction * speedCam.m_coef);
-    }
 
     distToPrevSegment = lastSegment.GetDistFromBeginningMeters();
     distFromCurPosToLatestCheckedSegmentM = distToPrevSegment - passedDistanceMeters;

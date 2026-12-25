@@ -1,10 +1,13 @@
 #include "testing/testing.hpp"
 
+#include "routing/route.hpp"
 #include "routing/routing_helpers.hpp"
 #include "routing/routing_tests/tools.hpp"
 #include "routing/speed_camera_manager.hpp"
 #include "routing/speed_camera_ser_des.hpp"
+#include "routing/turns_notification_manager.hpp"
 
+#include "platform/location.hpp"
 #include "platform/measurement_utils.hpp"
 #include "platform/platform_tests_support/scoped_dir.hpp"
 #include "platform/platform_tests_support/scoped_file.hpp"
@@ -13,6 +16,9 @@
 #include "coding/file_reader.hpp"
 #include "coding/file_writer.hpp"
 #include "coding/files_container.hpp"
+
+#include "geometry/point2d.hpp"
+#include "geometry/point_with_altitude.hpp"
 
 #include "base/assert.hpp"
 #include "base/file_name_utils.hpp"
@@ -319,5 +325,50 @@ UNIT_TEST(SpeedCamera_UpdatesSpeedLimitOnSelection)
       }
     }
   }
+}
+
+UNIT_TEST(SpeedCamera_SeveralCamerasOnOneSegment)
+{
+  // The first point is doubled, because route segments keep only their end points.
+  // The third segment is about 2.1 km long and starts about 111 m from the beginning of the route.
+  std::vector<m2::PointD> const points = {{0, 0}, {0, 0}, {0.001, 0}, {0.02, 0}, {0.02, 0}};
+  double const firstCamCoef = 0.1;
+  double const secondCamCoef = 0.3;
+
+  std::vector<RouteSegment> segments;
+  RouteSegmentsFrom({}, points, {}, {}, segments);
+  FillSegmentInfo({0, 0, 0, 0}, segments);
+  segments[2].SetSpeedCameraInfo({{firstCamCoef, 50}, {secondCamCoef, 30}});
+
+  auto route = std::make_shared<Route>("TestRouter", 0 /* route id */);
+  route->SetRouteSegments(std::move(segments));
+  route->SetGeometry(points.begin(), points.end());
+  route->SetSubroteAttrs(std::vector<Route::SubrouteAttrs>(
+      {Route::SubrouteAttrs(geometry::PointWithAltitude(points.front(), geometry::kDefaultAltitudeMeters),
+                            geometry::PointWithAltitude(points.back(), geometry::kDefaultAltitudeMeters), 0, 4)}));
+
+  double const segmentStartMeters = route->GetRouteSegments()[1].GetDistFromBeginningMeters();
+  double const segmentLengthMeters = route->GetSegLenMeters(2);
+  TEST_GREATER(segmentLengthMeters, 2000.0, ());
+
+  turns::sound::NotificationManager notifications;
+  SpeedCameraManager manager(notifications);
+  manager.SetRoute(route);
+
+  location::GpsInfo gps;
+  gps.m_speed = 0.0;
+  manager.OnLocationPositionChanged(gps);
+  TEST(manager.GetClosestCamForTests().IsValid(), ());
+  TEST_ALMOST_EQUAL_ABS(manager.GetClosestCamForTests().m_distFromBeginMeters,
+                        segmentStartMeters + segmentLengthMeters * firstCamCoef, 1e-3, ());
+
+  // Pass the first camera (about 322 m from the beginning) to make the second one the closest.
+  gps.m_longitude = 0.004;
+  TEST(route->MoveIterator(gps), ());
+  manager.OnLocationPositionChanged(gps);
+  TEST(manager.GetClosestCamForTests().IsValid(), ());
+  // The distance to the second camera does not depend on the first one.
+  TEST_ALMOST_EQUAL_ABS(manager.GetClosestCamForTests().m_distFromBeginMeters,
+                        segmentStartMeters + segmentLengthMeters * secondCamCoef, 1e-3, ());
 }
 }  // namespace
