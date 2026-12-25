@@ -260,7 +260,11 @@ public class NavigationScreen extends BaseMapScreen implements RoutingController
 
   private void updateSpeedLimit(@NonNull final RoutingInfo info, @Nullable Location location)
   {
-    final boolean speedLimitExceeded = location != null && info.speedLimitMps < location.getSpeed();
+    // speedLimitMps < 0 means unknown and 0 means no limit, so neither can be exceeded. Keep the
+    // map-matched road limit maintained by BaseMapScreen instead of overriding it.
+    if (info.speedLimitMps <= 0)
+      return;
+    final boolean speedLimitExceeded = location != null && location.getSpeed() > info.speedLimitMps;
     getSurfaceRenderer().setSpeedLimit(StringUtils.nativeFormatSpeed(info.speedLimitMps), speedLimitExceeded);
   }
 
