@@ -60,6 +60,8 @@ def render_png(svg: str, out: pathlib.Path, size: int, opaque: bool = False) -> 
     cmd = ["magick", "-background", "none", "-density", "96", tmp, "-resize", f"{size}x{size}"]
     if opaque:
         cmd += ["-alpha", "off"]
+    # Strip date/time chunks so re-running the script produces byte-identical files.
+    cmd += ["-define", "png:exclude-chunks=date,time"]
     subprocess.run(cmd + [str(out)], check=True)
     pathlib.Path(tmp).unlink()
 
