@@ -6,6 +6,8 @@
 #include "platform/platform.hpp"
 
 #include "base/logging.hpp"
+
+#include "private.h"
 #include "base/macros.hpp"
 
 static const NSTimeInterval kTimeoutInterval = 10.0;
@@ -69,6 +71,9 @@ static id<DownloadIndicatorProtocol> downloadIndicator = nil;
   [NSMutableURLRequest requestWithURL:[NSURL URLWithString:@(url.c_str())]
                           cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
                       timeoutInterval:kTimeoutInterval];
+
+  [request setValue:@((std::string(APP_USER_AGENT_PRODUCT) + "/" + GetPlatform().Version()).c_str())
+      forHTTPHeaderField:@"User-Agent"];
   
   // use Range header only if we don't download whole file from start
   if (!(beg == 0 && end < 0))

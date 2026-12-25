@@ -1,6 +1,14 @@
+Shortcut
+Copyright 2026 Shortcut Contributors
+
+This product is a fork of CoMaps (https://codeberg.org/comaps/comaps),
+which is a fork of Organic Maps (https://github.com/organicmaps/organicmaps),
+which is based on MAPS.ME (https://github.com/mapsme/omim).
+
 Copyright 2020 My.com B.V. (Mail.Ru Group)
 Copyright 2025 Organic Maps Contributors
 Copyright 2026 CoMaps Contributors
+Copyright 2026 Shortcut Contributors
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -13,6 +21,18 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
+
+Modifications made by Shortcut Contributors (Apache-2.0 section 4(b)):
+files changed from CoMaps are identified in the git history of this repository
+and summarized in docs/SHORTCUT.md. They include renaming the app, replacing
+the CoMaps logo and icons, changing application identifiers and links, and
+identifying the app to map servers with its own User-Agent.
+
+"CoMaps" and "Organic Maps" are the names of their respective projects.
+Shortcut is not affiliated with or endorsed by them.
+
+Map data (C) OpenStreetMap contributors, available under the
+Open Database License (ODbL) 1.0: https://www.openstreetmap.org/copyright
 
 Most libraries in the following directories made by other people and
 organizations and licensed in different ways:

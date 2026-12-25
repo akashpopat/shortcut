@@ -14,7 +14,7 @@ enum SocialMedia: CaseIterable, Identifiable {
     // MARK: Properties
     
     /// The e-mail address
-    static let emailAddress: String = "ios@comaps.app"
+    static let emailAddress: String = ""  // Shortcut: no support address yet (see docs/SHORTCUT.md)
     
     
     /// The id

@@ -8,6 +8,10 @@
 #define OSM_OAUTH2_API_URL_PROD "https://api.openstreetmap.org"
 #define OSM_OAUTH2_BASE_URL_DEV "https://master.apis.dev.openstreetmap.org"
 
+// Shortcut: product name sent in the User-Agent header of metaserver and map download requests.
+// Required by the CoMaps CDN usage policy for forks: https://codeberg.org/comaps/Governance/src/branch/main/CDN_USAGE.md
+#define APP_USER_AGENT_PRODUCT "Shortcut"
+
 #define MWM_GEOLOCATION_SERVER ""
 #define DIFF_LIST_URL ""
 #define METASERVER_URL "https://cdn-us-1.comaps.app"

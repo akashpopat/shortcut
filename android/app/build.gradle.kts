@@ -48,8 +48,9 @@ kotlin {
     }
 }
 
-val appName = "CoMaps"
-val appId = "app.comaps"
+// Shortcut: own name and application ID so it installs next to CoMaps and is not confused with it.
+val appName = "Shortcut"
+val appId = "io.github.akashpopat.shortcut"
 // These are properly set in the 'secure.properties.*' files but must be declared here for build sync to succeed.
 project.ext["secretTestStoreFile"] = "comaps-test.keystore"
 project.ext["secretTestStorePassword"] = ""
@@ -111,7 +112,7 @@ android {
         base.archivesName = "${appName.replace(" ", "")}-${defaultConfig.versionCode!!}"
         ndk.debugSymbolLevel = "full"
         buildConfigField("String", "REVIEW_URL", "\"\"")
-        buildConfigField("String", "SUPPORT_MAIL", "\"android@comaps.app\"") // Customized in flavors.
+        buildConfigField("String", "SUPPORT_MAIL", "\"\"") // Customized in flavors.
         // Non-release variants append this git identifier to the About page version.
         buildConfigField("String", "GIT_HASH", "\"\"")
         println("Version: ${versionName!!}")
@@ -125,22 +126,22 @@ android {
             dimension = "default"
             applicationIdSuffix = ".google"
             versionName = "${android.defaultConfig.versionName!!}-Google"
-            buildConfigField("String", "SUPPORT_MAIL", "\"gplay@comaps.app\"")
-            buildConfigField("String", "REVIEW_URL", "\"market://details?id=app.comaps.google\"")
+            buildConfigField("String", "SUPPORT_MAIL", "\"\"")
+            buildConfigField("String", "REVIEW_URL", "\"https://github.com/akashpopat/shortcut\"")
         }
 
         // Distributed directly by the project, e.g. in repo releases, chats, etc.
         create("web") {
             dimension = "default"
             versionName = android.defaultConfig.versionName!!
-            buildConfigField("String", "SUPPORT_MAIL", "\"apk@comaps.app\"")
+            buildConfigField("String", "SUPPORT_MAIL", "\"\"")
         }
 
         create("fdroid") {
             dimension = "default"
             applicationIdSuffix = ".fdroid"
             versionName = "${android.defaultConfig.versionName!!}-FDroid"
-            buildConfigField("String", "SUPPORT_MAIL", "\"fdroid@comaps.app\"")
+            buildConfigField("String", "SUPPORT_MAIL", "\"\"")
         }
 
         create("huawei") {
@@ -149,8 +150,8 @@ android {
             applicationIdSuffix = ".huawei"
             versionName = "${android.defaultConfig.versionName!!}-Huawei"
             versionCode = huaweiVersionCodeBase + android.defaultConfig.versionCode!!
-            buildConfigField("String", "SUPPORT_MAIL", "\"huawei@comaps.app\"")
-            buildConfigField("String", "REVIEW_URL", "\"appmarket://details?id=app.comaps\"")
+            buildConfigField("String", "SUPPORT_MAIL", "\"\"")
+            buildConfigField("String", "REVIEW_URL", "\"https://github.com/akashpopat/shortcut\"")
         }
     }
 

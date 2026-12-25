@@ -14,12 +14,12 @@
     <string name="category_fuel">Fuel</string>
     <string name="cancel">Cancel</string>
     <string name="fuel_places">Service Stations</string>
-    <string name="editor_category_unsuitable_text">CoMaps is only able to add simple point categories, it isn\'t able to add towns, roads, lakes, building outlines, etc. Please add such categories directly to <a href="https://www.openstreetmap.org">OpenStreetMap.org</a>. Check our <a href="https://www.comaps.app/support/advanced-map-editing/">guide</a> for detailed step-by-step instructions.</string>
+    <string name="editor_category_unsuitable_text">Shortcut is only able to add simple point categories, it isn\'t able to add towns, roads, lakes, building outlines, etc. Please add such categories directly to <a href="https://www.openstreetmap.org">OpenStreetMap.org</a>. Check our <a href="https://www.comaps.app/support/advanced-map-editing/">guide</a> for detailed step-by-step instructions.</string>
     <string name="search">Search</string>
     <string name="bookmarks_and_tracks">Favourites</string>
     <string name="measurement_units_summary">Choose between miles and kilometres</string>
-    <string name="share_bookmarks_email_subject">My CoMaps Favourites</string>
-    <string name="share_bookmarks_email_body">Hello! \n \nAttached are my Favourites, please open them in CoMaps. If you don\'t have it installed you can download it here: https://www.comaps.app/download/ \n \nEnjoy travelling with CoMaps!</string>
+    <string name="share_bookmarks_email_subject">My Shortcut Favourites</string>
+    <string name="share_bookmarks_email_body">Hello! \n \nAttached are my Favourites, please open them in Shortcut. If you don\'t have it installed you can download it here: https://github.com/akashpopat/shortcut \n \nEnjoy travelling with Shortcut!</string>
     <string name="load_kmz_title">Loading Favourites</string>
     <string name="load_kmz_successful">Favourites loaded successfully! You can find them on the map or on the Favourites Manager screen.</string>
     <string name="load_kmz_failed">Failed to load Favourites. The file may be corrupted or defective.</string>
@@ -72,13 +72,13 @@
     <string name="zoom_to_country">Show on the map</string>
     <string name="country_status_download_failed">Download has failed</string>
     <string name="try_again">Try Again</string>
-    <string name="about_menu_title">About CoMaps</string>
+    <string name="about_menu_title">About Shortcut</string>
     <string name="about_headline">Open project powered by the community</string>
     <string name="about_proposition_1">• Easy to use and polished</string>
     <string name="location_settings">Location Settings</string>
     <string name="close">Close</string>
     <string name="download">Download</string>
-    <string name="disconnect_usb_cable">Please disconnect USB cable or insert memory card to use CoMaps</string>
+    <string name="disconnect_usb_cable">Please disconnect USB cable or insert memory card to use Shortcut</string>
     <string name="not_enough_free_space_on_sdcard">Please free up some space on the SD card/USB storage first in order to use the app</string>
     <string name="download_resources">Before you start using the app, please download the world overview map to your device. \nIt will use %s of storage.</string>
     <string name="download_resources_continue">Go to the Map</string>
@@ -133,9 +133,9 @@
     <string name="unknown_current_position">Your location hasn\'t been determined yet</string>
     <string name="cant_change_this_setting">Sorry, Map Storage settings are currently disabled</string>
     <string name="downloading_is_active">Map download is in progress now</string>
-    <string name="my_position_share_sms">Check out my current location in CoMaps! %1$s or %2$s Don\'t have offline maps? Download here: https://www.comaps.app/download/</string>
+    <string name="my_position_share_sms">Check out my current location in Shortcut! %1$s or %2$s Don\'t have offline maps? Download here: https://github.com/akashpopat/shortcut</string>
     <string name="bookmark_share_email_subject">Follow this link %1$s or paste these coordinates %2$s into your maps app to see this location.</string>
-    <string name="my_position_share_email_subject">Hey, check out my current location on the CoMaps map!</string>
+    <string name="my_position_share_email_subject">Hey, check out my current location on the Shortcut map!</string>
     <string name="my_position_share_email">Follow this link %1$s or paste these coordinates %2$s into your maps app to see my location.</string>
     <string name="share">Share</string>
     <string name="email">Email</string>
@@ -159,7 +159,7 @@
     <string name="prefs_group_advanced">Advanced</string>
     <string name="prefs_group_advanced_summary">Enable logging</string>
     <string name="download_resources_custom_url_title">Custom Map Server</string>
-    <string name="download_resources_custom_url_message">Override the default map download server used for map downloads. Leave empty to use CoMaps default server.</string>
+    <string name="download_resources_custom_url_message">Override the default map download server used for map downloads. Leave empty to use Shortcut default server.</string>
     <string name="download_resources_custom_url_summary_none">Not set</string>
     <string name="download_resources_custom_url_error_scheme">Please enter a URL starting with http:// or https://</string>
     <string name="pref_map_style_title">Night Mode</string>
@@ -189,7 +189,7 @@
     <string name="help">Help</string>
     <string name="faq">Frequently Asked Questions</string>
     <string name="donate">Donate</string>
-    <string name="how_to_support_us">Volunteer and improve CoMaps</string>
+    <string name="how_to_support_us">Volunteer and improve Shortcut</string>
     <string name="copyright">Copyright</string>
     <string name="report_a_bug">Report a bug</string>
     <string name="compass_calibration_recommended">Improve arrow direction by moving the phone in a figure-eight motion to calibrate the compass.</string>
@@ -363,7 +363,7 @@
     <string name="editor_report_problem_other_title">Different problem</string>
     <string name="message_invalid_feature_position">No object can be located here</string>
     <string name="osm_presentation">Community-created OpenStreetMap data as of %s. Learn more about how to edit and update the map at OpenStreetMap.org</string>
-    <string name="login_osm_presentation">OpenStreetMap.org (OSM) is a community project to build a free and open map. It\'s the main source of map data in CoMaps and works similar to Wikipedia. You can add or edit places and they become available to millions of users all over the World. \nJoin the community and help to make a better map for everyone!</string>
+    <string name="login_osm_presentation">OpenStreetMap.org (OSM) is a community project to build a free and open map. It\'s the main source of map data in Shortcut and works similar to Wikipedia. You can add or edit places and they become available to millions of users all over the World. \nJoin the community and help to make a better map for everyone!</string>
     <string name="login_to_make_edits_visible">Create an OpenStreetMap account or log in to publish your map edits to the world</string>
     <string name="downloader_of">%1$d of %2$d</string>
     <string name="download_over_mobile_message">This can be very expensive on some mobile data plans, especially if you\'re roaming.</string>
@@ -371,7 +371,7 @@
     <string name="editor_building_levels">Stories (inc. ground floor, excl. roof)</string>
     <string name="error_enter_correct_storey_number">The number of stories must not exceed %d</string>
     <string name="editor_other_info">Note to OpenStreetMap volunteers (optional)</string>
-    <string name="editor_note_hint">Describe errors on the map or things that cannot be edited with CoMaps</string>
+    <string name="editor_note_hint">Describe errors on the map or things that cannot be edited with Shortcut</string>
     <string name="editor_about_osm">Your edits are uploaded to the public <a href="https://wiki.openstreetmap.org/wiki/About_OpenStreetMap">OpenStreetMap</a> database. Please do not add personal or copyrighted information.</string>
     <string name="editor_more_about_osm">More about OpenStreetMap</string>
     <string name="editor_osm_history">Your editing history</string>
@@ -408,7 +408,7 @@
     <string name="error_enter_correct_line_page">Enter a valid LINE ID or link</string>
     <string name="error_enter_correct_fediverse_page">Enter a valid Mastodon username or link</string>
     <string name="error_enter_correct_bluesky_page">Enter a valid Bluesky username or link</string>
-    <string name="place_page_app_too_old_description">Your current map data is very old, please update the CoMaps app.</string>
+    <string name="place_page_app_too_old_description">Your current map data is very old, please update the Shortcut app.</string>
     <string name="place_page_map_too_old_description">Your current map data is very old, please update the map.</string>
     <string name="place_page_map_too_old_title">Map data outdated</string>
     <string name="placepage_add_place_button">Add Place to OpenStreetMap</string>
@@ -432,7 +432,7 @@
     <string name="pref_font_size">Font size for map labels</string>
     <string name="increase_font_size">Increase map label size</string>
     <string name="decrease_font_size">Decrease map label size</string>
-    <string name="traffic_update_app">Please update CoMaps</string>
+    <string name="traffic_update_app">Please update Shortcut</string>
     <string name="traffic_data_unavailable">Traffic data is not available</string>
     <string name="enable_logging">Enable logging</string>
     <string name="feedback_general">General Feedback</string>
@@ -451,7 +451,7 @@
     <string name="placepage_add_stop">Add Stop</string>
     <string name="saved">Saved</string>
     <string name="dialog_error_storage_title">Storage access problem</string>
-    <string name="dialog_error_storage_message">External storage is not accessible. The SD card may have been removed, damaged, or the file system is read-only. Please, check your SD card or contact us at support@comaps.app</string>
+    <string name="dialog_error_storage_message">External storage is not accessible. The SD card may have been removed, damaged, or the file system is read-only. Please, check your SD card or contact us at https://github.com/akashpopat/shortcut/issues</string>
     <string name="setting_emulate_bad_storage">Emulate bad storage</string>
     <string name="error_enter_correct_name">Please enter a correct name</string>
     <string name="bookmark_lists_hide_all">Hide all</string>
@@ -603,14 +603,14 @@
     <string name="app_tip_07">Our app is developed by a few enthusiasts and the community.</string>
     <string name="app_tip_08">You can easily fix and improve the map data.</string>
     <string name="app_tip_09">Our main goal is to build fast, privacy-focused, easy-to-use maps that you will love.</string>
-    <string name="car_used_on_the_phone_screen">You are now using CoMaps on the phone screen</string>
-    <string name="car_used_on_the_car_screen">You are now using CoMaps on the car screen</string>
+    <string name="car_used_on_the_phone_screen">You are now using Shortcut on the phone screen</string>
+    <string name="car_used_on_the_car_screen">You are now using Shortcut on the car screen</string>
     <string name="aa_connected_title">You are connected to Android Auto</string>
     <string name="car_continue_on_the_phone">Continue on the phone</string>
     <string name="car_continue_in_the_car">To the car screen</string>
-    <string name="aa_location_permissions_request">CoMaps needs location access. When it\'s safe, check the notification on your phone.</string>
+    <string name="aa_location_permissions_request">Shortcut needs location access. When it\'s safe, check the notification on your phone.</string>
     <string name="aa_request_permission_notification">This app needs your permission</string>
-    <string name="aa_request_permission_activity_text">CoMaps in Android Auto needs location permissions to work effectively</string>
+    <string name="aa_request_permission_activity_text">Shortcut in Android Auto needs location permissions to work effectively</string>
     <string name="aa_grant_permissions">Grant Permissions</string>
     <string name="button_layer_outdoor">Outdoors</string>
     <string name="volume">Volume</string>
@@ -708,7 +708,7 @@
     <string name="not_following_route">Not following route</string>
     <string name="route_recalculating">Recalculating the route…</string>
     <string name="pref_openexternallinks_title">Automatically open third-party links</string>
-    <string name="pref_openexternallinks_summary">Open third-party links in CoMaps by default</string>
+    <string name="pref_openexternallinks_summary">Open third-party links in Shortcut by default</string>
     <string name="pref_aa_support_title">Android Auto</string>
     <string name="pref_aa_support_summary_yes">The app has been installed from Google Play, you can use it in your car.</string>
     <string name="pref_aa_support_summary_no">The app has not been installed from Google Play, you can\'t use it in your car. Press the setting to get more details on our FAQ.</string>
@@ -723,7 +723,7 @@
     <string name="capacity_charging">Spaces with chargers: %s</string>
     <string name="capacity_charging_yes">Has spaces with chargers</string>
     <string name="capacity_charging_no">No spaces with chargers</string>
-    <string name="permission_read_navigation_label">Read CoMaps navigation data</string>
+    <string name="permission_read_navigation_label">Read Shortcut navigation data</string>
     <string name="permission_read_navigation_description">read live navigation information such as upcoming turns or the name of the road you are on</string>
     <string name="place_reviews_title">Place Reviews</string>
     <string name="place_reviews">%1$s Reviews</string>
@@ -738,10 +738,10 @@
     <string name="stars_2">2-star</string>
     <string name="stars_5">5-star</string>
     <string name="stars_4">4-star</string>
-    <string name="crashed">CoMaps needs to restart</string>
-    <string name="restart">Restart CoMaps now</string>
+    <string name="crashed">Shortcut needs to restart</string>
+    <string name="restart">Restart Shortcut now</string>
     <string name="send_report">Send bug report</string>
-    <string name="crash_explainer"><![CDATA[An error occurred in CoMaps. Please consider sending a bug report to our developers to help resolve the issue. All bug reports contain your current location and recent search history. Your emailed log file will be handled according to our <a href="https://www.comaps.app/privacy/">privacy policy</a>.]]></string>
-    <string name="crash_enable_logging">You can also enable logging so that more information is available next time a crash occurs. Logs will remain on your device until you choose to send them. Logging can be turned back off in CoMaps Settings.</string>
+    <string name="crash_explainer"><![CDATA[An error occurred in Shortcut. Please consider sending a bug report to our developers to help resolve the issue. All bug reports contain your current location and recent search history. Your emailed log file will be handled according to our <a href="https://www.comaps.app/privacy/">privacy policy</a>.]]></string>
+    <string name="crash_enable_logging">You can also enable logging so that more information is available next time a crash occurs. Logs will remain on your device until you choose to send them. Logging can be turned back off in Shortcut Settings.</string>
     <string name="app_tip_06">You can help to translate our app into your language.</string>
 </resources>

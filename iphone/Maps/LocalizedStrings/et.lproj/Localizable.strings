@@ -107,7 +107,7 @@
 "category_water" = "Vesi";
 /* Search category for RV facilities; any changes should be duplicated in categories.txt @category_rv! */
 "category_rv" = "Haagiselamud";
-"share_bookmarks_email_body" = "Tere!\n\nManuses on minu salvestatud asukohad rakendusest CoMaps. Kui Sul on CoMaps nutiseadmesse paigaldatud, siis saad neid kohe vaadata. Või kui ei ole, laadi rakendus alla oma iOS või Android seadmesse, järgides seda linki: https:omaps.appget?kmz\n\nNaudi reisimist CoMapsiga!";
+"share_bookmarks_email_body" = "Tere!\n\nManuses on minu salvestatud asukohad rakendusest Shortcut. Kui Sul on Shortcut nutiseadmesse paigaldatud, siis saad neid kohe vaadata. Või kui ei ole, laadi rakendus alla oma iOS või Android seadmesse, järgides seda linki: https:omaps.appget?kmz\n\nNaudi reisimist CoMapsiga!";
 /* message title of loading file */
 "load_kmz_title" = "Laadin lemmikuid";
 /* Kmz file successful loading */
@@ -186,7 +186,7 @@
 "search_show_on_map" = "Vaata kaardil";
 /* Text in menu */
 "website" = "Veebisait";
-/* Text in About menu, opens CoMaps news website */
+/* Text in About menu, opens Shortcut news website */
 "news" = "Uudised";
 /* Text in the about screen */
 "social_codeberg" = "Codeberg";
@@ -468,7 +468,7 @@
 "message_invalid_feature_position" = "Ükski objekt ei saa siin asuda";
 /* Error dialog no space */
 "migration_no_space_message" = "Allalaadimiseks vajad rohkem andmeruumi. Palun kustuta ebavajalikke andmeid.";
-"editor_sharing_title" = "Parandasin CoMaps kaarte";
+"editor_sharing_title" = "Parandasin Shortcut kaarte";
 /* Downloaded 10 **of** 20 <- it is that "of" */
 "downloader_of" = "%1$d/%2$d";
 "download_over_mobile_header" = "Kas laadime alla mobiilivõrgu kaudu?";
@@ -490,7 +490,7 @@
 /* To indicate the operator of ATMs, bicycle rentals, electric vehicle charging stations... */
 "operator" = "Käitaja: %@";
 "editor_category_unsuitable_title" = "Ei leia sobivat kategooriat?";
-"editor_category_unsuitable_text" = "CoMaps võimaldab lisada ainult lihtsaid huvipunkte, see tähendab, et ei mingeid linnu, teid, järvi, hoonete piirjooni jne. Palun lisa sellised kategooriad otse <a href=\"https://www.openstreetmap.org\">OpenStreetMap.org</a> saidis. Vaata meie <a href=\"https://www.comaps.app/support/advanced-map-editing/\">juhendit</a> üksikasjalike samm-sammuliste juhiste saamiseks.";
+"editor_category_unsuitable_text" = "Shortcut võimaldab lisada ainult lihtsaid huvipunkte, see tähendab, et ei mingeid linnu, teid, järvi, hoonete piirjooni jne. Palun lisa sellised kategooriad otse <a href=\"https://www.openstreetmap.org\">OpenStreetMap.org</a> saidis. Vaata meie <a href=\"https://www.comaps.app/support/advanced-map-editing/\">juhendit</a> üksikasjalike samm-sammuliste juhiste saamiseks.";
 "downloader_no_downloaded_maps_title" = "Sa ei ole kaarte alla laadinud";
 "downloader_no_downloaded_maps_message" = "Laadi alla kaardid asukoha otsimiseks ja võrguühenduseta tee juhatamiseks.";
 "current_location_unknown_error_title" = "Hetkeasukoht on teadmata.";
@@ -552,7 +552,7 @@
 "off_recent_track_background_button" = "Keela";
 /* For sharing via SMS and so on */
 "sharing_call_action_look" = "Vaata järele";
-"recent_track_background_dialog_message" = "CoMaps kasutab Sinu geograafilist asukohta taustal Sinu hiljuti läbitud teekonna salvestamiseks.";
+"recent_track_background_dialog_message" = "Shortcut kasutab Sinu geograafilist asukohta taustal Sinu hiljuti läbitud teekonna salvestamiseks.";
 "general_settings" = "Üldseadistused";
 /* For the first routing */
 "accept" = "Nõustu";
@@ -692,7 +692,7 @@
 "ok" = "Sobib";
 "speedcams_alert_title_carplay_1" = "Kiiruskaamerad";
 "speedcams_alert_title_carplay_2" = "Kiiruse hoiatused";
-"download_map_carplay" = "Palun laadi alla kaardid oma nutiseadme CoMaps rakenduses";
+"download_map_carplay" = "Palun laadi alla kaardid oma nutiseadme Shortcut rakenduses";
 "carplay_roundabout_exit" = "%@ ärapööre";
 /* max. 10 symbols, both iOS and Android */
 "sort" = "Järjesta…";
@@ -758,7 +758,7 @@
 "move" = "Teisalda";
 /* edit track screen title */
 "track_title" = "Rada";
-/* Translated CoMaps site */
+/* Translated Shortcut site */
 "translated_om_site_url" = "https://www.comaps.app/et/";
 /* App Tip #00 */
 "app_tip_00" = "Aitäh, et kasutad meie kogukonna koostatud kaarte!";
@@ -798,7 +798,7 @@
 /* Restaurant or other food place's menu URL field in the Editor */
 "website_menu" = "Menüü link";
 /* Message for the bug report alert. */
-"bugreport_alert_message" = "Kas soovid saata arendajatele veateate?\nMe toetume oma kasutajatele, kuna CoMaps ei kogu automaatselt mingit veateavet. Täname sind juba ette CoMapsi toetamise eest!";
+"bugreport_alert_message" = "Kas soovid saata arendajatele veateate?\nMe toetume oma kasutajatele, kuna Shortcut ei kogu automaatselt mingit veateavet. Täname sind juba ette CoMapsi toetamise eest!";
 /* Title for the iCloud synchronization setting */
 "icloud_sync" = "Sünkroonimine iCloudiga (Beeta)";
 /* Title for the "Enable iCloud Synchronization" alert. */

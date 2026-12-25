@@ -3,6 +3,7 @@ package app.organicmaps.sdk.downloader;
 import android.os.AsyncTask;
 import android.util.Base64;
 import androidx.annotation.Keep;
+import app.organicmaps.sdk.util.Config;
 import app.organicmaps.sdk.util.Constants;
 import app.organicmaps.sdk.util.StringUtils;
 import app.organicmaps.sdk.util.Utils;
@@ -135,6 +136,10 @@ class ChunkTask extends AsyncTask<Void, byte[], Integer>
       urlConnection.setUseCaches(false);
       urlConnection.setConnectTimeout(TIMEOUT_IN_SECONDS * 1000);
       urlConnection.setReadTimeout(TIMEOUT_IN_SECONDS * 1000);
+
+      // Shortcut: identify the app to map servers (CoMaps CDN usage policy for forks).
+      // Keep in sync with APP_USER_AGENT_PRODUCT in private.h.
+      urlConnection.setRequestProperty("User-Agent", "Shortcut/" + Config.getVersionName());
 
       // Provide authorization credentials
       String creds = url.getUserInfo();

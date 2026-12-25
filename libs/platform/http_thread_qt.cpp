@@ -1,6 +1,7 @@
 #include "platform/http_thread_qt.hpp"
 
 #include "platform/http_thread_callback.hpp"
+#include "platform/platform.hpp"
 
 #include "base/logging.hpp"
 
@@ -8,6 +9,8 @@
 #include <QNetworkRequest>
 #include <QSslError>
 #include <QUrl>
+
+#include "private.h"
 
 HttpThread::HttpThread(std::string const & url, downloader::IHttpThreadCallback & cb, int64_t beg, int64_t end,
                        int64_t size, std::string const & pb)
@@ -19,6 +22,8 @@ HttpThread::HttpThread(std::string const & url, downloader::IHttpThreadCallback 
 {
   QUrl const qUrl(url.c_str());
   QNetworkRequest request(qUrl);
+  request.setRawHeader("User-Agent",
+                       (std::string(APP_USER_AGENT_PRODUCT) + "/" + GetPlatform().Version()).c_str());
 
   // use Range header only if we don't download whole file from start
   if (!(beg == 0 && end < 0))

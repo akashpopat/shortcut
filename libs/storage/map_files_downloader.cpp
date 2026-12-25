@@ -9,6 +9,8 @@
 #include "platform/servers_list.hpp"
 #include "platform/settings.hpp"
 
+#include "private.h"
+
 #include "coding/url.hpp"
 
 #include "base/assert.hpp"
@@ -222,6 +224,7 @@ MetaConfig MapFilesDownloader::LoadMetaConfig()
     platform::HttpClient request(metaServerUrl);
     request.SetRawHeader("X-OM-DataVersion", std::to_string(m_dataVersion));
     request.SetRawHeader("X-OM-AppVersion", pl.Version());
+    request.SetRawHeader("User-Agent", std::string(APP_USER_AGENT_PRODUCT) + "/" + pl.Version());
     request.SetRawHeader("Accept-Language", GetAcceptLanguage());
     request.SetTimeout(10.0);  // timeout in seconds
     request.RunHttpRequest(httpResult);
