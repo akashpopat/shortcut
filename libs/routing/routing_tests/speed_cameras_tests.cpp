@@ -201,7 +201,7 @@ std::shared_ptr<Route> MakeCameraStateRoute(std::vector<RouteSegment::SpeedCamer
   FillSegmentInfo({0, 0, 0, 0}, segments);
   segments[2].SetSpeedCameraInfo(std::move(cameras));
 
-  auto route = std::make_shared<Route>();
+  auto route = std::make_shared<Route>("dummy", 0 /* route id */);
   route->SetGeometry(points.begin(), points.end());
   route->SetRouteSegments(std::move(segments));
   route->SetSubroteAttrs(std::vector<Route::SubrouteAttrs>{
