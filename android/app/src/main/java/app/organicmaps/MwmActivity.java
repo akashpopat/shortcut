@@ -1943,20 +1943,48 @@ public class MwmActivity extends BaseMwmFragmentActivity
               {
                 // Without a location fix the route would be rebuilt from the same start point,
                 // and pressing Start again would show this dialog again.
-                new MaterialAlertDialogBuilder(this)
-                    .setTitle(R.string.current_location_unknown_error_title)
-                    .setMessage(R.string.dialog_routing_error_location_not_found)
-                    .setPositiveButton(R.string.ok, null)
-                    .show();
+                // Dismiss now, so the next dialog is posted after this one is gone.
+                dialog.dismiss();
+                getWindow().getDecorView().post(this::onStartPointLocationUnknown);
                 return;
               }
               controller.setStartPoint(myPosition);
             }
         )
-        .setOnDismissListener(dialog -> mAlertDialog = null);
+        .setOnDismissListener(dialog -> {
+          if (mAlertDialog == dialog)
+            mAlertDialog = null;
+        });
     dismissAlertDialog();
     mAlertDialog = builder.show();
     return false;
+  }
+
+  private void onStartPointLocationUnknown()
+  {
+    if (!getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))
+      return;
+
+    if (LocationState.getMode() == LocationState.NOT_FOLLOW_NO_POSITION)
+    {
+      // Location is turned off with the button, or by the system, or permissions are not granted.
+      // Calls onMyPositionModeChanged(PENDING_POSITION), which asks for permissions or offers to turn location on.
+      if (Map.isEngineCreated())
+        LocationState.nativeStartPendingPositionMode();
+      return;
+    }
+
+    // Location is on, but there is no fix yet.
+    dismissAlertDialog();
+    mAlertDialog = new MaterialAlertDialogBuilder(this)
+                       .setTitle(R.string.current_location_unknown_error_title)
+                       .setMessage(R.string.dialog_routing_error_location_not_found)
+                       .setPositiveButton(R.string.ok, null)
+                       .setOnDismissListener(dialog -> {
+                         if (mAlertDialog == dialog)
+                           mAlertDialog = null;
+                       })
+                       .show();
   }
 
   @Override
