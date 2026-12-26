@@ -68,7 +68,8 @@ bool CanDiscardTurnByHighwayClass(std::vector<TurnCandidate> const & turnCandida
 }
 
 m2::PointD GetPointForTurn(IRoutingResult const & result, size_t outgoingSegmentIndex, NumMwmIds const & numMwmIds,
-                           size_t const maxPointsCount, double const maxDistMeters, bool const forward)
+                           size_t const maxPointsCount, double const maxDistMeters, bool const forward,
+                           double const maxSnapDistMeters /* = 0.0 */)
 {
   auto const & segments = result.GetSegments();
   ASSERT_LESS(outgoingSegmentIndex, segments.size(), ());
@@ -118,7 +119,13 @@ m2::PointD GetPointForTurn(IRoutingResult const & result, size_t outgoingSegment
       if (timeSeconds > 0.0)
         share = std::min(share, (kMaxTimeSeconds - curTimeSeconds) / timeSeconds);
       if (distanceMeters > 0.0)
+      {
         share = std::min(share, (maxDistMeters - curDistanceMeters) / distanceMeters);
+        // With |maxSnapDistMeters| the end of the overshooting edge is taken (as it was before the
+        // limits became exact) unless it is farther than |maxSnapDistMeters| from the junction.
+        // So a short stub of geometry next to the junction does not define the direction on its own.
+        share = std::max(share, std::min(1.0, (maxSnapDistMeters - curDistanceMeters) / distanceMeters));
+      }
       return point + (nextPoint - point) * share;
     }
 
@@ -278,20 +285,34 @@ bool HasSingleForwardTurn(TurnCandidates const & turnCandidates, float maxForwar
 }
 
 double CalcTurnAngle(IRoutingResult const & result, size_t const outgoingSegmentIndex, NumMwmIds const & numMwmIds,
-                     RoutingSettings const & vehicleSettings)
+                     RoutingSettings const & vehicleSettings, double const maxSnapDistMeters /* = 0.0 */)
 {
   bool const isStartFakeLoop = PathIsFakeLoop(result.GetSegments()[outgoingSegmentIndex - 1].m_path);
   size_t const segmentIndexForIngoingPoint = isStartFakeLoop ? outgoingSegmentIndex - 1 : outgoingSegmentIndex;
 
   m2::PointD const ingoingPoint =
       GetPointForTurn(result, segmentIndexForIngoingPoint, numMwmIds, vehicleSettings.m_maxIngoingPointsCount,
-                      vehicleSettings.m_minIngoingDistMeters, false /* forward */);
+                      vehicleSettings.m_minIngoingDistMeters, false /* forward */, maxSnapDistMeters);
   m2::PointD const outgoingPoint =
       GetPointForTurn(result, outgoingSegmentIndex, numMwmIds, vehicleSettings.m_maxOutgoingPointsCount,
-                      vehicleSettings.m_minOutgoingDistMeters, true /* forward */);
+                      vehicleSettings.m_minOutgoingDistMeters, true /* forward */, maxSnapDistMeters);
 
   m2::PointD const junctionPoint = result.GetSegments()[outgoingSegmentIndex].m_path.front().GetPoint();
   return math::RadToDeg(PiMinusTwoVectorsAngle(junctionPoint, ingoingPoint, outgoingPoint));
+}
+
+double CalcPedestrianTurnAngle(IRoutingResult const & result, size_t const outgoingSegmentIndex,
+                               NumMwmIds const & numMwmIds, RoutingSettings const & vehicleSettings)
+{
+  // The limits of pedestrian settings for the ingoing and the outgoing points are 4 - 5 meters, and the
+  // pedestrian turn threshold is 10 degrees. If these points were exactly at the limits, a lateral offset
+  // less than a meter next to the junction (a crossing or a kerb node, a jog between two ways) would become
+  // a turn, and a real bend a few meters behind the junction would be lost. So the points are snapped
+  // to the route geometry, but not farther than this distance to not accumulate the curvature far from
+  // the junction.
+  double constexpr kMaxSnapDistMeters = 15.0;
+
+  return CalcTurnAngle(result, outgoingSegmentIndex, numMwmIds, vehicleSettings, kMaxSnapDistMeters);
 }
 
 void CorrectCandidatesSegmentByOutgoing(TurnInfo const & turnInfo, Segment const & firstOutgoingSeg,

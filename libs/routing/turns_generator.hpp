@@ -62,8 +62,14 @@ bool GetTurnInfo(IRoutingResult const & result, size_t const outgoingSegmentInde
 
 /// \returns angle, wchis is calculated using several backward and forward segments
 /// from junction to consider smooth turns and remove noise.
+/// \param maxSnapDistMeters see GetPointForTurn(). It is applied to the ingoing and to the outgoing points.
 double CalcTurnAngle(IRoutingResult const & result, size_t const outgoingSegmentIndex, NumMwmIds const & numMwmIds,
-                     RoutingSettings const & vehicleSettings);
+                     RoutingSettings const & vehicleSettings, double const maxSnapDistMeters = 0.0);
+
+/// \returns the same as CalcTurnAngle(), but the ingoing and the outgoing points are snapped
+/// to the route geometry to not make turns of the mapping noise next to the junction.
+double CalcPedestrianTurnAngle(IRoutingResult const & result, size_t const outgoingSegmentIndex,
+                               NumMwmIds const & numMwmIds, RoutingSettings const & vehicleSettings);
 
 void RemoveUTurnCandidate(TurnInfo const & turnInfo, NumMwmIds const & numMwmIds,
                           std::vector<TurnCandidate> & turnCandidates);
@@ -97,10 +103,15 @@ void CorrectCandidatesSegmentByOutgoing(TurnInfo const & turnInfo, Segment const
  * \param maxDistMeters maximum distance between the returned point and junction point.
  * \param forward is direction of moving along the route to calculate the returned point.
  * If forward == true the direction is to route finish. If forward == false the direction is to route start.
+ * \param maxSnapDistMeters if the geometry edge which overshoots the limits ends not farther than
+ * |maxSnapDistMeters| from the junction (along the route), its end is returned instead of the point
+ * at the limit. If the edge is longer, the point on it in |maxSnapDistMeters| from the junction is returned.
+ * Zero means no snapping: the returned point is exactly at the limit.
  * \return an ingoing or outgoing point for a turn calculation.
  */
 m2::PointD GetPointForTurn(IRoutingResult const & result, size_t outgoingSegmentIndex, NumMwmIds const & numMwmIds,
-                           size_t const maxPointsCount, double const maxDistMeters, bool const forward);
+                           size_t const maxPointsCount, double const maxDistMeters, bool const forward,
+                           double const maxSnapDistMeters = 0.0);
 
 }  // namespace turns
 }  // namespace routing

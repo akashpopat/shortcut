@@ -480,6 +480,141 @@ UNIT_TEST(GetPointForTurnOnSparseGeometry)
   TEST_ALMOST_EQUAL_ABS(mercator::DistanceOnEarth(junction, ingoingPoint), kExpectedDistM, kEpsM, ());
 }
 
+namespace
+{
+// Makes a pedestrian route of two segments joined in |junction|. The points are set in meters
+// relative to the junction: |ingoing| leads to the junction, |outgoing| leads from it.
+TUnpackedPathSegments MakePedestrianSegments(m2::PointD const & junction, vector<m2::PointD> const & ingoing,
+                                             vector<m2::PointD> const & outgoing)
+{
+  TUnpackedPathSegments pathSegments(2, LoadedPathSegment());
+  for (auto & segment : pathSegments)
+    segment.m_highwayClass = ftypes::HighwayClass::Pedestrian;
+
+  for (auto const & p : ingoing)
+    pathSegments[0].m_path.emplace_back(mercator::GetSmPoint(junction, p.x, p.y), 0);
+  pathSegments[0].m_path.emplace_back(junction, 0);
+
+  pathSegments[1].m_path.emplace_back(junction, 0);
+  for (auto const & p : outgoing)
+    pathSegments[1].m_path.emplace_back(mercator::GetSmPoint(junction, p.x, p.y), 0);
+  return pathSegments;
+}
+
+PedestrianDirection GetPedestrianDirection(TUnpackedPathSegments const & pathSegments)
+{
+  RoutingResultTest resultTest(pathSegments);
+  double const angle = CalcPedestrianTurnAngle(resultTest, 1 /* outgoingSegmentIndex */, NumMwmIds(),
+                                               GetRoutingSettings(VehicleType::Pedestrian));
+  return IntermediateDirectionPedestrian(angle);
+}
+}  // namespace
+
+// The junction node is mapped half a meter aside from a straight footway, e.g. where another way
+// joins it or at a crossing. It is not a turn.
+// See https://github.com/akashpopat/shortcut/issues/338
+UNIT_TEST(PedestrianTurnAngle_NoTurnOnJogAtJunction)
+{
+  m2::PointD const junction = mercator::FromLatLon(0.0, 0.0);
+
+  for (double const jogM : {0.5, -0.5})
+  {
+    // The straight line is |jogM| aside from the junction, so the junction is a jog on it.
+    TEST_EQUAL(GetPedestrianDirection(
+                   MakePedestrianSegments(junction, {{-30.0, jogM}, {-1.5, jogM}}, {{1.5, jogM}, {30.0, jogM}})),
+               PedestrianDirection::GoStraight, (jogM));
+
+    // The same, but the route makes a step aside of |jogM| just behind the junction and goes on straight.
+    TEST_EQUAL(GetPedestrianDirection(MakePedestrianSegments(junction, {{-30.0, 0.0}}, {{1.0, jogM}, {40.0, jogM}})),
+               PedestrianDirection::GoStraight, (jogM));
+    TEST_EQUAL(GetPedestrianDirection(MakePedestrianSegments(junction, {{-40.0, jogM}, {-1.0, jogM}}, {{30.0, 0.0}})),
+               PedestrianDirection::GoStraight, (jogM));
+  }
+
+  // A jog of a meter on a short stub next to the junction.
+  TEST_EQUAL(GetPedestrianDirection(MakePedestrianSegments(junction, {{-30.0, 0.0}}, {{2.0, -1.0}, {50.0, -1.0}})),
+             PedestrianDirection::GoStraight, ());
+}
+
+UNIT_TEST(PedestrianTurnAngle_RealTurns)
+{
+  m2::PointD const junction = mercator::FromLatLon(0.0, 0.0);
+  double const kCos45 = 0.7071;
+
+  // A turn of 45 degrees to the left and to the right exactly in the junction.
+  TEST_EQUAL(GetPedestrianDirection(MakePedestrianSegments(junction, {{-30.0, 0.0}}, {{30.0 * kCos45, 30.0 * kCos45}})),
+             PedestrianDirection::TurnLeft, ());
+  TEST_EQUAL(
+      GetPedestrianDirection(MakePedestrianSegments(junction, {{-30.0, 0.0}}, {{30.0 * kCos45, -30.0 * kCos45}})),
+      PedestrianDirection::TurnRight, ());
+
+  // The same on a dense geometry.
+  TEST_EQUAL(GetPedestrianDirection(MakePedestrianSegments(
+                 junction, {{-9.0, 0.0}, {-6.0, 0.0}, {-3.0, 0.0}},
+                 {{3.0 * kCos45, 3.0 * kCos45}, {6.0 * kCos45, 6.0 * kCos45}, {9.0 * kCos45, 9.0 * kCos45}})),
+             PedestrianDirection::TurnLeft, ());
+
+  // A common mapping: the way goes straight for several meters behind the junction node and only
+  // then bends by 45 degrees. A point in 5 meters from the junction gives 8.5 degrees only.
+  TEST_EQUAL(GetPedestrianDirection(
+                 MakePedestrianSegments(junction, {{-30.0, 0.0}}, {{4.0, 0.0}, {4.0 + 20.0 * kCos45, 20.0 * kCos45}})),
+             PedestrianDirection::TurnLeft, ());
+  TEST_EQUAL(GetPedestrianDirection(
+                 MakePedestrianSegments(junction, {{-30.0, 0.0}}, {{4.0, 0.0}, {4.0 + 20.0 * kCos45, -20.0 * kCos45}})),
+             PedestrianDirection::TurnRight, ());
+
+  // A right angle turn in 3 meters before the junction, no turn in the junction itself.
+  TEST_EQUAL(GetPedestrianDirection(MakePedestrianSegments(junction, {{-3.0, -30.0}, {-3.0, 0.0}}, {{30.0, 0.0}})),
+             PedestrianDirection::GoStraight, ());
+}
+
+// Snapping to the geometry should not bring back overshooting of the limits on sparse geometry.
+// See GetPointForTurnOnSparseGeometry test.
+UNIT_TEST(GetPointForTurnSnapsNotFartherThanLimit)
+{
+  double constexpr kMaxSnapDistM = 15.0;
+  double constexpr kEpsM = 0.2;
+
+  m2::PointD const junction = mercator::FromLatLon(0.0, 0.0);
+  RoutingSettings const settings = GetRoutingSettings(VehicleType::Pedestrian);
+
+  auto const getDistances =
+      [&](vector<m2::PointD> const & ingoing, vector<m2::PointD> const & outgoing, double maxSnapDistM)
+  {
+    RoutingResultTest resultTest(MakePedestrianSegments(junction, ingoing, outgoing));
+    m2::PointD const ingoingPoint =
+        GetPointForTurn(resultTest, 1 /* outgoingSegmentIndex */, NumMwmIds(), settings.m_maxIngoingPointsCount,
+                        settings.m_minIngoingDistMeters, false /* forward */, maxSnapDistM);
+    m2::PointD const outgoingPoint =
+        GetPointForTurn(resultTest, 1 /* outgoingSegmentIndex */, NumMwmIds(), settings.m_maxOutgoingPointsCount,
+                        settings.m_minOutgoingDistMeters, true /* forward */, maxSnapDistM);
+    return make_pair(mercator::DistanceOnEarth(junction, ingoingPoint),
+                     mercator::DistanceOnEarth(junction, outgoingPoint));
+  };
+
+  // A short edge and then a long one: the point is on the long edge in |kMaxSnapDistM| from the junction.
+  auto dist = getDistances({{-102.0, 0.0}, {-2.0, 0.0}}, {{2.0, 0.0}, {102.0, 0.0}}, kMaxSnapDistM);
+  TEST_ALMOST_EQUAL_ABS(dist.first, kMaxSnapDistM, kEpsM, ());
+  TEST_ALMOST_EQUAL_ABS(dist.second, kMaxSnapDistM, kEpsM, ());
+
+  // One long edge.
+  dist = getDistances({{-100.0, 0.0}}, {{100.0, 0.0}}, kMaxSnapDistM);
+  TEST_ALMOST_EQUAL_ABS(dist.first, kMaxSnapDistM, kEpsM, ());
+  TEST_ALMOST_EQUAL_ABS(dist.second, kMaxSnapDistM, kEpsM, ());
+
+  // The edge which overshoots the limits ends closer than |kMaxSnapDistM|: its end is taken.
+  dist = getDistances({{-100.0, 0.0}, {-8.0, 0.0}, {-2.0, 0.0}}, {{2.0, 0.0}, {9.0, 0.0}, {100.0, 0.0}}, kMaxSnapDistM);
+  TEST_ALMOST_EQUAL_ABS(dist.first, 8.0, kEpsM, ());
+  TEST_ALMOST_EQUAL_ABS(dist.second, 9.0, kEpsM, ());
+
+  // No snapping by default: the points are exactly at the limits. For HighwayClass::Pedestrian (5 km/h)
+  // the 3 seconds limit is 4.17 meters, it's less than the outgoing distance limit.
+  dist = getDistances({{-100.0, 0.0}, {-8.0, 0.0}, {-2.0, 0.0}}, {{2.0, 0.0}, {9.0, 0.0}, {100.0, 0.0}},
+                      0.0 /* maxSnapDistM */);
+  TEST_ALMOST_EQUAL_ABS(dist.first, settings.m_minIngoingDistMeters, kEpsM, ());
+  TEST_ALMOST_EQUAL_ABS(dist.second, 5.0 / 3.6 * 3.0, kEpsM, ());
+}
+
 UNIT_TEST(GetNextRoutePointIndex)
 {
   TUnpackedPathSegments pathSegments(2, LoadedPathSegment());

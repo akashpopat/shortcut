@@ -49,7 +49,7 @@ size_t PedestrianDirectionsEngine::GetTurnDirection(IRoutingResult const & resul
   if (!GetTurnInfo(result, outgoingSegmentIndex, vehicleSettings, turnInfo))
     return 0;
 
-  double const turnAngle = CalcTurnAngle(result, outgoingSegmentIndex, numMwmIds, vehicleSettings);
+  double const turnAngle = CalcPedestrianTurnAngle(result, outgoingSegmentIndex, numMwmIds, vehicleSettings);
 
   turn.m_pedestrianTurn = PedestrianDirection::None;
 
