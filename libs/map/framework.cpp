@@ -306,8 +306,13 @@ bool Framework::IsFollowingWhileMoving() const
 void Framework::UpdateIndoorSuspension()
 {
   m_indoorSuspended = IsFollowingWhileMoving();
-  // Don't show indoor mode during car navigation
-  m_indoorManager.SetSuspended(m_indoorSuspended || IsUsingVehicleStyle());
+  // Don't show indoor mode during car or bicycle navigation or AA/CarPlay
+  // Check for CarScreen to cover AA/CarPlay, as vehicle style is not always enabled
+  auto const router = m_routingManager.GetCurrentRouterType();
+  bool const isFollowingRoadRoute =
+      m_routingManager.IsRoutingFollowing() &&
+      (router == routing::RouterType::Vehicle || router == routing::RouterType::Bicycle);
+  m_indoorManager.SetSuspended(m_indoorSuspended || m_isCarScreenMode || isFollowingRoadRoute || IsUsingVehicleStyle());
 }
 
 EMyPositionMode Framework::GetMyPositionMode() const
@@ -4032,6 +4037,8 @@ void Framework::SetCarScreenMode(bool enabled)
   bool allow3d, allow3dBuildings;
   Load3dMode(allow3d, allow3dBuildings);
   Allow3dMode(allow3d, allow3dBuildings);
+
+  UpdateIndoorSuspension();
 }
 
 void Framework::Refresh3dMode()
