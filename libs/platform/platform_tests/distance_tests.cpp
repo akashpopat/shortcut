@@ -5,23 +5,34 @@
 #include "platform/measurement_utils.hpp"
 #include "platform/settings.hpp"
 
-#include <algorithm>
+#include <string>
+#include <string_view>
 
 namespace platform
 {
-std::string MakeDistanceStr(std::string value, Distance::Units unit)
+/// Converts a number written with US separators (',' for grouping, '.' for decimals) into the current locale's ones.
+/// Does it in a single pass: replacing one separator after another breaks in locales that swap them (e.g. de_DE).
+std::string MakeNumberStr(std::string_view valueInUsLocale)
 {
   static Locale const loc = GetCurrentLocale();
 
   constexpr char kHardCodedGroupingSeparator = ',';
-  if (auto found = value.find(kHardCodedGroupingSeparator); found != std::string::npos)
-    value.replace(found, 1, loc.m_groupingSeparator);
-
   constexpr char kHardCodedDecimalSeparator = '.';
-  if (auto found = value.find(kHardCodedDecimalSeparator); found != std::string::npos)
-    value.replace(found, 1, loc.m_decimalSeparator);
 
-  return value.append(kNarrowNonBreakingSpace).append(DebugPrint(unit));
+  std::string res;
+  for (char const c : valueInUsLocale)
+    if (c == kHardCodedGroupingSeparator)
+      res += loc.m_groupingSeparator;
+    else if (c == kHardCodedDecimalSeparator)
+      res += loc.m_decimalSeparator;
+    else
+      res += c;
+  return res;
+}
+
+std::string MakeDistanceStr(std::string_view valueInUsLocale, Distance::Units unit)
+{
+  return MakeNumberStr(valueInUsLocale).append(kNarrowNonBreakingSpace).append(DebugPrint(unit));
 }
 
 struct ScopedSettings
@@ -215,7 +226,7 @@ UNIT_TEST(Distance_ToPlatformUnitsFormatted)
 
     TEST_EQUAL(newDistance.GetUnits(), Miles, (d.ToString()));
     TEST_ALMOST_EQUAL_ULPS(newDistance.GetDistance(), 6.8, (d.ToString()));
-    TEST_EQUAL(newDistance.GetDistanceString(), "6.8", (d.ToString()));
+    TEST_EQUAL(newDistance.GetDistanceString(), MakeNumberStr("6.8"), (d.ToString()));
     TEST_EQUAL(newDistance.ToString(), MakeDistanceStr("6.8", Miles), (d.ToString()));
   }
 }
