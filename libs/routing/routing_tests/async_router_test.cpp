@@ -11,6 +11,7 @@
 
 #include "platform/platform.hpp"
 
+#include "base/scope_guard.hpp"
 #include "base/timer.hpp"
 
 #include <condition_variable>
@@ -47,6 +48,73 @@ public:
                                    EdgeProj & proj) override
   {
     return false;
+  }
+};
+
+// Shared between a test and its BlockingRouter. Must outlive the AsyncRouter.
+struct BlockingRouterState
+{
+  mutex m_lock;
+  condition_variable m_cv;
+  bool m_calculationStarted = false;
+  bool m_calculationReleased = false;
+  size_t m_projectionCalls = 0;
+
+  void WaitCalculationStarted()
+  {
+    unique_lock<mutex> lk(m_lock);
+    m_cv.wait(lk, [this] { return m_calculationStarted; });
+  }
+
+  void ReleaseCalculation()
+  {
+    {
+      lock_guard<mutex> lk(m_lock);
+      m_calculationReleased = true;
+    }
+    m_cv.notify_all();
+  }
+
+  size_t GetProjectionCalls()
+  {
+    lock_guard<mutex> lk(m_lock);
+    return m_projectionCalls;
+  }
+};
+
+// Blocks in CalculateRoute() until the test releases it and counts the road graph projections.
+class BlockingRouter : public IRouter
+{
+  BlockingRouterState & m_state;
+
+public:
+  explicit BlockingRouter(BlockingRouterState & state) : m_state(state) {}
+
+  // IRouter overrides:
+  string GetName() const override { return "Blocking"; }
+  void SetGuides(GuidesTracks && /* guides */) override {}
+  RouterResultCode CalculateRoute(Checkpoints const & checkpoints, m2::PointD const & /* startDirection */,
+                                  bool /* adjustToPrevRoute */, RouterDelegate const & /* delegate */,
+                                  Route & route) override
+  {
+    {
+      unique_lock<mutex> lk(m_state.m_lock);
+      m_state.m_calculationStarted = true;
+      m_state.m_cv.notify_all();
+      m_state.m_cv.wait(lk, [this] { return m_state.m_calculationReleased; });
+    }
+
+    auto const routeId = route.GetRouteId();
+    route = Route("blocking", checkpoints.GetPoints().cbegin(), checkpoints.GetPoints().cend(), routeId);
+    return RouterResultCode::NoError;
+  }
+
+  bool FindClosestProjectionToRoad(m2::PointD const & /* point */, m2::PointD const & /* direction */,
+                                   double /* radius */, EdgeProj & /* proj */) override
+  {
+    lock_guard<mutex> lk(m_state.m_lock);
+    ++m_state.m_projectionCalls;
+    return true;
   }
 };
 
@@ -120,6 +188,45 @@ UNIT_CLASS_TEST(AsyncGuiThreadTest, RouteIdsAdvanceForEachBuild)
   TEST_EQUAL(secondBuild.m_routeIds.size(), 1, ());
   TEST_NOT_EQUAL(firstBuild.m_routeIds.front(), 0, ());
   TEST_GREATER(secondBuild.m_routeIds.front(), firstBuild.m_routeIds.front(), ());
+}
+
+UNIT_CLASS_TEST(AsyncGuiThreadTest, NoRoadGraphProjectionWhileCalculating)
+{
+  BlockingRouterState state;
+  DummyRoutingCallbacks callbacks(1 /* expectedCalls */);
+  AsyncRouter async(nullptr /* pointCheckCallback */);
+  // Don't leave the routing thread blocked (~AsyncRouter joins it) if a check below fails.
+  SCOPE_GUARD(releaseCalculation, [&state] { state.ReleaseCalculation(); });
+
+  m2::PointD const point(1, 2);
+  m2::PointD const direction(3, 4);
+  double const radius = 10.0;
+  EdgeProj proj;
+
+  // No router yet.
+  TEST(!async.FindClosestProjectionToRoad(point, direction, radius, proj), ());
+
+  async.SetRouter(make_unique<BlockingRouter>(state), nullptr /* absentRegionsFinder */);
+
+  // The router is idle: the call is forwarded.
+  TEST(async.FindClosestProjectionToRoad(point, direction, radius, proj), ());
+  TEST_EQUAL(state.GetProjectionCalls(), 1, ());
+
+  async.CalculateRoute(Checkpoints({1, 2} /* start */, {5, 6} /* finish */), direction, false /* adjustToPrevRoute */,
+                       bind(ref(callbacks), _1, _2), nullptr /* needMoreMapsCallback */,
+                       nullptr /* removeRouteCallback */, nullptr /* progressCallback */);
+  state.WaitCalculationStarted();
+
+  // The routing thread owns the router now: the road graph must not be touched.
+  TEST(!async.FindClosestProjectionToRoad(point, direction, radius, proj), ());
+  TEST_EQUAL(state.GetProjectionCalls(), 1, ());
+
+  state.ReleaseCalculation();
+  callbacks.WaitFinish();
+
+  // The ready callback is posted after the routing thread has released the router.
+  TEST(async.FindClosestProjectionToRoad(point, direction, radius, proj), ());
+  TEST_EQUAL(state.GetProjectionCalls(), 2, ());
 }
 
 // TODO(o.khlopkova) Uncomment and update these tests.

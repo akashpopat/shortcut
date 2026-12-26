@@ -82,6 +82,13 @@ void AsyncRouter::RouterDelegateProxy::Cancel()
 bool AsyncRouter::FindClosestProjectionToRoad(m2::PointD const & point, m2::PointD const & direction, double radius,
                                               EdgeProj & proj)
 {
+  lock_guard ul(m_guard);
+  // A calculation uses (and mutates the caches of) the router's road graph on the routing thread,
+  // without holding |m_guard|. This method is called on the GUI thread, so don't touch the graph
+  // until the routing thread is done with it.
+  if (!m_router || m_isCalculating)
+    return false;
+
   return m_router->FindClosestProjectionToRoad(point, direction, radius, proj);
 }
 
@@ -311,6 +318,7 @@ void AsyncRouter::CalculateRoute()
     routerName = router->GetName();
     router->SetGuides(std::move(m_guides));
     m_guides.clear();
+    m_isCalculating = true;
   }
 
   // The search for absent regions borrows the delegate: join it on every exit before releasing |delegateProxy|.
@@ -329,6 +337,13 @@ void AsyncRouter::CalculateRoute()
 
   try
   {
+    // The routing thread stops using the router when this scope is left, normally or by an exception.
+    SCOPE_GUARD(routerIdle, [this]
+    {
+      lock_guard ul(m_guard);
+      m_isCalculating = false;
+    });
+
     LOG(LINFO, ("Calculating the route of direct length", checkpoints.GetSummaryLengthBetweenPointsMeters(),
                 "m. checkpoints:", checkpoints, "startDirection:", startDirection, "router name:", router->GetName()));
 

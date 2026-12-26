@@ -58,6 +58,8 @@ public:
   /// Interrupt routing and clear buffers
   void ClearState();
 
+  /// Forwards to the underlying IRouter.
+  /// @return false (no projection) also if there is no router or a route is being calculated.
   bool FindClosestProjectionToRoad(m2::PointD const & point, m2::PointD const & direction, double radius,
                                    EdgeProj & proj);
 
@@ -126,6 +128,8 @@ private:
 
   m2::PointD m_startDirection = m2::PointD::Zero();
   bool m_adjustToPrevRoute = false;
+  /// True while the routing thread uses |m_router| for a calculation without holding |m_guard|.
+  bool m_isCalculating = false;
   std::shared_ptr<RouterDelegateProxy> m_delegateProxy;
   std::shared_ptr<AbsentRegionsFinder> m_absentRegionsFinder;
   std::shared_ptr<IRouter> m_router;
