@@ -46,7 +46,10 @@ class DownloadObserver
 public:
   DownloadObserver() : m_chunksToFail(-1), m_debugLogLevel(LDEBUG) { Reset(); }
 
+  /// @param chunksToFail Number of chunks to download before cancelling, or -1 to not cancel.
   void CancelDownloadOnGivenChunk(int chunksToFail) { m_chunksToFail = chunksToFail; }
+
+  bool IsFinished() const { return !m_statuses.empty(); }
 
   void Reset()
   {
@@ -689,21 +692,38 @@ UNIT_TEST(DownloadResumeChunksWithCancel)
 
   DownloadObserver observer;
 
-  int arrCancelChunks[] = {1, 3, 10, 15, 20, 0};
+  int64_t constexpr kChunkSize = 1024;
+  // The last 0 means "download the rest without cancelling".
+  int constexpr arrCancelChunks[] = {1, 3, 5, 10, 15, 0};
 
-  for (size_t i = 0; i < ARRAY_SIZE(arrCancelChunks); ++i)
+  // The file should not be completed before the last iteration. Otherwise the next iteration starts
+  // a new download from scratch and its cancellation leaves temporary files.
+  int chunksBeforeLastIteration = 0;
+  for (int const chunks : arrCancelChunks)
+    chunksBeforeLastIteration += chunks;
+  TEST_LESS(chunksBeforeLastIteration, kBigFileSize / kChunkSize, ());
+
+  for (int const chunks : arrCancelChunks)
   {
-    if (arrCancelChunks[i] > 0)
-      observer.CancelDownloadOnGivenChunk(arrCancelChunks[i]);
+    // Always set, to not inherit a not yet triggered cancellation from the previous iteration.
+    observer.CancelDownloadOnGivenChunk(chunks > 0 ? chunks : -1);
 
     std::unique_ptr<HttpRequest> const request(
         HttpRequest::GetFile(urls, FILENAME, kBigFileSize, bind(&DownloadObserver::OnDownloadFinish, &observer, _1),
-                             bind(&DownloadObserver::OnDownloadProgress, &observer, _1), 1024, false));
+                             bind(&DownloadObserver::OnDownloadProgress, &observer, _1), kChunkSize, false));
 
     QCoreApplication::exec();
+
+    // The transport may deliver more chunks than requested before the event loop exits.
+    if (observer.IsFinished())
+      break;
   }
 
   observer.TestOk();
+
+  uint64_t size = 0;
+  TEST(base::GetFileSize(FILENAME, size), ("Result file should present on success"));
+  TEST_EQUAL(size, static_cast<uint64_t>(kBigFileSize), ());
 
   FinishDownloadSuccess(FILENAME);
 }
