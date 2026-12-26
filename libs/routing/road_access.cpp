@@ -143,27 +143,19 @@ TimeZone const * RoadAccess::GetTimeZone(time_t momentInTime) const
 {
   if (!m_timeZones)
     return nullptr;
-
-  // All offsets are taken at |momentInTime|: the moment when the road is passed, which can be
-  // hours from now and after a DST transition.
-  int32_t const deviceOffset = GetDeviceUtcOffset(momentInTime);
-  if (m_timeZones->m_main.GetUtcOffset(momentInTime) == deviceOffset)
+  if (!m_timeZones->m_other[0])
     return &m_timeZones->m_main;
 
   // The region is split between time zones and we don't know the zone of a road. If the device
-  // lives in one of these zones at the moment, most likely it is inside the region and the route
-  // is nearby.
-  for (auto const & zone : m_timeZones->m_other)
-    if (zone && zone->GetUtcOffset(momentInTime) == deviceOffset)
-      return &*zone;
-
-  // The route starts in the region, so most likely the device is there, but its time differs from
-  // all zones of the region we know. The table lacks small zones (Broken Hill in New South Wales)
-  // and knows only the current rules of zones, so trust the device: it is never worse for people
-  // who drive in their own region than before roads got time zones.
-  if (m_routeStartsInRegion)
-    return nullptr;
-
+  // lives in one of these zones at the evaluated moment (when the road is passed, which can be hours
+  // from now and after a DST transition), most likely it is inside the region and the route is nearby.
+  int32_t const deviceOffset = GetDeviceUtcOffset(momentInTime);
+  if (m_timeZones->m_main.GetUtcOffset(momentInTime) != deviceOffset)
+  {
+    for (auto const & zone : m_timeZones->m_other)
+      if (zone && zone->GetUtcOffset(momentInTime) == deviceOffset)
+        return &*zone;
+  }
   return &m_timeZones->m_main;
 }
 

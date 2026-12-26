@@ -535,7 +535,7 @@ RouterResultCode IndexRouter::DoCalculateRoute(Checkpoints const & checkpoints, 
   m_lastRoute.reset();
 
   TrafficStash::Guard guard(m_trafficStash);
-  unique_ptr<WorldGraph> graph = MakeWorldGraph(&checkpoints.GetStart());
+  unique_ptr<WorldGraph> graph = MakeWorldGraph();
 
   vector<Segment> segments;
 
@@ -994,7 +994,7 @@ RouterResultCode IndexRouter::AdjustRoute(Checkpoints const & checkpoints, m2::P
 {
   base::Timer timer;
   TrafficStash::Guard guard(m_trafficStash);
-  auto graph = MakeWorldGraph(&checkpoints.GetStart());
+  auto graph = MakeWorldGraph();
   graph->SetMode(WorldGraphMode::NoLeaps);
 
   vector<Segment> startSegments;
@@ -1088,7 +1088,7 @@ RoutingOptions IndexRouter::GetRoutingOptions() const
   return RoutingOptions::LoadOptionsFromSettings(m_vehicleType);
 }
 
-unique_ptr<WorldGraph> IndexRouter::MakeWorldGraph(m2::PointD const * startPoint)
+unique_ptr<WorldGraph> IndexRouter::MakeWorldGraph()
 {
   // Use saved routing options for all types (car, bicycle, pedestrian).
   RoutingOptions const routingOptions = GetRoutingOptions();
@@ -1101,10 +1101,9 @@ unique_ptr<WorldGraph> IndexRouter::MakeWorldGraph(m2::PointD const * startPoint
       m_numMwmIds, m_numMwmTree, m_vehicleType == VehicleType::Transit ? VehicleType::Pedestrian : m_vehicleType,
       m_countryRectFn, m_dataSource);
 
-  auto indexGraphLoader =
-      IndexGraphLoader::Create(m_vehicleType == VehicleType::Transit ? VehicleType::Pedestrian : m_vehicleType,
-                               m_loadAltitudes, m_vehicleModelFactory, m_estimator, m_dataSource, routingOptions,
-                               m_currentTimeGetter, startPoint ? m_countryFileFn(*startPoint) : std::string());
+  auto indexGraphLoader = IndexGraphLoader::Create(
+      m_vehicleType == VehicleType::Transit ? VehicleType::Pedestrian : m_vehicleType, m_loadAltitudes,
+      m_vehicleModelFactory, m_estimator, m_dataSource, routingOptions, m_currentTimeGetter);
 
   if (m_vehicleType != VehicleType::Transit)
   {

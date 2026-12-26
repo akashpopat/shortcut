@@ -895,9 +895,8 @@ UNIT_TEST(TimeZone_OfMwm)
 }
 
 /// @return Access to a road with "access:conditional = no @ (|openingHours|)" in the region |mwmName| at |utc|.
-/// @param routeStartsInRegion The route starts in |mwmName|, like a route from the position of the user who is there.
 pair<RoadAccess::Type, RoadAccess::Confidence> GetConditionalAccess(char const * mwmName, char const * openingHours,
-                                                                    time_t utc, bool routeStartsInRegion = false)
+                                                                    time_t utc)
 {
   uint32_t constexpr kFeatureId = 1;
 
@@ -908,7 +907,7 @@ pair<RoadAccess::Type, RoadAccess::Confidence> GetConditionalAccess(char const *
   RoadAccess roadAccess;
   roadAccess.SetAccessConditional(std::move(wayToAccessConditional), {});
   roadAccess.SetCurrentTimeGetter([utc] { return utc; });
-  roadAccess.SetTimeZones(mwmName ? GetMwmTimeZones(mwmName) : nullptr, routeStartsInRegion);
+  roadAccess.SetTimeZones(mwmName ? GetMwmTimeZones(mwmName) : nullptr);
   return roadAccess.GetAccess(kFeatureId, RouteWeight(0.0 /* weight */));
 }
 
@@ -1025,33 +1024,11 @@ UNIT_TEST(RoadAccess_CubaResidentNow)
   ScopedTimeZone const guard("America/Havana");
   TEST_EQUAL(GetDeviceUtcOffset(t), -4 * 3600, ());
   // 09:00 in Havana.
-  TEST_EQUAL(
-      GetConditionalAccess("Cuba", "08:00-10:00", GetUtcTime(2026, 12, 26, 13, 0), true /* routeStartsInRegion */),
-      make_pair(RoadAccess::Type::No, RoadAccess::Confidence::Sure), ());
   TEST_EQUAL(GetConditionalAccess("Cuba", "08:00-10:00", GetUtcTime(2026, 12, 26, 13, 0)),
              make_pair(RoadAccess::Type::No, RoadAccess::Confidence::Sure), ());
 }
 
-// Broken Hill (UTC+10:30 in summer) is too small a part of New South Wales (UTC+11 in summer) to get into
-// the table. The route of a resident starts in the region, so the time of the device is used.
-UNIT_TEST(RoadAccess_BrokenHillResident)
-{
-  ScopedTimeZone const guard("Australia/Broken_Hill");
-  // 13:45 in Broken Hill, 14:15 in Sydney: the condition is checked at 12:45 and 14:45 local time.
-  TEST_EQUAL(GetConditionalAccess("Australia_New South Wales", "11:00-13:00", GetUtcTime(2027, 1, 15, 3, 15),
-                                  true /* routeStartsInRegion */),
-             make_pair(RoadAccess::Type::No, RoadAccess::Confidence::Maybe), ());
-  // A route which starts elsewhere uses the time of the largest part of the region: 13:15 and 15:15.
-  TEST_EQUAL(GetConditionalAccess("Australia_New South Wales", "11:00-13:00", GetUtcTime(2027, 1, 15, 3, 15)),
-             make_pair(RoadAccess::Type::Yes, RoadAccess::Confidence::Sure), ());
-  // Nothing changes when the time of the device is the time of the region.
-  ScopedTimeZone const sydney("Australia/Sydney");
-  TEST_EQUAL(GetConditionalAccess("Australia_New South Wales", "11:00-13:00", GetUtcTime(2027, 1, 15, 1, 0),
-                                  true /* routeStartsInRegion */),
-             make_pair(RoadAccess::Type::No, RoadAccess::Confidence::Sure), ());
-}
-
-// The generator drops a region if the POSIX TZ string of its main zone disagrees with the time zone
+// The generator drops a region if the POSIX TZ string of one of its zones disagrees with the time zone
 // database in the next years. Then the time zone of the device is used for the region.
 UNIT_TEST(RoadAccess_RegionWithDroppedZoneUsesDeviceTimeZone)
 {
@@ -1059,22 +1036,27 @@ UNIT_TEST(RoadAccess_RegionWithDroppedZoneUsesDeviceTimeZone)
 
   // The device is in Berlin: 12:00 CET is 06:00 in Havana.
   ScopedTimeZone const guard("CET-1CEST,M3.5.0,M10.5.0/3");
-  time_t const berlinNoon = GetUtcTime(2026, 12, 26, 11, 0);
-  TEST_EQUAL(GetConditionalAccess("Cuba", "11:00-13:00", berlinNoon),
-             make_pair(RoadAccess::Type::No, RoadAccess::Confidence::Sure), ());
-  TEST_EQUAL(GetConditionalAccess("Cuba", "11:00-13:00", berlinNoon, true /* routeStartsInRegion */),
+  TEST_EQUAL(GetConditionalAccess("Cuba", "11:00-13:00", GetUtcTime(2026, 12, 26, 11, 0)),
              make_pair(RoadAccess::Type::No, RoadAccess::Confidence::Sure), ());
 }
 
-// A route which starts in a region split between zones: the zone of the device is used if it is one of
-// the zones of the region, as for a route from elsewhere.
-UNIT_TEST(RoadAccess_RouteStartsInSplitRegion)
+// Planning a trip abroad (#329): the device keeps the time of home, the road is in another region with
+// one zone. The time of the region is used even if the route starts there.
+UNIT_TEST(RoadAccess_PlanningTripAbroad)
 {
-  ScopedTimeZone const guard("PST8PDT,M3.2.0,M11.1.0");
-  // 12:00 in the Pacific time.
-  TEST_EQUAL(GetConditionalAccess("US_Idaho_North", "11:00-13:00", GetUtcTime(2020, 1, 15, 20, 0),
-                                  true /* routeStartsInRegion */),
-             make_pair(RoadAccess::Type::No, RoadAccess::Confidence::Sure), ());
+  {
+    // California device, a road in Berlin: 11:00 UTC is 12:00 in Berlin, 03:00 in California.
+    ScopedTimeZone const guard("PST8PDT,M3.2.0,M11.1.0");
+    TEST_EQUAL(GetConditionalAccess("Germany_Berlin", "10:00-14:00", GetUtcTime(2027, 1, 15, 11, 0)),
+               make_pair(RoadAccess::Type::No, RoadAccess::Confidence::Sure), ());
+  }
+  {
+    // London device, a road in Paris: 12:00 UTC is 13:00 in Paris (checked at 12:00 and 14:00) and
+    // 12:00 in London (11:00 and 13:00 would give "maybe").
+    ScopedTimeZone const guard("GMT0BST,M3.5.0/1,M10.5.0");
+    TEST_EQUAL(GetConditionalAccess("France_Ile-de-France_Paris", "12:00-14:00", GetUtcTime(2027, 1, 15, 12, 0)),
+               make_pair(RoadAccess::Type::No, RoadAccess::Confidence::Sure), ());
+  }
 }
 #endif  // OMIM_OS_WINDOWS
 }  // namespace road_access_test

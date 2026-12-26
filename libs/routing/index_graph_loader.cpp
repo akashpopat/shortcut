@@ -43,14 +43,13 @@ public:
   IndexGraphLoaderImpl(VehicleType vehicleType, bool loadAltitudes,
                        shared_ptr<VehicleModelFactoryInterface> vehicleModelFactory,
                        shared_ptr<EdgeEstimator> estimator, MwmDataSource & dataSource, RoutingOptions routingOptions,
-                       TimeGetterT timeGetter, string startMwmName)
+                       TimeGetterT timeGetter)
     : m_vehicleType(vehicleType)
     , m_loadAltitudes(loadAltitudes)
     , m_dataSource(dataSource)
     , m_vehicleModelFactory(std::move(vehicleModelFactory))
     , m_estimator(std::move(estimator))
     , m_avoidRoutingOptions(routingOptions)
-    , m_startMwmName(std::move(startMwmName))
   {
     CHECK(m_vehicleModelFactory, ());
     CHECK(m_estimator, ());
@@ -89,8 +88,6 @@ private:
   SpeedCamerasMapT const & ReceiveSpeedCamsFromMwm(NumMwmId numMwmId);
 
   RoutingOptions m_avoidRoutingOptions;
-  // Name of the mwm where the route starts, empty if unknown.
-  string m_startMwmName;
   std::function<time_t()> m_currentTimeGetter = [time = GetCurrentTimestamp()]() { return time; };
 };
 
@@ -160,8 +157,7 @@ IndexGraphLoaderImpl::GraphPtrT IndexGraphLoaderImpl::CreateIndexGraph(NumMwmId 
 
     auto graph = make_unique<IndexGraph>(geometry, m_estimator, m_avoidRoutingOptions, &value->GetRegionData());
     graph->SetCurrentTimeGetter(m_currentTimeGetter);
-    DeserializeIndexGraph(*value, m_vehicleType, *graph,
-                          !m_startMwmName.empty() && value->GetCountryFileName() == m_startMwmName);
+    DeserializeIndexGraph(*value, m_vehicleType, *graph);
 
     LOG(LINFO,
         (ROUTING_FILE_TAG, "section for", value->GetCountryFileName(), "loaded in", timer.ElapsedSeconds(), "seconds"));
@@ -277,15 +273,13 @@ bool ReadRoadPenaltyFromMwm(MwmValue const & mwmValue, VehicleType vehicleType, 
 unique_ptr<IndexGraphLoader> IndexGraphLoader::Create(VehicleType vehicleType, bool loadAltitudes,
                                                       shared_ptr<VehicleModelFactoryInterface> vehicleModelFactory,
                                                       shared_ptr<EdgeEstimator> estimator, MwmDataSource & dataSource,
-                                                      RoutingOptions routingOptions, TimeGetterT timeGetter,
-                                                      string startMwmName)
+                                                      RoutingOptions routingOptions, TimeGetterT timeGetter)
 {
   return make_unique<IndexGraphLoaderImpl>(vehicleType, loadAltitudes, vehicleModelFactory, estimator, dataSource,
-                                           routingOptions, std::move(timeGetter), std::move(startMwmName));
+                                           routingOptions, std::move(timeGetter));
 }
 
-void DeserializeIndexGraph(MwmValue const & mwmValue, VehicleType vehicleType, IndexGraph & graph,
-                           bool routeStartsInMwm)
+void DeserializeIndexGraph(MwmValue const & mwmValue, VehicleType vehicleType, IndexGraph & graph)
 {
   FilesContainerR::TReader reader(mwmValue.m_cont.GetReader(ROUTING_FILE_TAG));
   ReaderSource<FilesContainerR::TReader> src(reader);
@@ -308,7 +302,7 @@ void DeserializeIndexGraph(MwmValue const & mwmValue, VehicleType vehicleType, I
   if (ReadRoadAccessFromMwm(mwmValue, vehicleType, roadAccess))
   {
     // Conditional access is written in the local time of roads, not of the device.
-    roadAccess.SetTimeZones(GetMwmTimeZones(mwmValue.GetCountryFileName()), routeStartsInMwm);
+    roadAccess.SetTimeZones(GetMwmTimeZones(mwmValue.GetCountryFileName()));
     graph.SetRoadAccess(std::move(roadAccess));
   }
 
