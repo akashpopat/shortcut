@@ -105,6 +105,8 @@ public:
   void Import(std::vector<Joint> const & joints);
 
   void SetRestrictions(RestrictionVec && restrictions);
+  /// \returns the number of roads in the longest restriction.
+  size_t GetMaxRestrictionSize() const { return m_maxRestrictionSize; }
   void SetUTurnRestrictions(std::vector<RestrictionUTurn> && noUTurnRestrictions);
   void SetRoadAccess(RoadAccess && roadAccess);
   void SetRoadPenalty(RoadPenalty && roadPenalty);
@@ -207,6 +209,7 @@ private:
   JointIndex m_jointIndex;
   Restrictions m_restrictionsForward;
   Restrictions m_restrictionsBackward;
+  size_t m_maxRestrictionSize = 0;
   // u_turn can be in both sides of feature.
   struct UTurnEnding
   {
@@ -250,7 +253,10 @@ bool IndexGraph::IsRestricted(ParentVertex const & parent, uint32_t parentFeatur
   if (it == restrictions.cend())
     return false;
 
+  // The roads before |parentFeatureId| on the way to |parent|: [i] is the (i + 1)-th road back.
+  // Filled on demand and shared by all the restrictions, because all of them are matched against the same way.
   std::vector<ParentVertex> parentsFromCurrent;
+  bool noMoreParents = false;
   // Finds the first featureId from parents, that differ from |p.GetFeatureId()|.
   auto const appendNextParent = [&parents](ParentVertex const & p, auto & parentsVector)
   {
@@ -275,6 +281,18 @@ bool IndexGraph::IsRestricted(ParentVertex const & parent, uint32_t parentFeatur
     return true;
   };
 
+  // \returns false if the way to |parent| has less than |idx| + 1 roads before |parentFeatureId|.
+  auto const hasParentRoad = [&](size_t idx)
+  {
+    while (!noMoreParents && parentsFromCurrent.size() <= idx)
+    {
+      // A copy, because appendNextParent() may reallocate the vector.
+      ParentVertex const last = parentsFromCurrent.empty() ? parent : parentsFromCurrent.back();
+      noMoreParents = !appendNextParent(last, parentsFromCurrent);
+    }
+    return idx < parentsFromCurrent.size();
+  };
+
   for (std::vector<uint32_t> const & restriction : it->second)
   {
     bool const prevIsParent = restriction[0] == parentFeatureId;
@@ -288,16 +306,9 @@ bool IndexGraph::IsRestricted(ParentVertex const & parent, uint32_t parentFeatur
     if (parents.empty())
       continue;
 
-    if (!appendNextParent(parent, parentsFromCurrent))
-      continue;
-
     for (size_t i = 1; i < restriction.size(); ++i)
     {
-      ASSERT_GREATER_OR_EQUAL(i, 1, ("Unexpected overflow."));
-      if (i - 1 == parentsFromCurrent.size() && !appendNextParent(parentsFromCurrent.back(), parentsFromCurrent))
-        break;
-
-      if (parentsFromCurrent.back().GetFeatureId() != restriction[i])
+      if (!hasParentRoad(i - 1) || parentsFromCurrent[i - 1].GetFeatureId() != restriction[i])
         break;
 
       if (i + 1 == restriction.size())

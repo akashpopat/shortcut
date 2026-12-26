@@ -561,8 +561,8 @@ typename IndexGraphStarterJoints<Graph>::EdgeListT IndexGraphStarterJoints<Graph
   auto const addFake = [&](Segment const & segment, Segment const & beforeConvert)
   {
     JointSegment fakeJoint;
-    fakeJoint =
-        fromStart ? CreateFakeJoint(startSegment, segment, firstFeatureId) : CreateFakeJoint(segment, startSegment);
+    fakeJoint = fromStart ? CreateFakeJoint(startSegment, segment, firstFeatureId)
+                          : CreateFakeJoint(segment, startSegment, firstFeatureId);
     result.emplace_back(fakeJoint, weight[beforeConvert]);
 
     std::vector<Segment> path = reconstructPath(beforeConvert, fromStart);

@@ -211,11 +211,13 @@ void IndexGraph::SetRestrictions(RestrictionVec && restrictions)
 {
   m_restrictionsForward.clear();
   m_restrictionsBackward.clear();
+  m_maxRestrictionSize = 0;
 
   base::HighResTimer timer;
   for (auto const & restriction : restrictions)
   {
     ASSERT(!restriction.empty(), ());
+    m_maxRestrictionSize = max(m_maxRestrictionSize, restriction.size());
 
     auto & forward = m_restrictionsForward[restriction.back()];
     forward.emplace_back(restriction.begin(), prev(restriction.end()));

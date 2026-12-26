@@ -7,7 +7,9 @@
 
 #include "routing/fake_ending.hpp"
 #include "routing/geometry.hpp"
+#include "routing/index_graph_starter_joints.hpp"
 #include "routing/restriction_loader.hpp"
+#include "routing/routing_helpers.hpp"
 
 #include "traffic/traffic_cache.hpp"
 
@@ -1017,5 +1019,163 @@ UNIT_TEST(RestrictionOnly_BansUTurn)
 
   test(0, 1, false /* viaIsFirstPoint */);
   test(1, 0, true /* viaIsFirstPoint */);
+}
+// Two bans differ in the first road only: F5 -> F1 -> F2 -> F3 and F0 -> F1 -> F2 -> F3.
+// Every ban should be compared with the roads of the way, regardless of the bans checked before it.
+UNIT_TEST(RestrictionNo_BansWithCommonRoads)
+{
+  IndexGraph graph;
+  graph.SetRestrictions({{5, 1, 2, 3}, {0, 1, 2, 3}});
+
+  auto const segment = [](uint32_t featureId)
+  { return Segment(kTestNumMwmId, featureId, 0 /* segmentIdx */, true /* forward */); };
+
+  auto const isRestricted = [&](uint32_t firstFeatureId)
+  {
+    IndexGraph::Parents<Segment> parents;
+    parents[segment(2)] = segment(1);
+    parents[segment(1)] = segment(firstFeatureId);
+    return graph.IsRestricted(segment(2), 2, 3, true /* isOutgoing */, parents);
+  };
+
+  TEST(isRestricted(5), ());
+  TEST(isRestricted(0), ());
+  TEST(!isRestricted(7), ());
+
+  // The same roads in the backward wave: parents are the next roads of the way.
+  IndexGraph::Parents<Segment> parents;
+  parents[segment(1)] = segment(2);
+  parents[segment(2)] = segment(3);
+  TEST(graph.IsRestricted(segment(1), 1, 0, false /* isOutgoing */, parents), ());
+  TEST(graph.IsRestricted(segment(1), 1, 5, false /* isOutgoing */, parents), ());
+  TEST(!graph.IsRestricted(segment(1), 1, 7, false /* isOutgoing */, parents), ());
+}
+
+// Roads F0, ..., F5 form a line: 0--F0--1--F1--2--F2--3--F3--4--F4--5--F5--6
+// A ban of all six roads (four via ways) should be found, when the waves meet far from its ends.
+UNIT_CLASS_TEST(RestrictionTest, RestrictionNo_ManyViaRoads_WavesAreNotConnectible)
+{
+  uint32_t constexpr kRoadsCount = 6;
+
+  unique_ptr<TestGeometryLoader> loader = make_unique<TestGeometryLoader>();
+  vector<Joint> joints;
+  for (uint32_t i = 0; i < kRoadsCount; ++i)
+  {
+    loader->AddRoad(i /* feature id */, true /* one way */, 1.0 /* speed */,
+                    RoadGeometry::Points({{static_cast<double>(i), 0.0}, {i + 1.0, 0.0}}));
+    if (i > 0)
+      joints.push_back(MakeJoint({{i - 1, 1 /* point id */}, {i, 0}}));
+  }
+
+  traffic::TrafficCache const trafficCache;
+  Init(BuildWorldGraph(std::move(loader), CreateEstimatorForCar(trafficCache), joints));
+  m_graph->GetIndexGraphForTests(kTestNumMwmId).SetRestrictions({{0, 1, 2, 3, 4, 5}});
+
+  auto const segment = [](uint32_t featureId)
+  { return Segment(kTestNumMwmId, featureId, 0 /* segmentIdx */, true /* forward */); };
+
+  // The forward wave came to F1 from F0, the backward wave came to F1 from F5.
+  IndexGraph::Parents<Segment> forwardParents;
+  forwardParents[segment(1)] = segment(0);
+  IndexGraph::Parents<Segment> backwardParents;
+  for (uint32_t i = 1; i + 1 < kRoadsCount; ++i)
+    backwardParents[segment(i)] = segment(i + 1);
+
+  TEST(!m_graph->AreWavesConnectible(forwardParents, segment(1), backwardParents), ());
+
+  // The way that starts from F1 is not banned.
+  forwardParents.clear();
+  TEST(m_graph->AreWavesConnectible(forwardParents, segment(1), backwardParents), ());
+}
+//                    * (2, 2)
+//                  /   \
+//                F6     F6          * (5, 1)
+//     S         /         \        / F4
+//  *--F7-------*-F0-*-F1-*-F2-*-F3-*---F5--F---*
+// -3           0    1    2    3    4       5   8
+//
+// Start S is on F7, finish F is on F5. All the roads are one way.
+// Can go from F0 via F1, F2 and F3 only to F4 (like https://www.openstreetmap.org/relation/7610329),
+// so the way to F5 goes around by F6. Routing by joints, like for the real routes.
+// The backward wave should stop before F0: it knows that its way ends on F5.
+UNIT_CLASS_TEST(RestrictionTest, RestrictionOnlyWithManyViaWays_BackwardWaveFromBannedRoad)
+{
+  unique_ptr<TestGeometryLoader> loader = make_unique<TestGeometryLoader>();
+  loader->AddRoad(0 /* feature id */, true /* one way */, 1.0 /* speed */,
+                  RoadGeometry::Points({{0.0, 0.0}, {1.0, 0.0}}));
+  loader->AddRoad(1 /* feature id */, true /* one way */, 1.0 /* speed */,
+                  RoadGeometry::Points({{1.0, 0.0}, {2.0, 0.0}}));
+  loader->AddRoad(2 /* feature id */, true /* one way */, 1.0 /* speed */,
+                  RoadGeometry::Points({{2.0, 0.0}, {3.0, 0.0}}));
+  loader->AddRoad(3 /* feature id */, true /* one way */, 1.0 /* speed */,
+                  RoadGeometry::Points({{3.0, 0.0}, {4.0, 0.0}}));
+  loader->AddRoad(4 /* feature id */, true /* one way */, 1.0 /* speed */,
+                  RoadGeometry::Points({{4.0, 0.0}, {5.0, 1.0}}));
+  loader->AddRoad(5 /* feature id */, true /* one way */, 1.0 /* speed */,
+                  RoadGeometry::Points({{4.0, 0.0}, {8.0, 0.0}}));
+  loader->AddRoad(6 /* feature id */, true /* one way */, 1.0 /* speed */,
+                  RoadGeometry::Points({{0.0, 0.0}, {2.0, 2.0}, {4.0, 0.0}}));
+  loader->AddRoad(7 /* feature id */, true /* one way */, 1.0 /* speed */,
+                  RoadGeometry::Points({{-3.0, 0.0}, {0.0, 0.0}}));
+
+  vector<Joint> const joints = {
+      // {{/* feature id */, /* point id */}, ... }
+      MakeJoint({{7, 1}, {0, 0}, {6, 0}}),         /* joint at point (0, 0) */
+      MakeJoint({{0, 1}, {1, 0}}),                 /* joint at point (1, 0) */
+      MakeJoint({{1, 1}, {2, 0}}),                 /* joint at point (2, 0) */
+      MakeJoint({{2, 1}, {3, 0}}),                 /* joint at point (3, 0) */
+      MakeJoint({{3, 1}, {4, 0}, {5, 0}, {6, 2}}), /* joint at point (4, 0) */
+  };
+
+  traffic::TrafficCache const trafficCache;
+  Init(BuildWorldGraph(std::move(loader), CreateEstimatorForCar(trafficCache), joints));
+  // The test graph has no cross-mwm part.
+  m_graph->SetMode(WorldGraphMode::JointSingleMwm);
+
+  RestrictionVec restrictionsNo;
+  ConvertRestrictionsOnlyToNo(m_graph->GetIndexGraphForTests(kTestNumMwmId), {{0, 1, 2, 3, 4}}, restrictionsNo);
+  SetRestrictions(std::move(restrictionsNo));
+
+  SetStarter(MakeFakeEnding(7 /* featureId */, 0 /* segmentIdx */, {-2.0, 0.0}, *m_graph),
+             MakeFakeEnding(5 /* featureId */, 0 /* segmentIdx */, {5.0, 0.0}, *m_graph));
+
+  using JointsStarter = IndexGraphStarterJoints<IndexGraphStarter>;
+  JointsStarter jointStarter(*m_starter, m_starter->GetStartSegment(), m_starter->GetFinishSegment());
+
+  IndexGraph::Parents<JointSegment> backwardParents;
+  jointStarter.SetAStarParents(false /* forward */, backwardParents);
+
+  JointSegment current = jointStarter.GetFinishJoint();
+  auto const getIngoingEdges = [&]()
+  {
+    JointsStarter::EdgeListT edges;
+    jointStarter.GetIngoingEdgesList({current, RouteWeight(0.0)}, edges);
+    return edges;
+  };
+  auto const goTo = [&](JointSegment const & next)
+  {
+    backwardParents[next] = current;
+    current = next;
+  };
+
+  // The only way from the finish is the fake part of F5.
+  auto edges = getIngoingEdges();
+  TEST_EQUAL(edges.size(), 1, ());
+  TEST(edges[0].GetTarget().IsFake(), ());
+  goTo(edges[0].GetTarget());
+
+  for (uint32_t const featureId : {3, 2, 1})
+  {
+    edges = getIngoingEdges();
+    auto const it = find_if(edges.begin(), edges.end(),
+                            [featureId](auto const & edge) { return edge.GetTarget().GetFeatureId() == featureId; });
+    TEST(it != edges.end(), (featureId));
+    goTo(it->GetTarget());
+  }
+
+  // F0 -> F1 -> F2 -> F3 -> F5 is banned.
+  TEST(getIngoingEdges().empty(), ());
+
+  jointStarter.DropAStarParents();
 }
 }  // namespace restriction_test

@@ -295,12 +295,9 @@ bool SingleVehicleWorldGraph::AreWavesConnectibleImpl(Parents<VertexType> const 
     return true;
   };
 
-  auto const fillParents = [&](VertexType current, auto const & parents)
+  auto const fillParents = [&](VertexType current, auto const & parents, size_t stepCountOneSide)
   {
-    /// @todo Realize the meaning of this constant.
-    static uint32_t constexpr kStepCountOneSide = 3;
-
-    for (uint32_t i = 0; i < kStepCountOneSide; ++i)
+    for (size_t i = 0; i < stepCountOneSide; ++i)
     {
       if (!fillUntilNextFeatureId(current, parents))
         break;
@@ -309,18 +306,34 @@ bool SingleVehicleWorldGraph::AreWavesConnectibleImpl(Parents<VertexType> const 
     }
   };
 
-  fillParents(commonVertex, forwardParents);
+  // Fills the chain with |stepCountOneSide| roads before and after |commonVertex|.
+  auto const buildChain = [&](size_t stepCountOneSide)
+  {
+    chain.clear();
+    fillParents(commonVertex, forwardParents, stepCountOneSide);
 
-  reverse(chain.begin(), chain.end());
-  chain.emplace_back(commonVertex);
+    reverse(chain.begin(), chain.end());
+    chain.emplace_back(commonVertex);
 
-  fillParents(commonVertex, backwardParents);
+    fillParents(commonVertex, backwardParents, stepCountOneSide);
 
-  fakeConverter(chain);
+    fakeConverter(chain);
+    return GetCommonMwmInChain(chain);
+  };
 
-  NumMwmId const mwmId = GetCommonMwmInChain(chain);
+  // A restriction of N roads is detected only when all its roads are in the chain. In the worst case
+  // |commonVertex| is its last (or first) road, so N - 1 roads are needed on each side.
+  // Three roads are enough for the most of restrictions: with a via node or with one or two via ways.
+  size_t constexpr kStepCountOneSide = 3;
+
+  NumMwmId const mwmId = buildChain(kStepCountOneSide);
   if (mwmId == kFakeNumMwmId)
     return true;
+
+  // Restrictions with more via ways need a longer chain. Keep the short one, if the longer one leaves the mwm.
+  size_t const maxRestrictionSize = GetIndexGraph(mwmId).GetMaxRestrictionSize();
+  if (maxRestrictionSize > kStepCountOneSide + 1 && buildChain(maxRestrictionSize - 1) != mwmId)
+    buildChain(kStepCountOneSide);
 
   // Build the parent-of relation along the chain.
   // The chain may revisit a vertex: the forward and backward waves can meet on a two-way
