@@ -25,6 +25,8 @@
 #pragma once
 
 #include <chrono>
+#include <ctime>
+#include <functional>
 #include <iostream>
 #include <string>
 #include <type_traits>
@@ -700,6 +702,10 @@ enum class RuleState
   Unknown
 };
 
+/// Converts a timestamp to the broken-down local time of some time zone.
+/// tm_year, tm_mon, tm_mday, tm_hour, tm_min and tm_wday must be set.
+using TLocalTimeFn = std::function<std::tm(time_t)>;
+
 class OpeningHours
 {
 public:
@@ -708,6 +714,8 @@ public:
   OpeningHours(TRuleSequences const & rule);
 
   bool IsOpen(time_t const dateTime) const;
+  /// The same, but in the local time that |toLocalTime| returns instead of the process time zone.
+  bool IsOpen(time_t const dateTime, TLocalTimeFn const & toLocalTime) const;
   bool IsClosed(time_t const dateTime) const;
   bool IsUnknown(time_t const dateTime) const;
 

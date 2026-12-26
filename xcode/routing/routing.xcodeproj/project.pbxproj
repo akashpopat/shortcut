@@ -124,6 +124,8 @@
 		5694CECB1EBA25F7004576D3 /* road_access_serialization.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 5694CEC61EBA25F7004576D3 /* road_access_serialization.hpp */; };
 		5694CECC1EBA25F7004576D3 /* road_access.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5694CEC71EBA25F7004576D3 /* road_access.cpp */; };
 		5694CECD1EBA25F7004576D3 /* road_access.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 5694CEC81EBA25F7004576D3 /* road_access.hpp */; };
+		7A3290032EF1A00000B7C329 /* time_zone.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 7A3290012EF1A00000B7C329 /* time_zone.cpp */; };
+		7A3290042EF1A00000B7C329 /* time_zone.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 7A3290022EF1A00000B7C329 /* time_zone.hpp */; };
 		5694CECE1EBA25F7004576D3 /* vehicle_mask.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5694CEC91EBA25F7004576D3 /* vehicle_mask.cpp */; };
 		56BC22CC1F6A501200B6426B /* street_names_test.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 567E9F7A1F58506B0064CB96 /* street_names_test.cpp */; };
 		56BC22CD1F6A501800B6426B /* route_test.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 567E9F701F5850460064CB96 /* route_test.cpp */; };
@@ -438,6 +440,9 @@
 		5694CEC61EBA25F7004576D3 /* road_access_serialization.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = road_access_serialization.hpp; sourceTree = "<group>"; };
 		5694CEC71EBA25F7004576D3 /* road_access.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = road_access.cpp; sourceTree = "<group>"; };
 		5694CEC81EBA25F7004576D3 /* road_access.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = road_access.hpp; sourceTree = "<group>"; };
+		7A3290012EF1A00000B7C329 /* time_zone.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = time_zone.cpp; sourceTree = "<group>"; };
+		7A3290022EF1A00000B7C329 /* time_zone.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = time_zone.hpp; sourceTree = "<group>"; };
+		7A3290052EF1A00000B7C329 /* mwm_time_zones.inc */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = mwm_time_zones.inc; sourceTree = "<group>"; };
 		5694CEC91EBA25F7004576D3 /* vehicle_mask.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = vehicle_mask.cpp; sourceTree = "<group>"; };
 		56A1B7A121A82BCB00246F8C /* maxspeeds_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = maxspeeds_tests.cpp; sourceTree = "<group>"; };
 		56C439241E93BF8C00998E29 /* cross_mwm_graph.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = cross_mwm_graph.cpp; sourceTree = "<group>"; };
@@ -843,6 +848,9 @@
 				5694CEC71EBA25F7004576D3 /* road_access.cpp */,
 				5694CEC61EBA25F7004576D3 /* road_access_serialization.hpp */,
 				4432C5B524067E6700C9E445 /* road_access_serialization.cpp */,
+				7A3290022EF1A00000B7C329 /* time_zone.hpp */,
+				7A3290012EF1A00000B7C329 /* time_zone.cpp */,
+				7A3290052EF1A00000B7C329 /* mwm_time_zones.inc */,
 				674F9BC51B0A580E00704FFA /* road_graph.hpp */,
 				674F9BC41B0A580E00704FFA /* road_graph.cpp */,
 				0C5FEC671DDE193F0017688C /* road_index.hpp */,
@@ -1028,6 +1036,7 @@
 				0C090C881E4E276700D52AFD /* world_graph.hpp in Headers */,
 				0C08AA351DF83223004195DD /* index_graph_serialization.hpp in Headers */,
 				5694CECD1EBA25F7004576D3 /* road_access.hpp in Headers */,
+				7A3290042EF1A00000B7C329 /* time_zone.hpp in Headers */,
 				40C227FE1F61C07C0046696C /* fake_edges_container.hpp in Headers */,
 				4065EA871F8260010094DEF3 /* transit_graph.hpp in Headers */,
 				670D049F1B0B4A970013A7AC /* nearest_edge_finder.hpp in Headers */,
@@ -1298,6 +1307,7 @@
 				349D1CE01E3F589900A878FD /* restrictions_serialization.cpp in Sources */,
 				56FEAA6F219E8A610073DF5F /* maxspeeds_serialization.cpp in Sources */,
 				5694CECC1EBA25F7004576D3 /* road_access.cpp in Sources */,
+				7A3290032EF1A00000B7C329 /* time_zone.cpp in Sources */,
 				44A95C72225F6A4F00C22F4F /* astar_progress.cpp in Sources */,
 				F6C3A1B621AC298F0060EEC8 /* speed_camera_manager.cpp in Sources */,
 				A1616E2B1B6B60AB003F078E /* router_delegate.cpp in Sources */,

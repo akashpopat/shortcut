@@ -300,7 +300,11 @@ void DeserializeIndexGraph(MwmValue const & mwmValue, VehicleType vehicleType, I
 
   RoadAccess roadAccess;
   if (ReadRoadAccessFromMwm(mwmValue, vehicleType, roadAccess))
+  {
+    // Conditional access is written in the local time of roads, not of the device.
+    roadAccess.SetTimeZones(GetMwmTimeZones(mwmValue.GetCountryFileName()));
     graph.SetRoadAccess(std::move(roadAccess));
+  }
 
   RoadPenalty roadPenalty;
   if (ReadRoadPenaltyFromMwm(mwmValue, vehicleType, roadPenalty))

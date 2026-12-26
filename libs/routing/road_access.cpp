@@ -52,11 +52,12 @@ std::pair<RoadAccess::Type, RoadAccess::Confidence> RoadAccess::GetAccess(uint32
   auto const itConditional = m_wayToAccessConditional.find(featureId);
   if (itConditional != m_wayToAccessConditional.cend())
   {
-    auto const time = m_currentTimeGetter();
+    auto const time = static_cast<time_t>(m_currentTimeGetter() + weight);
+    auto const * timeZone = GetTimeZone(time);
     auto const & conditional = itConditional->second;
     for (auto const & access : conditional.GetAccesses())
     {
-      auto const op = GetConfidenceForAccessConditional(time + weight, access.m_openingHours);
+      auto const op = GetConfidenceForAccessConditional(time, access.m_openingHours, timeZone);
       if (op)
         return {access.m_type, *op};
     }
@@ -70,11 +71,12 @@ std::pair<RoadAccess::Type, RoadAccess::Confidence> RoadAccess::GetAccess(RoadPo
   auto const itConditional = m_pointToAccessConditional.find(point);
   if (itConditional != m_pointToAccessConditional.cend())
   {
-    auto const time = m_currentTimeGetter();
+    auto const time = static_cast<time_t>(m_currentTimeGetter() + weight);
+    auto const * timeZone = GetTimeZone(time);
     auto const & conditional = itConditional->second;
     for (auto const & access : conditional.GetAccesses())
     {
-      auto const op = GetConfidenceForAccessConditional(time + weight, access.m_openingHours);
+      auto const op = GetConfidenceForAccessConditional(time, access.m_openingHours, timeZone);
       if (op)
         return {access.m_type, *op};
     }
@@ -113,18 +115,47 @@ bool RoadAccess::operator==(RoadAccess const & rhs) const
 
 // static
 std::optional<RoadAccess::Confidence> RoadAccess::GetConfidenceForAccessConditional(
-    time_t momentInTime, osmoh::OpeningHours const & openingHours)
+    time_t momentInTime, osmoh::OpeningHours const & openingHours, TimeZone const * timeZone)
 {
   auto const left = momentInTime - kConfidenceIntervalSeconds / 2;
   auto const right = momentInTime + kConfidenceIntervalSeconds / 2;
 
-  auto const leftOpen = openingHours.IsOpen(left);
-  auto const rightOpen = openingHours.IsOpen(right);
+  bool leftOpen, rightOpen;
+  if (timeZone)
+  {
+    osmoh::TLocalTimeFn const toLocalTime = [timeZone](time_t timestamp) { return timeZone->ToLocalTime(timestamp); };
+    leftOpen = openingHours.IsOpen(left, toLocalTime);
+    rightOpen = openingHours.IsOpen(right, toLocalTime);
+  }
+  else
+  {
+    leftOpen = openingHours.IsOpen(left);
+    rightOpen = openingHours.IsOpen(right);
+  }
 
   if (!leftOpen && !rightOpen)
     return {};
 
   return leftOpen && rightOpen ? Confidence::Sure : Confidence::Maybe;
+}
+
+TimeZone const * RoadAccess::GetTimeZone(time_t momentInTime) const
+{
+  if (!m_timeZones)
+    return nullptr;
+  if (!m_timeZones->m_other[0])
+    return &m_timeZones->m_main;
+
+  // The region is split between time zones and we don't know the zone of a road. If the device
+  // lives in one of these zones now, most likely it is inside the region and the route is nearby.
+  int32_t const deviceOffset = GetDeviceUtcOffset(momentInTime);
+  if (m_timeZones->m_main.GetUtcOffset(momentInTime) != deviceOffset)
+  {
+    for (auto const & zone : m_timeZones->m_other)
+      if (zone && zone->GetUtcOffset(momentInTime) == deviceOffset)
+        return &*zone;
+  }
+  return &m_timeZones->m_main;
 }
 
 // Functions ---------------------------------------------------------------------------------------

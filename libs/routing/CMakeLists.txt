@@ -166,6 +166,8 @@ set(SRC
   speed_camera_prohibition.hpp
   speed_camera_ser_des.cpp
   speed_camera_ser_des.hpp
+  time_zone.cpp
+  time_zone.hpp
   traffic_stash.cpp
   traffic_stash.hpp
   transit_graph.cpp

@@ -746,5 +746,274 @@ UNIT_TEST(RoadAccess_TestTimestampsRespectDst)
   TEST(oh.IsOpen(GetUnixtimeByDate(2020, Month::Jul, 15, 12 /* hh */, 50 /* mm */)), ());
   TEST(oh.IsClosed(GetUnixtimeByDate(2020, Month::Jul, 15, 13 /* hh */, 50 /* mm */)), ());
 }
+
+time_t GetUtcTime(int year, int month, int day, int hours, int minutes)
+{
+  tm utc{};
+  utc.tm_year = year - 1900;
+  utc.tm_mon = month - 1;
+  utc.tm_mday = day;
+  utc.tm_hour = hours;
+  utc.tm_min = minutes;
+  return timegm(&utc);
+}
+
+TimeZone ParseTimeZone(char const * posixTz)
+{
+  auto const zone = TimeZone::Parse(posixTz);
+  TEST(zone, (posixTz));
+  return *zone;
+}
+
+UNIT_TEST(TimeZone_Parse)
+{
+  for (char const * invalid : {"", "CET", "-1", "CE-1", "CET-1CEST", "CET-1CEST,M3.5.0", "CET-1CEST,M13.5.0,M10.5.0",
+                               "CET-1CEST,M3.6.0,M10.5.0", "CET-1CEST,M3.5.7,M10.5.0", "CET-1CEST,M3.5.0,M10.5.0/",
+                               "CET-1CEST,M3.5.0,M10.5.0,", "<+03-3", "CET-1 ", "CET-1CEST,J0,J100", "CET-1:60"})
+  {
+    TEST(!TimeZone::Parse(invalid), (invalid));
+  }
+
+  time_t const winter = GetUtcTime(2020, 1, 15, 12, 0);
+  time_t const summer = GetUtcTime(2020, 7, 15, 12, 0);
+
+  TEST_EQUAL(ParseTimeZone("UTC0").GetUtcOffset(summer), 0, ());
+  TEST_EQUAL(ParseTimeZone("MSK-3").GetUtcOffset(summer), 3 * 3600, ());
+  TEST_EQUAL(ParseTimeZone("MST7").GetUtcOffset(summer), -7 * 3600, ());
+  TEST_EQUAL(ParseTimeZone("<+0545>-5:45").GetUtcOffset(winter), 5 * 3600 + 45 * 60, ());
+  TEST_EQUAL(ParseTimeZone("<-0930>9:30").GetUtcOffset(winter), -(9 * 3600 + 30 * 60), ());
+
+  // Central Europe: the DST is from 01:00 UTC of the last Sunday of March till 01:00 UTC of the last Sunday of October.
+  auto const berlin = ParseTimeZone("CET-1CEST,M3.5.0,M10.5.0/3");
+  TEST_EQUAL(berlin.GetUtcOffset(winter), 3600, ());
+  TEST_EQUAL(berlin.GetUtcOffset(summer), 7200, ());
+  TEST_EQUAL(berlin.GetUtcOffset(GetUtcTime(2020, 3, 29, 1, 0) - 1), 3600, ());
+  TEST_EQUAL(berlin.GetUtcOffset(GetUtcTime(2020, 3, 29, 1, 0)), 7200, ());
+  TEST_EQUAL(berlin.GetUtcOffset(GetUtcTime(2020, 10, 25, 1, 0) - 1), 7200, ());
+  TEST_EQUAL(berlin.GetUtcOffset(GetUtcTime(2020, 10, 25, 1, 0)), 3600, ());
+  TEST_EQUAL(berlin.GetUtcOffset(GetUtcTime(2020, 12, 31, 23, 30)), 3600, ());
+
+  // The same moments written with a negative time and without a time zone name.
+  auto const nuuk = ParseTimeZone("<-02>2<-01>,M3.5.0/-1,M10.5.0/0");
+  TEST_EQUAL(nuuk.GetUtcOffset(GetUtcTime(2020, 3, 29, 1, 0) - 1), -7200, ());
+  TEST_EQUAL(nuuk.GetUtcOffset(GetUtcTime(2020, 3, 29, 1, 0)), -3600, ());
+  TEST_EQUAL(nuuk.GetUtcOffset(GetUtcTime(2020, 10, 25, 1, 0) - 1), -3600, ());
+  TEST_EQUAL(nuuk.GetUtcOffset(GetUtcTime(2020, 10, 25, 1, 0)), -7200, ());
+
+  // Southern hemisphere: the DST starts in October and ends in April.
+  auto const sydney = ParseTimeZone("AEST-10AEDT,M10.1.0,M4.1.0/3");
+  TEST_EQUAL(sydney.GetUtcOffset(winter), 11 * 3600, ());
+  TEST_EQUAL(sydney.GetUtcOffset(summer), 10 * 3600, ());
+  TEST_EQUAL(sydney.GetUtcOffset(GetUtcTime(2020, 4, 4, 16, 0) - 1), 11 * 3600, ());
+  TEST_EQUAL(sydney.GetUtcOffset(GetUtcTime(2020, 4, 4, 16, 0)), 10 * 3600, ());
+  TEST_EQUAL(sydney.GetUtcOffset(GetUtcTime(2020, 10, 3, 16, 0) - 1), 10 * 3600, ());
+  TEST_EQUAL(sydney.GetUtcOffset(GetUtcTime(2020, 10, 3, 16, 0)), 11 * 3600, ());
+  TEST_EQUAL(sydney.GetUtcOffset(GetUtcTime(2020, 12, 31, 12, 59)), 11 * 3600, ());
+  TEST_EQUAL(sydney.GetUtcOffset(GetUtcTime(2020, 12, 31, 13, 0)), 11 * 3600, ());
+
+  // A time of a transition can be more than 24 hours: 02:00 of the Friday after the fourth Thursday of March.
+  auto const jerusalem = ParseTimeZone("IST-2IDT,M3.4.4/26,M10.5.0");
+  TEST_EQUAL(jerusalem.GetUtcOffset(GetUtcTime(2020, 3, 27, 0, 0) - 1), 2 * 3600, ());
+  TEST_EQUAL(jerusalem.GetUtcOffset(GetUtcTime(2020, 3, 27, 0, 0)), 3 * 3600, ());
+  TEST_EQUAL(jerusalem.GetUtcOffset(GetUtcTime(2020, 10, 24, 23, 0) - 1), 3 * 3600, ());
+  TEST_EQUAL(jerusalem.GetUtcOffset(GetUtcTime(2020, 10, 24, 23, 0)), 2 * 3600, ());
+
+  // Days of year: Jn does not count February 29, n does.
+  auto const julian = ParseTimeZone("AAA0BBB,J60/0,J300/0");
+  TEST_EQUAL(julian.GetUtcOffset(GetUtcTime(2024, 2, 29, 12, 0)), 0, ());
+  TEST_EQUAL(julian.GetUtcOffset(GetUtcTime(2024, 3, 1, 0, 0)), 3600, ());
+  TEST_EQUAL(julian.GetUtcOffset(GetUtcTime(2023, 3, 1, 0, 0)), 3600, ());
+  auto const zeroBased = ParseTimeZone("AAA0BBB,59/0,300/0");
+  TEST_EQUAL(zeroBased.GetUtcOffset(GetUtcTime(2024, 2, 29, 12, 0)), 3600, ());
+  TEST_EQUAL(zeroBased.GetUtcOffset(GetUtcTime(2023, 2, 28, 12, 0)), 0, ());
+  TEST_EQUAL(zeroBased.GetUtcOffset(GetUtcTime(2023, 3, 1, 0, 0)), 3600, ());
+
+  TEST(ParseTimeZone("CET-1CEST,M3.5.0,M10.5.0/3") == ParseTimeZone("AAA-1BBB-2,M3.5.0/2,M10.5.0/3"), ());
+  TEST(!(ParseTimeZone("CET-1CEST,M3.5.0,M10.5.0/3") == ParseTimeZone("CET-1")), ());
+}
+
+// TimeZone gives the same local time as the C library for the same POSIX TZ string.
+UNIT_TEST(TimeZone_ToLocalTimeMatchesLocaltime)
+{
+  for (char const * posixTz : {"UTC0", "CET-1CEST,M3.5.0,M10.5.0/3", "GMT0BST,M3.5.0/1,M10.5.0",
+                               "PST8PDT,M3.2.0,M11.1.0", "NST3:30NDT,M3.2.0,M11.1.0", "NZST-12NZDT,M9.5.0,M4.1.0/3",
+                               "<+1030>-10:30<+11>-11,M10.1.0,M4.1.0", "<+0530>-5:30", "<-03>3"})
+  {
+    ScopedTimeZone const guard(posixTz);
+    auto const zone = ParseTimeZone(posixTz);
+
+    // Four years (with a leap one) with a step which gives different minutes and days of week.
+    time_t const begin = GetUtcTime(2023, 1, 1, 0, 0);
+    time_t const end = GetUtcTime(2027, 1, 1, 0, 0);
+    for (time_t t = begin; t < end; t += 47 * 60 + 13)
+    {
+      tm expected{};
+      localtime_r(&t, &expected);
+      tm const actual = zone.ToLocalTime(t);
+
+      bool const equal = actual.tm_year == expected.tm_year && actual.tm_mon == expected.tm_mon &&
+                         actual.tm_mday == expected.tm_mday && actual.tm_hour == expected.tm_hour &&
+                         actual.tm_min == expected.tm_min && actual.tm_sec == expected.tm_sec &&
+                         actual.tm_wday == expected.tm_wday && actual.tm_yday == expected.tm_yday &&
+                         (actual.tm_isdst > 0) == (expected.tm_isdst > 0);
+      TEST(equal, (posixTz, t));
+      TEST_EQUAL(GetDeviceUtcOffset(t), zone.GetUtcOffset(t), (posixTz, t));
+    }
+  }
+}
+
+UNIT_TEST(TimeZone_OfMwm)
+{
+  TEST(!GetMwmTimeZones("World"), ());
+  TEST(!GetMwmTimeZones(""), ());
+  TEST(!GetMwmTimeZones("No such region"), ());
+
+  time_t const winter = GetUtcTime(2025, 1, 15, 12, 0);
+  time_t const summer = GetUtcTime(2025, 7, 15, 12, 0);
+
+  auto const checkMainZone = [&](char const * mwmName, int32_t winterOffset, int32_t summerOffset, bool isSplit)
+  {
+    auto const * zones = GetMwmTimeZones(mwmName);
+    TEST(zones, (mwmName));
+    TEST_EQUAL(zones->m_main.GetUtcOffset(winter), winterOffset, (mwmName));
+    TEST_EQUAL(zones->m_main.GetUtcOffset(summer), summerOffset, (mwmName));
+    TEST_EQUAL(zones->m_other[0].has_value(), isSplit, (mwmName));
+  };
+
+  checkMainZone("Germany_Berlin", 3600, 7200, false);
+  checkMainZone("UK_England_Greater London", 0, 3600, false);
+  checkMainZone("US_New York_New York", -5 * 3600, -4 * 3600, false);
+  checkMainZone("US_Arizona_Phoenix", -7 * 3600, -7 * 3600, false);
+  checkMainZone("India_Delhi", 5 * 3600 + 1800, 5 * 3600 + 1800, false);
+  checkMainZone("Japan_Kanto_Tokyo", 9 * 3600, 9 * 3600, false);
+  checkMainZone("Australia_Sydney", 11 * 3600, 10 * 3600, false);
+  checkMainZone("Russia_Moscow", 3 * 3600, 3 * 3600, false);
+  checkMainZone("Nepal_Kathmandu", 5 * 3600 + 2700, 5 * 3600 + 2700, false);
+  // Mountain time in the south, Pacific time in the north.
+  checkMainZone("US_Idaho_North", -7 * 3600, -6 * 3600, true);
+  TEST_EQUAL(GetMwmTimeZones("US_Idaho_North")->m_other[0]->GetUtcOffset(winter), -8 * 3600, ());
+}
+
+/// @return Access to a road with "access:conditional = no @ (|openingHours|)" in the region |mwmName| at |utc|.
+pair<RoadAccess::Type, RoadAccess::Confidence> GetConditionalAccess(char const * mwmName, char const * openingHours,
+                                                                    time_t utc)
+{
+  uint32_t constexpr kFeatureId = 1;
+
+  RoadAccess::Conditional conditional;
+  conditional.Insert(RoadAccess::Type::No, osmoh::OpeningHours(openingHours));
+  RoadAccess::WayToAccessConditional wayToAccessConditional = {{kFeatureId, conditional}};
+
+  RoadAccess roadAccess;
+  roadAccess.SetAccessConditional(std::move(wayToAccessConditional), {});
+  roadAccess.SetCurrentTimeGetter([utc] { return utc; });
+  roadAccess.SetTimeZones(mwmName ? GetMwmTimeZones(mwmName) : nullptr);
+  return roadAccess.GetAccess(kFeatureId, RouteWeight(0.0 /* weight */));
+}
+
+// access:conditional is written in the local time of a road. It should be checked in the time zone
+// of the mwm region, not in the time zone of the device.
+UNIT_TEST(RoadAccess_ConditionalInTimeZoneOfRegion)
+{
+  using Type = RoadAccess::Type;
+  using Confidence = RoadAccess::Confidence;
+
+  pair<Type, Confidence> const closedSure = {Type::No, Confidence::Sure};
+  pair<Type, Confidence> const closedMaybe = {Type::No, Confidence::Maybe};
+  pair<Type, Confidence> const open = {Type::Yes, Confidence::Sure};
+
+  {
+    // The device is in California: UTC-8 in winter, UTC-7 in summer.
+    ScopedTimeZone const guard("PST8PDT,M3.2.0,M11.1.0");
+
+    // 12:00 in Berlin in winter (CET, UTC+1) and in summer (CEST, UTC+2), it is night in California.
+    TEST_EQUAL(GetConditionalAccess("Germany_Berlin", "10:00-14:00", GetUtcTime(2020, 1, 15, 11, 0)), closedSure, ());
+    TEST_EQUAL(GetConditionalAccess("Germany_Berlin", "10:00-14:00", GetUtcTime(2020, 7, 15, 10, 0)), closedSure, ());
+    // 12:00 in California is the evening in Berlin.
+    TEST_EQUAL(GetConditionalAccess("Germany_Berlin", "10:00-14:00", GetUtcTime(2020, 1, 15, 20, 0)), open, ());
+    TEST_EQUAL(GetConditionalAccess("Germany_Berlin", "10:00-14:00", GetUtcTime(2020, 7, 15, 19, 0)), open, ());
+
+    // 07:30 UTC is 08:30 in Berlin in winter and 09:30 in summer. The condition is checked an hour
+    // before and an hour after the moment: 07:30 is out of 08:00-11:00 and 08:30 is inside.
+    TEST_EQUAL(GetConditionalAccess("Germany_Berlin", "08:00-11:00", GetUtcTime(2020, 1, 15, 7, 30)), closedMaybe, ());
+    TEST_EQUAL(GetConditionalAccess("Germany_Berlin", "08:00-11:00", GetUtcTime(2020, 7, 15, 7, 30)), closedSure, ());
+
+    // Days of week are local too: 23:00 UTC of Friday, January 17 is 08:00 of Saturday in Tokyo.
+    TEST_EQUAL(GetConditionalAccess("Japan_Kanto_Tokyo", "Sa 06:00-10:00", GetUtcTime(2020, 1, 17, 23, 0)), closedSure,
+               ());
+    TEST_EQUAL(GetConditionalAccess("Japan_Kanto_Tokyo", "Fr 06:00-10:00", GetUtcTime(2020, 1, 17, 23, 0)), open, ());
+
+    // Time zone of the device is used for an unknown region: 12:00 in California.
+    TEST_EQUAL(GetConditionalAccess(nullptr, "10:00-14:00", GetUtcTime(2020, 1, 15, 20, 0)), closedSure, ());
+    TEST_EQUAL(GetConditionalAccess("No such region", "10:00-14:00", GetUtcTime(2020, 7, 15, 19, 0)), closedSure, ());
+  }
+
+  {
+    // The device is in Berlin.
+    ScopedTimeZone const guard("CET-1CEST,M3.5.0,M10.5.0/3");
+
+    // 12:00 in New York in winter (EST, UTC-5) and in summer (EDT, UTC-4).
+    TEST_EQUAL(GetConditionalAccess("US_New York_New York", "10:00-14:00", GetUtcTime(2020, 1, 15, 17, 0)), closedSure,
+               ());
+    TEST_EQUAL(GetConditionalAccess("US_New York_New York", "10:00-14:00", GetUtcTime(2020, 7, 15, 16, 0)), closedSure,
+               ());
+    // 12:00 in Berlin is the morning in New York.
+    TEST_EQUAL(GetConditionalAccess("US_New York_New York", "10:00-14:00", GetUtcTime(2020, 1, 15, 11, 0)), open, ());
+    TEST_EQUAL(GetConditionalAccess("US_New York_New York", "10:00-14:00", GetUtcTime(2020, 7, 15, 10, 0)), open, ());
+
+    // March 15, 2020: the DST has already started in New York (UTC-4), but not in Berlin yet.
+    TEST_EQUAL(GetConditionalAccess("US_New York_New York", "10:00-14:00", GetUtcTime(2020, 3, 15, 16, 0)), closedSure,
+               ());
+
+    // No DST in India (UTC+5:30): 12:00 in Delhi.
+    TEST_EQUAL(GetConditionalAccess("India_Delhi", "10:00-14:00", GetUtcTime(2020, 1, 15, 6, 30)), closedSure, ());
+    TEST_EQUAL(GetConditionalAccess("India_Delhi", "10:00-14:00", GetUtcTime(2020, 7, 15, 6, 30)), closedSure, ());
+
+    // Nothing changes for roads in the time zone of the device.
+    TEST_EQUAL(GetConditionalAccess("Germany_Berlin", "10:00-14:00", GetUtcTime(2020, 7, 15, 10, 0)), closedSure, ());
+    TEST_EQUAL(GetConditionalAccess("France_Ile-de-France_Paris", "10:00-14:00", GetUtcTime(2020, 1, 15, 11, 0)),
+               closedSure, ());
+  }
+}
+
+// A region can be split between time zones and we don't know the zone of a road. The zone of the
+// device is used if it is one of the zones of the region, the zone of the largest part otherwise.
+UNIT_TEST(RoadAccess_ConditionalInRegionWithSeveralTimeZones)
+{
+  using Type = RoadAccess::Type;
+  using Confidence = RoadAccess::Confidence;
+
+  pair<Type, Confidence> const closedSure = {Type::No, Confidence::Sure};
+  pair<Type, Confidence> const open = {Type::Yes, Confidence::Sure};
+
+  // US_Idaho_North: Mountain time (UTC-7, UTC-6 in summer) in the larger southern part and
+  // Pacific time (UTC-8, UTC-7 in summer) in the north.
+  time_t const mountainNoonWinter = GetUtcTime(2020, 1, 15, 19, 0);
+  time_t const mountainNoonSummer = GetUtcTime(2020, 7, 15, 18, 0);
+  time_t const pacificNoonWinter = GetUtcTime(2020, 1, 15, 20, 0);
+  time_t const pacificNoonSummer = GetUtcTime(2020, 7, 15, 19, 0);
+  char const * const kNoon = "11:00-13:00";
+
+  {
+    // The device is far away.
+    ScopedTimeZone const guard("CET-1CEST,M3.5.0,M10.5.0/3");
+    TEST_EQUAL(GetConditionalAccess("US_Idaho_North", kNoon, mountainNoonWinter), closedSure, ());
+    TEST_EQUAL(GetConditionalAccess("US_Idaho_North", kNoon, mountainNoonSummer), closedSure, ());
+    TEST_EQUAL(GetConditionalAccess("US_Idaho_North", kNoon, mountainNoonWinter + 3 * 3600), open, ());
+  }
+  {
+    // The device is in the Mountain time.
+    ScopedTimeZone const guard("MST7MDT,M3.2.0,M11.1.0");
+    TEST_EQUAL(GetConditionalAccess("US_Idaho_North", kNoon, mountainNoonWinter), closedSure, ());
+    TEST_EQUAL(GetConditionalAccess("US_Idaho_North", kNoon, mountainNoonSummer), closedSure, ());
+  }
+  {
+    // The device is in the Pacific time.
+    ScopedTimeZone const guard("PST8PDT,M3.2.0,M11.1.0");
+    TEST_EQUAL(GetConditionalAccess("US_Idaho_North", kNoon, pacificNoonWinter), closedSure, ());
+    TEST_EQUAL(GetConditionalAccess("US_Idaho_North", kNoon, pacificNoonSummer), closedSure, ());
+    TEST_EQUAL(GetConditionalAccess("US_Idaho_North", kNoon, pacificNoonWinter + 3 * 3600), open, ());
+  }
+}
 #endif  // OMIM_OS_WINDOWS
 }  // namespace road_access_test

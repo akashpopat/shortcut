@@ -346,12 +346,13 @@ std::pair<bool, bool> MakeActiveResult(RuleSequence const & rule, std::tm const 
 }
 
 /// @return [day active, time active].
-std::pair<bool, bool> IsActiveImpl(RuleSequence const & rule, time_t const timestamp)
+template <class ToLocalTime>
+std::pair<bool, bool> IsActiveImpl(RuleSequence const & rule, time_t const timestamp, ToLocalTime const & toLocalTime)
 {
   if (rule.IsTwentyFourHours())
     return {true, true};
 
-  auto const dateTimeTM = MakeTimetuple(timestamp);
+  std::tm const dateTimeTM = toLocalTime(timestamp);
   if (!HasExtendedHours(rule))
     return MakeActiveResult(rule, dateTimeTM, rule.GetTimes());
 
@@ -364,7 +365,7 @@ std::pair<bool, bool> IsActiveImpl(RuleSequence const & rule, time_t const times
     return res1;
 
   time_t constexpr twentyFourHoursShift = 24 * 60 * 60;
-  auto const dateTimeTMShifted = MakeTimetuple(timestamp - twentyFourHoursShift);
+  std::tm const dateTimeTMShifted = toLocalTime(timestamp - twentyFourHoursShift);
 
   auto const res2 = MakeActiveResult(rule, dateTimeTMShifted, additionalSpan);
   return { res1.first || res2.first, res2.second };
@@ -386,7 +387,7 @@ bool IsR1IncludesR2(RuleSequence const & r1, RuleSequence const & r2)
 
 bool IsActive(RuleSequence const & rule, time_t const timestamp)
 {
-  auto const res = IsActiveImpl(rule, timestamp);
+  auto const res = IsActiveImpl(rule, timestamp, MakeTimetuple);
   return res.first && res.second;
 }
 
@@ -472,7 +473,8 @@ time_t GetNextTimeState(TRuleSequences const & rules, time_t const dateTime, Rul
   return kTimeTMax;
 }
 
-RuleState GetState(TRuleSequences const & rules, time_t const timestamp)
+template <class ToLocalTime>
+RuleState GetStateImpl(TRuleSequences const & rules, time_t const timestamp, ToLocalTime const & toLocalTime)
 {
   RuleSequence const * emptyRule = nullptr;
   RuleSequence const * dayMatchedRule = nullptr;
@@ -480,7 +482,7 @@ RuleState GetState(TRuleSequences const & rules, time_t const timestamp)
   for (auto it = rules.rbegin(); it != rules.rend(); ++it)
   {
     auto const & rule = *it;
-    auto const res = IsActiveImpl(rule, timestamp);
+    auto const res = IsActiveImpl(rule, timestamp, toLocalTime);
     if (!res.first)
       continue;
 
@@ -518,5 +520,15 @@ RuleState GetState(TRuleSequences const & rules, time_t const timestamp)
   return (rules.empty()
           ? RuleState::Unknown
           : RuleState::Closed);
+}
+
+RuleState GetState(TRuleSequences const & rules, time_t const timestamp)
+{
+  return GetStateImpl(rules, timestamp, MakeTimetuple);
+}
+
+RuleState GetState(TRuleSequences const & rules, time_t const timestamp, TLocalTimeFn const & toLocalTime)
+{
+  return GetStateImpl(rules, timestamp, toLocalTime);
 }
 } // namespace osmoh

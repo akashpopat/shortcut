@@ -888,6 +888,11 @@ bool OpeningHours::IsOpen(time_t const dateTime) const
   return osmoh::IsOpen(m_rule, dateTime);
 }
 
+bool OpeningHours::IsOpen(time_t const dateTime, TLocalTimeFn const & toLocalTime) const
+{
+  return osmoh::GetState(m_rule, dateTime, toLocalTime) == RuleState::Open;
+}
+
 bool OpeningHours::IsClosed(time_t const dateTime) const
 {
   return osmoh::IsClosed(m_rule, dateTime);

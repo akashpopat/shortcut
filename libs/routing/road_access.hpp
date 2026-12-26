@@ -1,6 +1,7 @@
 #pragma once
 
 #include "routing/road_point.hpp"
+#include "routing/time_zone.hpp"
 
 #include <optional>
 #include <string>
@@ -149,6 +150,11 @@ public:
     m_currentTimeGetter = std::forward<T>(getter);
   }
 
+  /// Sets time zones of the mwm region. access:conditional is written in the local time of a road,
+  /// so it is checked in the time zone of the region, not in the time zone of the device.
+  /// If |timeZones| is nullptr (unknown region), the time zone of the device is used.
+  void SetTimeZones(MwmTimeZones const * timeZones) { m_timeZones = timeZones; }
+
 private:
   // When we check access:conditional, we check such interval in fact:
   // is access:conditional is open at: curTime - |kConfidenceIntervalSeconds| / 2
@@ -157,13 +163,19 @@ private:
   // if only one is open, we say access:conditional is maybe open.
   inline static time_t constexpr kConfidenceIntervalSeconds = 2 * 3600;  // 2 hours
 
+  /// @param timeZone Zone to get local time in, nullptr for the time zone of the device.
   static std::optional<Confidence> GetConfidenceForAccessConditional(time_t momentInTime,
-                                                                     osmoh::OpeningHours const & openingHours);
+                                                                     osmoh::OpeningHours const & openingHours,
+                                                                     TimeZone const * timeZone);
+
+  /// @return Time zone of the region at |momentInTime|, nullptr for the time zone of the device.
+  TimeZone const * GetTimeZone(time_t momentInTime) const;
 
   std::pair<Type, Confidence> GetAccess(uint32_t featureId, double weight) const;
   std::pair<Type, Confidence> GetAccess(RoadPoint const & point, double weight) const;
 
   std::function<time_t()> m_currentTimeGetter;
+  MwmTimeZones const * m_timeZones = nullptr;
 
   // If segmentIdx of a key in this map is 0, it means the
   // entire feature has the corresponding access type.
