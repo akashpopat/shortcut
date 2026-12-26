@@ -19,7 +19,11 @@ void UpdateNormalBetweenSegments(LineSegment * segment1, LineSegment * segment2)
 
   if (fabs(absDotProduct - 1.0f) < kEps)
   {
-    // change nothing
+    // Shortcut: segments that exactly reverse direction (a route U-turn at a stop or right after a reroute)
+    // get no join, the same as near-reversals below, where widthScalar exceeds kMaxScalar.
+    // A round join between antiparallel normals is undefined and asserts in GenerateJoinNormals.
+    if (dotProduct < 0)
+      segment1->m_generateJoin = false;
     return;
   }
 
