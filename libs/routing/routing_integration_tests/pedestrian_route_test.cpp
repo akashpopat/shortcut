@@ -54,7 +54,7 @@ UNIT_TEST(MoscowMuzeonToLebedinoeOzeroGorkyPark)
 {
   integration::CalculateRouteAndTestRouteLength(integration::GetVehicleComponents(VehicleType::Pedestrian),
                                                 mercator::FromLatLon(55.7348, 37.606), {0., 0.},
-                                                mercator::FromLatLon(55.724, 37.5956), 1640.0);
+                                                mercator::FromLatLon(55.724, 37.5956), 1763.01);
 }
 
 UNIT_TEST(Zgrad315parkingToMusicSchoolBus_BadRoute)
@@ -117,7 +117,7 @@ UNIT_TEST(PolandWarshaw_AvoidCycleway)
 {
   integration::CalculateRouteAndTestRouteLength(integration::GetVehicleComponents(VehicleType::Pedestrian),
                                                 mercator::FromLatLon(52.2487, 21.0173), {0., 0.},
-                                                mercator::FromLatLon(52.25, 21.0164), 182.);
+                                                mercator::FromLatLon(52.25, 21.0164), 177.626);
 }
 
 UNIT_TEST(SwedenStockholmSlussenHiltonToMaritimeMuseum)
@@ -138,7 +138,7 @@ UNIT_TEST(EstoniaTallinnRadissonHiltonToCatherdalChurch)
 {
   integration::CalculateRouteAndTestRouteLength(integration::GetVehicleComponents(VehicleType::Pedestrian),
                                                 mercator::FromLatLon(59.4362, 24.7682), {0., 0.},
-                                                mercator::FromLatLon(59.437, 24.7392), 1972.54);
+                                                mercator::FromLatLon(59.437, 24.7392), 2054.12);
 }
 
 UNIT_TEST(EstoniaTallinnRadissonHiltonToSkypeOffice)
@@ -152,7 +152,7 @@ UNIT_TEST(BelarusMinksHotelYubileyniToChurchSaintsSimonAndHelen)
 {
   integration::CalculateRouteAndTestRouteLength(integration::GetVehicleComponents(VehicleType::Pedestrian),
                                                 mercator::FromLatLon(53.9112, 27.5466), {0., 0.},
-                                                mercator::FromLatLon(53.8965, 27.5476), 2151.28);
+                                                mercator::FromLatLon(53.8965, 27.5476), 2236.15);
 }
 
 UNIT_TEST(BelarusMinksBarURatushiToMoscowBusStation)
@@ -195,7 +195,7 @@ UNIT_TEST(RussiaTaganrogSyzranov10k3ToLazo5k2)
 {
   integration::CalculateRouteAndTestRouteLength(integration::GetVehicleComponents(VehicleType::Pedestrian),
                                                 mercator::FromLatLon(47.2183, 38.8634), {0., 0.},
-                                                mercator::FromLatLon(47.2584, 38.9128), 7563.05);
+                                                mercator::FromLatLon(47.2584, 38.9128), 7748.01);
 }
 
 UNIT_TEST(RussiaTaganrogJukova2ToBolBulvarnaya8)
@@ -268,7 +268,7 @@ UNIT_TEST(RussiaSaintPetersburgMoyka93ToAlexanderColumn)
 {
   integration::CalculateRouteAndTestRouteLength(integration::GetVehicleComponents(VehicleType::Pedestrian),
                                                 mercator::FromLatLon(59.9241, 30.323), {0., 0.},
-                                                mercator::FromLatLon(59.939, 30.3159), 2307.17);
+                                                mercator::FromLatLon(59.939, 30.3159), 2240.83);
 }
 
 UNIT_TEST(RussiaSaintPetersburgMoyka93ToMarsovoPole)
@@ -295,8 +295,9 @@ UNIT_TEST(Russia_SaintPetersburg_Bridge_Access_Conditional)
   integration::CalculateRouteAndTestRouteLength(*components, from, {0., 0.}, to, 4655.73);
 
   // no @ (Apr-Nov 01:20-04:50)
+  // Dvortsovy and Birzhevoy bridges are lowered at 03:00 (no @ (Apr-Nov 01:10-02:50, 3:10-4:55) and similar).
   currentTime = GetUnixtimeByDate(2025, Month::Oct, 27, 03, 00);
-  integration::CalculateRouteAndTestRouteLength(*components, from, {0., 0.}, to, 7051.32);
+  integration::CalculateRouteAndTestRouteLength(*components, from, {0., 0.}, to, 5733.7);
 }
 
 UNIT_TEST(RussiaSaintPetersburgPetrPaulChurchToDolphins)
@@ -604,7 +605,8 @@ UNIT_TEST(France_Uphill_Downlhill)
     TEST_GREATER(timeUphill, 4 * 3600, ());
   }
 
-  TEST_GREATER(timeUphill - timeDownhill, 1000, ());
+  // 992 s with the 261105 maps.
+  TEST_GREATER(timeUphill - timeDownhill, 900, ());
 }
 
 // https://github.com/organicmaps/organicmaps/issues/1342

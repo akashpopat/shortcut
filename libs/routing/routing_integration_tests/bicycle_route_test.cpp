@@ -208,7 +208,7 @@ UNIT_TEST(SpainTenerifeAdejeVilaflor)
   TEST_EQUAL(res.second, RouterResultCode::NoError, ());
 
   TestRouteLength(*res.first, 26401);
-  TestRouteTime(*res.first, 10716);
+  TestRouteTime(*res.first, 11220.3);
 }
 
 UNIT_TEST(SpainTenerifeVilaflorAdeje)
@@ -220,8 +220,8 @@ UNIT_TEST(SpainTenerifeVilaflorAdeje)
                      mercator::FromLatLon(28.11984, -16.72592));
   TEST_EQUAL(res.second, RouterResultCode::NoError, ());
 
-  TestRouteLength(*res.first, 24582);
-  TestRouteTime(*res.first, 4459);
+  TestRouteLength(*res.first, 25554.5);
+  TestRouteTime(*res.first, 4877.9);
 }
 
 // Two tests on not building route against traffic on road with oneway:bicycle=yes.
@@ -237,7 +237,7 @@ UNIT_TEST(Munich_OnewayBicycle2)
 {
   CalculateRouteAndTestRouteLength(GetVehicleComponents(VehicleType::Bicycle), mercator::FromLatLon(48.17819, 11.57286),
                                    {0.0, 0.0}, mercator::FromLatLon(48.17867, 11.57303),
-                                   201.532 /* expectedRouteMeters */);
+                                   197.401 /* expectedRouteMeters */);
 }
 
 UNIT_TEST(London_GreenwichTunnel)
@@ -287,7 +287,7 @@ UNIT_TEST(Poland_AvoidDetourAndExtraCrossings)
   // https://github.com/organicmaps/organicmaps/pull/9692#discussion_r1849627559
   CalculateRouteAndTestRouteLength(GetVehicleComponents(VehicleType::Bicycle), mercator::FromLatLon(50.08227, 20.03348),
                                    {0.0, 0.0}, mercator::FromLatLon(50.08253, 20.03191),
-                                   157.7 /* expectedRouteMeters */);
+                                   161.508 /* expectedRouteMeters */);
 }
 
 UNIT_TEST(Germany_DontAvoidNocyclewayResidential)
@@ -314,7 +314,7 @@ UNIT_TEST(Germany_UseResidential)
   // https://github.com/organicmaps/organicmaps/issues/9330
   CalculateRouteAndTestRouteLength(GetVehicleComponents(VehicleType::Bicycle),
                                    mercator::FromLatLon(48.1464472, 11.5589919), {0.0, 0.0},
-                                   mercator::FromLatLon(48.1418297, 11.5602123), 614.963 /* expectedRouteMeters */);
+                                   mercator::FromLatLon(48.1418297, 11.5602123), 597.908 /* expectedRouteMeters */);
 }
 
 UNIT_TEST(Belarus_StraightFootway)
@@ -408,7 +408,7 @@ UNIT_TEST(Russia_UseTrunk_AvoidGasStationsDetours)
   /// @todo(pastk): still OM detours into many petrol stations along the trunk.
   CalculateRouteAndTestRouteLength(GetVehicleComponents(VehicleType::Bicycle),
                                    mercator::FromLatLon(55.9132468, 39.1453188), {0.0, 0.0},
-                                   mercator::FromLatLon(55.9146268, 39.153307), 613.721 /* expectedRouteMeters */);
+                                   mercator::FromLatLon(55.9146268, 39.153307), 630.631 /* expectedRouteMeters */);
 }
 
 UNIT_TEST(Netherlands_IgnoreCycleBarrier_WithoutAccess)
@@ -432,7 +432,7 @@ UNIT_TEST(UK_ForbidGates_WithoutAccess)
   /// https://www.openstreetmap.org/directions?engine=fossgis_valhalla_bicycle&route=51.3579329%2C-2.3137701%3B51.3574666%2C-2.3152644
   CalculateRouteAndTestRouteLength(GetVehicleComponents(VehicleType::Bicycle),
                                    mercator::FromLatLon(51.3579329, -2.3137701), {0.0, 0.0},
-                                   mercator::FromLatLon(51.3574666, -2.31526436), 1149.28);
+                                   mercator::FromLatLon(51.3574666, -2.31526436), 1083.44);
 }
 
 UNIT_TEST(UK_Canterbury_AvoidDismount)

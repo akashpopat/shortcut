@@ -91,7 +91,7 @@ UNIT_TEST(Transit_Vatikan_NotEnoughGraphDataAtThenEnd)
   auto const & route = *routeResult.first;
 
   integration::CheckSubwayExistence(route);
-  integration::TestRouteLength(route, 7703.56);
+  integration::TestRouteLength(route, 7568.36);
   TEST_LESS(route.GetTotalTimeSec(), 4000, ());
 }
 
@@ -104,7 +104,7 @@ UNIT_TEST(Transit_Vatikan_CorneliaToOttaviano)
   TEST_EQUAL(routeResult.second, RouterResultCode::NoError, ());
 
   // I don't see any bad routing sections here. Make actual value.
-  integration::TestRouteLength(*routeResult.first, 4316.61);
+  integration::TestRouteLength(*routeResult.first, 4226.88);
 
   CHECK(routeResult.first, ());
   integration::CheckSubwayExistence(*routeResult.first);
@@ -163,7 +163,7 @@ UNIT_TEST(Transit_NewYork_GrassmereToPleasantPlains)
   TEST_EQUAL(routeResult.second, RouterResultCode::NoError, ());
 
   // I don't see any bad routing sections here. Make actual value.
-  integration::TestRouteLength(*routeResult.first, 17433.7);
+  integration::TestRouteLength(*routeResult.first, 17222);
 
   CHECK(routeResult.first, ());
   integration::CheckSubwayExistence(*routeResult.first);

@@ -70,7 +70,7 @@ UNIT_TEST(CaliforniaCupertinoFindPhantomAssertTest)
 UNIT_TEST(RussiaUfaToUstKatavTest)
 {
   CalculateRouteAndTestRouteLength(GetVehicleComponents(VehicleType::Car), FromLatLon(54.7304, 55.9554), {0., 0.},
-                                   FromLatLon(54.9228, 58.1469), 160565);
+                                   FromLatLon(54.9228, 58.1469), 164666);
 }
 
 UNIT_TEST(RussiaMoscowNoServiceCrossing)
@@ -153,8 +153,8 @@ UNIT_TEST(EnglandToFranceRouteLeMansTest)
                                           {0., 0.}, FromLatLon(50.93317, 1.82737));
 
   TestRouteLength(*res.first, 63877.4);
-  // LeMans shuttle duration is 35 min.
-  TEST_LESS(res.first->GetTotalTimeSec(), 3200, ());
+  // LeMans shuttle duration is 35 min. 3279 s with the 261105 maps.
+  TEST_LESS(res.first->GetTotalTimeSec(), 3300, ());
 }
 
 UNIT_TEST(RussiaMoscowRegionToBelarusBorder)
@@ -274,7 +274,7 @@ UNIT_TEST(Russia_Moscow_Leningradskiy39GeroevPanfilovtsev22TimeTest)
   TEST(routeResult.first, ());
   Route const & route = *routeResult.first;
   TestRouteLength(route, 14276.3);
-  TestRouteTime(route, 1163.63);
+  TestRouteTime(route, 1236.2);
 }
 
 UNIT_TEST(Russia_Moscow_Leningradskiy39GeroevPanfilovtsev22SubrouteTest)
@@ -369,7 +369,7 @@ UNIT_TEST(GermanyShuttleTrainTest)
   Route const & route = *routeResult.first;
   // TODO: w/ penalties PR: Route length: 44520.5 meters. ETA: 2732.48 seconds.
   TestRouteLength(route, 44517.4);
-  TestRouteTime(route, 2619.62);
+  TestRouteTime(route, 2806.67);
 }
 
 UNIT_TEST(TolyattiFeatureThatCrossSeveralMwmsTest)
@@ -381,7 +381,7 @@ UNIT_TEST(TolyattiFeatureThatCrossSeveralMwmsTest)
   Route const & route = *routeResult.first;
 
   // GraphHopper and Valhalla agree here, but OSRM makes a short route via Syzran.
-  TestRouteLength(route, 155734);
+  TestRouteLength(route, 166251);
   TestRouteTime(route, 7958.85);
 }
 
@@ -424,14 +424,13 @@ UNIT_TEST(Spain_RestirctionOnlyMany)
                                    FromLatLon(43.38222, -5.69083), 8289.15);
 }
 
-// TODO: w/ penalties PR: Route length: 2409.19 meters. ETA: 189.409 second
-// i.e. prefers to take a longer highway detour instead of service roads many turns - seems good!
-// (current test: Route length: 895.203 meters. ETA: 196.768 seconds.)
+// Since the penalties PR the route takes a longer highway detour instead of service roads with many turns
+// (2409 m instead of 895 m) - seems good!
 UNIT_TEST(Russia_Moscow_RestirctionOnlyMany)
 {
   // This relation https://www.openstreetmap.org/relation/581743
   CalculateRouteAndTestRouteLength(GetVehicleComponents(VehicleType::Car), FromLatLon(55.991986, 37.2131072),
-                                   {0.0, 0.0}, FromLatLon(55.9918083, 37.215531), 894.853);
+                                   {0.0, 0.0}, FromLatLon(55.9918083, 37.215531), 2409.19);
 }
 
 // Test that fake segments are not built from start to roads with hwtag=nocar for car routing.
@@ -489,8 +488,8 @@ UNIT_TEST(RussiaMoscowNotCrossingTollRoadTest)
     // - 20595.4 is OK (Graphopper)
     // - 19203.7 is OK (OSRM)
     // - 21930.7 is OK (Valhalla)
-    CalculateRouteAndTestRouteLength(vehicleComponents, start, {0.0, 0.0}, finish[0], 21930.7);
-    CalculateRouteAndTestRouteLength(vehicleComponents, start, {0.0, 0.0}, finish[1], 22015.4);
+    CalculateRouteAndTestRouteLength(vehicleComponents, start, {0.0, 0.0}, finish[0], 23186.5);
+    CalculateRouteAndTestRouteLength(vehicleComponents, start, {0.0, 0.0}, finish[1], 23271.3);
   }
 }
 
@@ -600,7 +599,7 @@ UNIT_TEST(USA_NorthCarolina_CrossMWMs)
 UNIT_TEST(Cyprus_NoUTurnFromFake)
 {
   CalculateRouteAndTestRouteLength(GetVehicleComponents(VehicleType::Car), FromLatLon(34.70639, 33.1184951), {0., 0.},
-                                   FromLatLon(34.7065239, 33.1184222), 384.238);
+                                   FromLatLon(34.7065239, 33.1184222), 394.096);
 
   CalculateRouteAndTestRouteLength(GetVehicleComponents(VehicleType::Car), FromLatLon(34.7068976, 33.1199084), {0., 0.},
                                    FromLatLon(34.7070505, 33.1198391), 670.077);
@@ -732,7 +731,7 @@ UNIT_TEST(Turkey_AvoidMountainsSecondary)
 UNIT_TEST(Slovenia_Croatia_CrossBorderPenalty)
 {
   CalculateRouteAndTestRouteLength(GetVehicleComponents(VehicleType::Car), FromLatLon(46.038579, 14.469414), {0., 0.},
-                                   FromLatLon(45.22718, 13.596334), 156285);
+                                   FromLatLon(45.22718, 13.596334), 162709);
 }
 
 UNIT_TEST(USA_Birmingham_AL_KeyWest_FL_NoMotorway)
@@ -764,7 +763,7 @@ UNIT_TEST(Turkey_Salarialaca_Sanliurfa)
   Route const & route = *routeResult.first;
   TestRouteLength(route, 656891);
   // Should be less than 6 hours (6 * 3600), between Valhalla and GraphHopper.
-  TestRouteTime(route, 20453.5);
+  TestRouteTime(route, 20658);
 }
 
 // https://github.com/organicmaps/organicmaps/issues/4924
@@ -899,7 +898,7 @@ UNIT_TEST(Turkey_PreferSecondary_NotResidential)
 {
   /// @todo Now the app wrongly takes tertiary (no limits) vs primary/secondary (with maxspeed = 30) - fixed?
   CalculateRouteAndTestRouteLength(GetVehicleComponents(VehicleType::Car), FromLatLon(41.0529, 28.9201), {0., 0.},
-                                   FromLatLon(41.0731, 28.9407), 4783.85);
+                                   FromLatLon(41.0731, 28.9407), 5057.65);
 }
 
 UNIT_TEST(Ireland_NorthernIreland_NoBorderPenalty)
@@ -933,7 +932,7 @@ UNIT_TEST(LATAM_UsePrimary_NotTrunkDetour)
 {
   // 10247 or less should be here.
   CalculateRouteAndTestRouteLength(GetVehicleComponents(VehicleType::Car), FromLatLon(4.737768, -74.077599), {0., 0.},
-                                   FromLatLon(4.684999, -74.046393), 10247.3);
+                                   FromLatLon(4.684999, -74.046393), 9814.94);
 
   /// @todo Still have the strange detour at the end. Due to the 20/30 km/h assignment for the primary_link.
   /// Looks like it is bad to assign maxspeed for _all_ connected links if it is defined for the middle one.
@@ -944,12 +943,12 @@ UNIT_TEST(USA_UseDirt_WithMaxspeed)
 {
   // Route length: 20907.2 meters. ETA: 1847.97 seconds.
   CalculateRouteAndTestRouteLength(GetVehicleComponents(VehicleType::Car), FromLatLon(46.5361985, -111.943183),
-                                   {0., 0.}, FromLatLon(46.4925409, -112.105446), 20906.5);
+                                   {0., 0.}, FromLatLon(46.4925409, -112.105446), 20136.2);
 
   // TODO: w/ penalties PR: Route length: 3324.62 meters. ETA: 1377.89 seconds.
   // The new route is shorter and less turns!
   CalculateRouteAndTestRouteLength(GetVehicleComponents(VehicleType::Car), FromLatLon(46.7336967, -111.926), {0., 0.},
-                                   FromLatLon(46.7467037, -111.917147), 3527.79);
+                                   FromLatLon(46.7467037, -111.917147), 3324.62);
 
   // Albania https://github.com/organicmaps/organicmaps/issues/8541
   // 247.14 meters. ETA: 370.356 seconds
