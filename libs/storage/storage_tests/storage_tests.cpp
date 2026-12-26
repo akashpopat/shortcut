@@ -21,6 +21,7 @@
 
 #include "platform/country_file.hpp"
 #include "platform/downloader_defines.hpp"
+#include "platform/http_client.hpp"
 #include "platform/local_country_file.hpp"
 #include "platform/local_country_file_utils.hpp"
 #include "platform/mwm_version.hpp"
@@ -262,6 +263,10 @@ protected:
       return;
 
     Status const nexStatus = m_storage.CountryStatusEx(m_countryId);
+    // The country is reported as queued twice: when it waits for the check for updates and when it is passed
+    // to the downloader.
+    if (nexStatus == m_transitionList[m_currStatus])
+      return;
     LOG(LINFO, (m_countryFile, "status transition: from", m_transitionList[m_currStatus], "to", nexStatus));
     TEST_LESS(m_currStatus + 1, m_transitionList.size(), (m_countryFile));
     TEST_EQUAL(nexStatus, m_transitionList[m_currStatus + 1], (m_countryFile));
@@ -337,13 +342,13 @@ unique_ptr<CountryDownloaderChecker> AbsentCountryDownloaderChecker(Storage & st
 }
 
 // Checks following state transitions:
-// NotDownloaded -> Downloading -> NotDownloaded.
+// NotDownloaded -> InQueue -> NotDownloaded.
+// The downloading is cancelled while the country waits for the check for updates, so it is never started.
 unique_ptr<CountryDownloaderChecker> CancelledCountryDownloaderChecker(Storage & storage, CountryId const & countryId,
                                                                        MapFileType type)
 {
   return make_unique<CountryDownloaderChecker>(
-      storage, countryId, type,
-      vector<Status>{Status::NotDownloaded, Status::InQueue, Status::Downloading, Status::NotDownloaded});
+      storage, countryId, type, vector<Status>{Status::NotDownloaded, Status::InQueue, Status::NotDownloaded});
 }
 
 class CountryStatusChecker
@@ -437,6 +442,18 @@ private:
   std::condition_variable m_cv;
   bool m_finished;
 };
+
+// Some tests download files from the local test server, see "storage_tests" in docs/UNIT_TESTING.md.
+bool IsTestServerRunning()
+{
+  string const url = "http://localhost:34568/unit_tests/1.txt";
+  string response;
+  if (platform::HttpClient(url).RunHttpRequest(response) && response == "Test1")
+    return true;
+
+  LOG(LWARNING, ("Test is skipped: the test server doesn't answer at", url, "See docs/UNIT_TESTING.md."));
+  return false;
+}
 
 void OnCountryDownloaded(CountryId const & countryId, LocalFilePtr const localFile)
 {
@@ -666,6 +683,9 @@ UNIT_TEST(StorageTest_FailedDownloading)
 
 UNIT_TEST(MapFilesDownloader_DownloadAsStringFallsBackToNextServer)
 {
+  if (!IsTestServerRunning())
+    return;
+
   TestMapFilesDownloader downloader;
   downloader.SetServersList({"http://localhost:34568/missing/", "http://localhost:34568/unit_tests/"});
 
@@ -686,6 +706,9 @@ UNIT_TEST(MapFilesDownloader_DownloadAsStringFallsBackToNextServer)
 
 UNIT_TEST(MapFilesDownloader_DownloadAsStringStartsNextDownloadFromCallback)
 {
+  if (!IsTestServerRunning())
+    return;
+
   TestMapFilesDownloader downloader;
   downloader.SetServersList({"http://localhost:34568/missing/", "http://localhost:34568/unit_tests/"});
 
@@ -709,6 +732,9 @@ UNIT_TEST(MapFilesDownloader_DownloadAsStringStartsNextDownloadFromCallback)
 
 UNIT_TEST(MapFilesDownloader_DownloadAsStringFailsWhenAllServersFail)
 {
+  if (!IsTestServerRunning())
+    return;
+
   TestMapFilesDownloader downloader;
   downloader.SetServersList({"http://localhost:34568/missing/", "http://localhost:34568/also_missing/"});
 
@@ -856,15 +882,21 @@ UNIT_CLASS_TEST(StorageTest, DownloadedMap)
   CountryId const rootCountryId = storage.GetRootId();
   TEST_EQUAL(rootCountryId, COUNTRIES_ROOT, ());
 
+  // World and WorldCoasts are in the countries list too and they are always present (see configure.sh).
+  CountriesVec const algeriaAndWorlds = {"Algeria", WORLD_FILE_NAME, WORLD_COASTS_FILE_NAME};
+  CountriesVec const worlds = {WORLD_FILE_NAME, WORLD_COASTS_FILE_NAME};
+
   CountriesVec downloaded, available;
   storage.GetChildrenInGroups(rootCountryId, downloaded, available);
-  TEST_EQUAL(downloaded.size(), 1, (downloaded));
+  sort(downloaded.begin(), downloaded.end());
+  TEST_EQUAL(downloaded, algeriaAndWorlds, ());
   TEST_EQUAL(available.size(), 223, ());
 
   CountriesVec downloadedWithKeep, availableWithKeep;
   storage.GetChildrenInGroups(rootCountryId, downloadedWithKeep, availableWithKeep, true /* keepAvailableChildren*/);
-  TEST_EQUAL(downloadedWithKeep.size(), 1, (downloadedWithKeep));
-  TEST_EQUAL(availableWithKeep.size(), 224, ());
+  sort(downloadedWithKeep.begin(), downloadedWithKeep.end());
+  TEST_EQUAL(downloadedWithKeep, algeriaAndWorlds, ());
+  TEST_EQUAL(availableWithKeep.size(), 226, ());
 
   storage.GetChildrenInGroups("Algeria", downloaded, available);
   TEST_EQUAL(downloaded.size(), 2, (downloaded));
@@ -885,7 +917,8 @@ UNIT_CLASS_TEST(StorageTest, DownloadedMap)
   // Storage::GetChildrenInGroups test when Algeria_Coast has been downloaded and
   // Algeria_Central has been deleted.
   storage.GetChildrenInGroups(rootCountryId, downloaded, available);
-  TEST_EQUAL(downloaded.size(), 1, (downloaded));
+  sort(downloaded.begin(), downloaded.end());
+  TEST_EQUAL(downloaded, algeriaAndWorlds, ());
 
   storage.GetChildrenInGroups("Algeria", downloadedWithKeep, availableWithKeep, true /* keepAvailableChildren*/);
   TEST_EQUAL(downloadedWithKeep.size(), 1, (downloadedWithKeep));
@@ -904,6 +937,7 @@ UNIT_CLASS_TEST(StorageTest, DownloadedMap)
   // Storage::GetChildrenInGroups test when Algeria_Coast and Algeria_Central have been deleted.
   storage.GetChildrenInGroups(rootCountryId, downloaded, available);
   sort(downloaded.begin(), downloaded.end());
+  TEST_EQUAL(downloaded, worlds, ());
 
   TEST(!storage.IsNodeDownloaded("Algeria_Central"), ());
   TEST(!storage.IsNodeDownloaded("Algeria_Coast"), ());
@@ -1370,7 +1404,7 @@ UNIT_TEST(StorageTest_GetTopmostNodesFor)
   TEST_EQUAL(path.size(), 1, (path));
   TEST_EQUAL(path[0], "France", ());
 
-  storage.GetTopmostNodesFor("France_Auvergne", path);
+  storage.GetTopmostNodesFor("France_Auvergne-Rhone-Alpes", path);
   TEST_EQUAL(path.size(), 1, (path));
   TEST_EQUAL(path[0], "France", ());
 
@@ -1385,7 +1419,7 @@ UNIT_TEST(StorageTest_GetTopmostParentFor)
   Storage storage;
 
   TEST_EQUAL(storage.GetTopmostParentFor("France_Auvergne_Allier"), "France", ());
-  TEST_EQUAL(storage.GetTopmostParentFor("France_Auvergne"), "France", ());
+  TEST_EQUAL(storage.GetTopmostParentFor("France_Auvergne-Rhone-Alpes"), "France", ());
   TEST_EQUAL(storage.GetTopmostParentFor("Belgium"), "Belgium", ());
   TEST_EQUAL(storage.GetTopmostParentFor("Jerusalem"), "Jerusalem", ());
   TEST_EQUAL(storage.GetTopmostParentFor("US_California_LA"), "United States of America", ());
@@ -1403,7 +1437,7 @@ UNIT_TEST(StorageTest_GetTopmostNodesForWithLevel)
 
   storage.GetTopmostNodesFor("France_Burgundy_Saone-et-Loire", path, 1);
   TEST_EQUAL(path.size(), 1, (path));
-  TEST_EQUAL(path[0], "France_Burgundy", ());
+  TEST_EQUAL(path[0], "France_Bourgogne-Franche-Comte", ());
 
   storage.GetTopmostNodesFor("France_Burgundy_Saone-et-Loire", path, 2);
   TEST_EQUAL(path.size(), 1, (path));

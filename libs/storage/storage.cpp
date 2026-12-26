@@ -1303,6 +1303,8 @@ void Storage::SetDownloaderForTesting(unique_ptr<MapFilesDownloader> downloader)
 
   m_downloader = std::move(downloader);
   m_downloader->SetDownloadingPolicy(m_downloadingPolicy);
+  // Otherwise a failed check for updates resets the servers list of the new downloader.
+  m_downloader->SetDataVersion(m_currentVersion);
 }
 
 void Storage::SetEnabledIntegrityValidationForTesting(bool enabled)

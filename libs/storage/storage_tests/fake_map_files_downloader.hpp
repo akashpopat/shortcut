@@ -11,7 +11,9 @@
 #include "base/thread_checker.hpp"
 
 #include <cstdint>
+#include <functional>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace storage
@@ -38,6 +40,10 @@ public:
   void Remove(CountryId const & id) override;
   void Clear() override;
   QueueInterface & GetQueue() override;
+  // There is no meta server in tests. Answers asynchronously like the server is unreachable,
+  // so Storage starts the pending downloads for the current maps version.
+  void DownloadAsStringFromMeta(std::string url, std::function<bool(std::string const &)> && callback,
+                                bool forceReset = false) override;
 
 private:
   // MapFilesDownloader overrides:

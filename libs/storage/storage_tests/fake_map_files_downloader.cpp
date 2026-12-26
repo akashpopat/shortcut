@@ -37,6 +37,8 @@ void FakeMapFilesDownloader::Remove(CountryId const & id)
 {
   CHECK_THREAD_CHECKER(m_checker, ());
 
+  MapFilesDownloader::Remove(id);
+
   if (m_queue.IsEmpty())
     return;
 
@@ -52,6 +54,8 @@ void FakeMapFilesDownloader::Clear()
 {
   CHECK_THREAD_CHECKER(m_checker, ());
 
+  MapFilesDownloader::Clear();
+
   m_queue.Clear();
   m_writer.reset();
   ++m_timestamp;
@@ -61,7 +65,20 @@ QueueInterface & FakeMapFilesDownloader::GetQueue()
 {
   CHECK_THREAD_CHECKER(m_checker, ());
 
+  // Like HttpMapFilesDownloader, countries which wait for the check for updates are in the queue too.
+  if (m_queue.IsEmpty())
+    return MapFilesDownloader::GetQueue();
+
   return m_queue;
+}
+
+void FakeMapFilesDownloader::DownloadAsStringFromMeta(std::string /* url */,
+                                                      std::function<bool(std::string const &)> && callback,
+                                                      bool /* forceReset */)
+{
+  CHECK_THREAD_CHECKER(m_checker, ());
+
+  m_taskRunner.PostTask([callback = std::move(callback)]() { callback(std::string()); });
 }
 
 void FakeMapFilesDownloader::Download()
