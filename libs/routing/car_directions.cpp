@@ -748,6 +748,14 @@ size_t CheckUTurnOnRoute(IRoutingResult const & result, size_t const outgoingSeg
         m2::PointD const outgoingPoint =
             GetPointForTurn(result, outgoingSegmentIndex, numMwmIds, vehicleSettings.m_maxOutgoingPointsCount,
                             vehicleSettings.m_minOutgoingDistMeters, true /* forward */);
+        // There is no direction to compare without an ingoing or an outgoing leg, the angle would be arbitrary.
+        // E.g. a route starts with a zero length segment, so it has no ingoing leg at the first junction.
+        if (AlmostEqualAbs(ingoingPoint, junctionPoint, mercator::kPointEqualityEps) ||
+            AlmostEqualAbs(outgoingPoint, junctionPoint, mercator::kPointEqualityEps))
+        {
+          return 0;
+        }
+
         double const anglePathChangeDeg =
             math::RadToDeg(PiMinusTwoVectorsAngle(junctionPoint, ingoingPoint, outgoingPoint));
         double constexpr kWideUTurnAngleDeg = 140.0;

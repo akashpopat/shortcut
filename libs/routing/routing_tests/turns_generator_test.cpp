@@ -363,6 +363,33 @@ UNIT_TEST(CheckUTurnOnRoute_WideUTurnOnDifferentFeatures)
   TEST_EQUAL(turn.m_turn, CarDirection::UTurnRight, ());
 }
 
+// A route starts with a zero length segment at the start point, then goes to the road.
+// There is no ingoing direction at the first junction, so no U-turn there, whatever the outgoing direction is.
+UNIT_TEST(CheckUTurnOnRoute_NoUTurnAtRouteStart)
+{
+  m2::PointD const start(0.0, 0.0);
+  for (m2::PointD const & next : {m2::PointD(0, 1), m2::PointD(1, 1), m2::PointD(1, 0), m2::PointD(1, -1),
+                                  m2::PointD(0, -1), m2::PointD(-1, -1), m2::PointD(-1, 0), m2::PointD(-1, 1)})
+  {
+    TUnpackedPathSegments pathSegments(3, LoadedPathSegment());
+    // The start and the way to the road are fake segments: no name, no highway class.
+    pathSegments[0].m_path = {{start, 0}, {start, 0}};
+    pathSegments[1].m_path = {{start, 0}, {next, 0}};
+
+    pathSegments[2].m_roadNameInfo = {"A road", "", "", "", "", false};
+    pathSegments[2].m_highwayClass = ftypes::HighwayClass::Trunk;
+    pathSegments[2].m_path = {{next, 0}, {next * 2.0, 0}};
+    pathSegments[2].m_segments.emplace_back(0 /* mwmId */, 1 /* featureId */, 0 /* segmentIdx */, true /* forward */);
+
+    RoutingResultTest resultTest(pathSegments);
+    TurnItem turn;
+    TEST_EQUAL(CheckUTurnOnRoute(resultTest, 1 /* outgoingSegmentIndex */, NumMwmIds(),
+                                 GetRoutingSettings(VehicleType::Car), turn),
+               0, (next));
+    TEST_EQUAL(turn.m_turn, CarDirection::None, (next));
+  }
+}
+
 UNIT_TEST(GetTurnDirectionBasic_ContinuousHairpin)
 {
   NumMwmId constexpr kMwmId = 0;
