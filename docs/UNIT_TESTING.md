@@ -61,6 +61,11 @@ cd ../omim-build-debug
 ./search_tests --filter="Ranking"
 ```
 
+Test binaries look for the data files in `data/` of the working directory. When running from the build directory
+pass the path explicitly: `./indexer_tests --data_path=../data`. The Boost.Test based binaries
+(`opening_hours_tests`, `opening_hours_integration_tests`, `opening_hours_supported_features_tests`)
+don't need the data files and don't accept `--data_path`, run them without it.
+
 ## Test Suites
 
 ### Smoke Suite
@@ -89,7 +94,7 @@ All test binaries found in the build directory (`*_tests`), as of January 2026:
 
 **Platform & Storage:**
 - `platform_tests` - Platform abstraction layer
-- `storage_tests` - Map storage management
+- `storage_tests` - Map storage management, some tests need the local test server, see [Suites With Extra Requirements](#suites-with-extra-requirements)
 - `storage_integration_tests` - Storage integration tests
 
 **Indexer & Data:**
@@ -105,7 +110,7 @@ All test binaries found in the build directory (`*_tests`), as of January 2026:
 **Graphics:**
 - `drape_tests` - Drape rendering engine
 - `drape_frontend_tests` - Drape frontend
-- `shaders_tests` - Shader compilation - See upstream tracking bug for the test taking too long https://github.com/organicmaps/organicmaps/issues/223
+- `shaders_tests` - Shader compilation, needs external shader compilers, see [Suites With Extra Requirements](#suites-with-extra-requirements)
 - `style_tests` - Map styles
 
 **Traffic & Transit:**
@@ -141,13 +146,57 @@ All test binaries found in the build directory (`*_tests`), as of January 2026:
 **3rd Party:**
 - `opening_hours_tests` - Opening hours parsing
 - `opening_hours_integration_tests` - See upstream tracking bug for failures: https://github.com/organicmaps/organicmaps/issues/219
-- `opening_hours_supported_features_tests` - See upstream tracking bug for failures: https://github.com/organicmaps/organicmaps/issues/219
+- `opening_hours_supported_features_tests` - Reports the unsupported `opening_hours` syntax, its failures are expected, see [Suites With Extra Requirements](#suites-with-extra-requirements)
 - `bsdiff_tests` - Binary diff
 
 **Tools:**
 - `openlr_tests` - OpenLR location referencing
 - `poly_borders_tests` - Polygon borders
 - `track_analyzing_tests` - Track analysis
+
+## Suites With Extra Requirements
+
+### shaders_tests
+
+`MobileCompileShaders_Test` compiles all shaders with `glslangValidator`, the Khronos reference GLSL compiler.
+It is not part of the repository. The test takes it from `PATH`:
+
+```bash
+brew install glslang            # macOS
+sudo apt install glslang-tools  # Debian/Ubuntu
+```
+
+`MALI_MobileCompileShaders_Test` needs the ARM Mali Offline Compiler (`malisc` with its driver libraries),
+which is proprietary and not distributed with the sources.
+
+Both tests also look for the compilers in the `shaders_compiler` directory of the working directory
+(`shaders_compiler/<macos|linux>/glslangValidator` and `shaders_compiler/<macos|linux>/mali_compiler_es3/malisc`).
+A test whose compiler is not found is skipped with a `Test is skipped` warning, the rest of the suite still runs.
+
+### storage_tests
+
+The `MapFilesDownloader_DownloadAsString*` tests download files from the local test server.
+Start it before running the suite and wait until it answers, it can take about a minute:
+
+```bash
+python3 tools/python/test_server/server/testserver.py &
+curl http://localhost:34568/unit_tests/1.txt  # Prints "Test1" when the server is ready
+```
+
+The server stops itself after 3 minutes without requests, or with `curl http://localhost:34568/kill`.
+Without the server these tests are skipped with a `Test is skipped` warning.
+
+The map downloads in this suite are either faked or go to the local test server, and the check for map updates
+is answered by the test downloaders. Only the `GetMetaConfig` test sends requests to the real servers
+(one to the meta server and one ping per map server), so the suite should not be run in a loop.
+
+### opening_hours_supported_features_tests
+
+This suite is a port of the test cases of the [opening_hours.js](https://github.com/opening-hours/opening_hours.js)
+library and reports which part of the `opening_hours` syntax is not supported by our parser, so its failures
+are expected: 266 of 532 cases with `TZ=UTC` as of December 2026 (the number is bigger in time zones with
+daylight saving time). It is excluded from the CI runs, compare the number of failures before and after
+changing the `opening_hours` library instead.
 
 ## Writing Tests
 
