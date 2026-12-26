@@ -77,6 +77,12 @@ double CalcEstimatedTimeToPass(double const distanceMeters, ftypes::HighwayClass
 /// \returns true if |path| is loop connected to the PartOfReal segments.
 bool PathIsFakeLoop(std::vector<geometry::PointWithAltitude> const & path);
 
+/// \returns true if |segment| is a zero-length piece of a real road. It happens when two consecutive
+/// points of a feature have the same coordinates in the mwm. Its path looks like a fake loop
+/// (see PathIsFakeLoop()), but unlike the loops at the start, finish and intermediate points
+/// the route goes on along real roads, so turns across it should be generated as usual.
+bool IsZeroLengthRealSegment(LoadedPathSegment const & segment);
+
 // Returns distance in meters between |junctions[start]| and |junctions[end]|.
 double CalcRouteDistanceM(std::vector<geometry::PointWithAltitude> const & junctions, uint32_t start, uint32_t end);
 

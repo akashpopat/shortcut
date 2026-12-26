@@ -1544,4 +1544,53 @@ UNIT_TEST(Slovenia_Ljubljana_GolovecTunnelExit_LanesTest)
                   {{LaneWay::SlightRight}, LaneWay::None}});
 }
 
+// https://github.com/akashpopat/shortcut/issues/356
+// Two consecutive points of the small roundabout in Walferdange have the same coordinates in the mwm,
+// right before the exit to Rue des Martyrs. The route to the intermediate point leaves the roundabout there.
+// The zero-length segment between these points used to drop the LeaveRoundAbout turn,
+// so EnterRoundAbout got no exit number.
+UNIT_TEST(Luxembourg_Walferdange_LeaveRoundaboutAfterZeroLengthSegment_TurnTest)
+{
+  using namespace integration;
+
+  TRouteResult const res = CalculateRoute(
+      GetVehicleComponents(VehicleType::Car),
+      Checkpoints({FromLatLon(49.6317312, 6.1360074), FromLatLon(49.7008, 6.1436), FromLatLon(49.7489, 6.1061)}),
+      GuidesTracks());
+
+  TEST_EQUAL(res.second, RouterResultCode::NoError, ());
+  Route const & route = *res.first;
+
+  std::vector<turns::TurnItem> turns;
+  route.GetTurnsForTesting(turns);
+
+  m2::PointD const roundaboutEnter = FromLatLon(49.70018, 6.14332);
+  std::optional<uint32_t> enterIdx;
+  for (uint32_t i = 0; i < turns.size(); ++i)
+  {
+    // Every roundabout on the route is left with an exit number.
+    if (turns[i].m_turn == CarDirection::EnterRoundAbout)
+    {
+      TEST_GREATER(turns[i].m_exitNum, 0, (i));
+      TEST_LESS(i + 1, turns.size(), ());
+      TEST_EQUAL(turns[i + 1].m_turn, CarDirection::LeaveRoundAbout, (i));
+      TEST_EQUAL(turns[i + 1].m_exitNum, turns[i].m_exitNum, (i));
+    }
+
+    if (turns[i].m_turn == CarDirection::EnterRoundAbout &&
+        mercator::DistanceOnEarth(route.GetPoly().GetPoint(turns[i].m_index), roundaboutEnter) < 10.0)
+    {
+      enterIdx = i;
+    }
+  }
+
+  TEST(enterIdx, ("No EnterRoundAbout at the small roundabout in Walferdange."));
+  GetNthTurn(route, *enterIdx).TestValid().TestDirection(CarDirection::EnterRoundAbout).TestRoundAboutExitNum(2);
+  GetNthTurn(route, *enterIdx + 1)
+      .TestValid()
+      .TestDirection(CarDirection::LeaveRoundAbout)
+      .TestRoundAboutExitNum(2)
+      .TestPoint(FromLatLon(49.7002163, 6.1433624));
+}
+
 }  // namespace turn_test

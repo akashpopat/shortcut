@@ -443,6 +443,78 @@ UNIT_TEST(GetTurnDirectionBasic_ContinuousHairpin)
   TestStraightCandidate(ftypes::HighwayClass::Primary, CarDirection::TurnSharpLeft);
 }
 
+// Two consecutive points of a roundabout may have the same coordinates in the mwm. Then the route has a
+// zero-length real segment just before the exit. It looks like the fake loop at a start or an intermediate
+// point, but the turn after it must be generated as usual, or the exit from the roundabout is lost.
+// See https://github.com/akashpopat/shortcut/issues/356
+UNIT_TEST(GetTurnDirectionBasic_LeaveRoundaboutAfterZeroLengthSegment)
+{
+  NumMwmId constexpr kMwmId = 0;
+  uint32_t constexpr kRoundaboutFeatureId = 1;
+  uint32_t constexpr kExitFeatureId = 2;
+
+  m2::PointD const junction = mercator::FromLatLon(0.0, 0.0);
+  auto const makeSegment =
+      [&](uint32_t featureId, uint32_t segmentIdx, m2::PointD const & from, m2::PointD const & to, bool onRoundabout)
+  {
+    LoadedPathSegment segment;
+    segment.m_highwayClass = ftypes::HighwayClass::Tertiary;
+    segment.m_onRoundabout = onRoundabout;
+    segment.m_path = {{from, 0}, {to, 0}};
+    segment.m_segmentRange =
+        SegmentRange(routing_test::MakeTestFeatureID(featureId), segmentIdx, segmentIdx, true /* forward */, from, to);
+    segment.m_segments.emplace_back(kMwmId, featureId, segmentIdx, true /* forward */);
+    return segment;
+  };
+
+  TUnpackedPathSegments pathSegments;
+  // A short piece of the roundabout, much shorter than the ingoing distance limits for cars.
+  pathSegments.push_back(
+      makeSegment(kRoundaboutFeatureId, 2, mercator::GetSmPoint(junction, -5.0, 0.0), junction, true));
+  // The zero-length piece of the roundabout.
+  pathSegments.push_back(makeSegment(kRoundaboutFeatureId, 3, junction, junction, true));
+  // The exit.
+  pathSegments.push_back(makeSegment(kExitFeatureId, 0, junction, mercator::GetSmPoint(junction, 0.0, 12.0), false));
+
+  NumMwmIds numMwmIds;
+  numMwmIds.RegisterFile(platform::CountryFile("0"));
+  RoutingSettings const vehicleSettings = GetRoutingSettings(VehicleType::Car);
+
+  {
+    RoutingResultTest resultTest(pathSegments);
+    TEST(IsZeroLengthRealSegment(resultTest.GetSegments()[1]), ());
+
+    TurnInfo turnInfo;
+    TEST(GetTurnInfo(resultTest, 2 /* outgoingSegmentIndex */, vehicleSettings, turnInfo), ());
+    TEST_EQUAL(turnInfo.m_ingoing, &resultTest.GetSegments()[0], ());
+    TEST_EQUAL(turnInfo.m_outgoing, &resultTest.GetSegments()[2], ());
+
+    // The exit turns left, the roundabout goes on to the right.
+    TurnCandidates turns;
+    turns.isCandidatesAngleValid = true;
+    turns.candidates.emplace_back(CalcOneSegmentTurnAngle(turnInfo),
+                                  Segment(kMwmId, kExitFeatureId, 0, true /* forward */),
+                                  ftypes::HighwayClass::Tertiary, false /* isLink */);
+    turns.candidates.emplace_back(30.0, Segment(kMwmId, kRoundaboutFeatureId, 4, true /* forward */),
+                                  ftypes::HighwayClass::Tertiary, false /* isLink */);
+    resultTest.SetPossibleTurns(1 /* ingoingCount */, turns);
+
+    TurnItem turn;
+    CarDirection prevDir = CarDirection::None;
+    GetTurnDirectionBasic(resultTest, 2 /* outgoingSegmentIndex */, numMwmIds, vehicleSettings, turn, prevDir);
+    TEST_EQUAL(turn.m_turn, CarDirection::LeaveRoundAbout, ());
+  }
+
+  // A fake loop of a start keeps its behaviour: no turn is generated on too short segments after it.
+  pathSegments[1].m_segments = {Segment(kFakeNumMwmId, 0 /* featureId */, 0 /* segmentIdx */, false /* forward */)};
+  {
+    RoutingResultTest resultTest(pathSegments);
+    TEST(!IsZeroLengthRealSegment(resultTest.GetSegments()[1]), ());
+    TurnInfo turnInfo;
+    TEST(!GetTurnInfo(resultTest, 2 /* outgoingSegmentIndex */, vehicleSettings, turnInfo), ());
+  }
+}
+
 // GetPointForTurn() must not overshoot its limits on sparse geometry: when one long geometry
 // edge crosses the time limit, a point on this edge at the limit is expected instead of its
 // far end. Otherwise the turn angle gets the road curvature accumulated far from the junction.

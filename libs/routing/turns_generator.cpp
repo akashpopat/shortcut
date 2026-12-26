@@ -390,12 +390,17 @@ bool GetTurnInfo(IRoutingResult const & result, size_t const outgoingSegmentInde
   if (PathIsFakeLoop(segments[outgoingSegmentIndex].m_path))
     return false;
 
-  bool const isStartFakeLoop = PathIsFakeLoop(segments[outgoingSegmentIndex - 1].m_path);
+  // A zero-length ingoing segment is skipped: the turn is made from the segment before it.
+  // It is either a fake loop at the start or an intermediate point, or a zero-length piece of a real road.
+  // In the latter case the route goes on along the same roads, e.g. it leaves a roundabout right after it,
+  // so the turn should not be dropped by the checks for the start below.
+  bool const isZeroLengthIngoing = PathIsFakeLoop(segments[outgoingSegmentIndex - 1].m_path);
+  bool const isStartFakeLoop = isZeroLengthIngoing && !IsZeroLengthRealSegment(segments[outgoingSegmentIndex - 1]);
 
-  if (isStartFakeLoop && outgoingSegmentIndex < 2)
+  if (isZeroLengthIngoing && outgoingSegmentIndex < 2)
     return false;
 
-  size_t const prevIndex = isStartFakeLoop ? outgoingSegmentIndex - 2 : outgoingSegmentIndex - 1;
+  size_t const prevIndex = isZeroLengthIngoing ? outgoingSegmentIndex - 2 : outgoingSegmentIndex - 1;
   turnInfo = TurnInfo(&segments[prevIndex], &segments[outgoingSegmentIndex]);
 
   if (!turnInfo.IsSegmentsValid() || turnInfo.m_ingoing->m_segmentRange.IsEmpty())

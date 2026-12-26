@@ -128,6 +128,11 @@ bool PathIsFakeLoop(std::vector<geometry::PointWithAltitude> const & path)
   return path.size() == 2 && path[0] == path[1];
 }
 
+bool IsZeroLengthRealSegment(LoadedPathSegment const & segment)
+{
+  return PathIsFakeLoop(segment.m_path) && !segment.m_segments.empty() && segment.m_segments.front().IsRealSegment();
+}
+
 double CalcRouteDistanceM(std::vector<geometry::PointWithAltitude> const & junctions, uint32_t start, uint32_t end)
 {
   double res = 0.0;
