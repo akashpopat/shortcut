@@ -1017,6 +1017,21 @@ UNIT_TEST(RoadAccess_ConditionalInRegionWithSeveralTimeZones)
   }
 }
 
+// Cuba keeps the summer time (UTC-4) in the winter of 2026/27, a dated change which a POSIX TZ string
+// can't express. The region is not in the table, so the time of the device is used.
+UNIT_TEST(RoadAccess_CubaResidentNow)
+{
+  time_t const t = GetUtcTime(2026, 12, 26, 12, 0);
+  ScopedTimeZone const guard("America/Havana");
+  TEST_EQUAL(GetDeviceUtcOffset(t), -4 * 3600, ());
+  // 09:00 in Havana.
+  TEST_EQUAL(
+      GetConditionalAccess("Cuba", "08:00-10:00", GetUtcTime(2026, 12, 26, 13, 0), true /* routeStartsInRegion */),
+      make_pair(RoadAccess::Type::No, RoadAccess::Confidence::Sure), ());
+  TEST_EQUAL(GetConditionalAccess("Cuba", "08:00-10:00", GetUtcTime(2026, 12, 26, 13, 0)),
+             make_pair(RoadAccess::Type::No, RoadAccess::Confidence::Sure), ());
+}
+
 // Broken Hill (UTC+10:30 in summer) is too small a part of New South Wales (UTC+11 in summer) to get into
 // the table. The route of a resident starts in the region, so the time of the device is used.
 UNIT_TEST(RoadAccess_BrokenHillResident)
@@ -1033,6 +1048,21 @@ UNIT_TEST(RoadAccess_BrokenHillResident)
   ScopedTimeZone const sydney("Australia/Sydney");
   TEST_EQUAL(GetConditionalAccess("Australia_New South Wales", "11:00-13:00", GetUtcTime(2027, 1, 15, 1, 0),
                                   true /* routeStartsInRegion */),
+             make_pair(RoadAccess::Type::No, RoadAccess::Confidence::Sure), ());
+}
+
+// The generator drops a region if the POSIX TZ string of its main zone disagrees with the time zone
+// database in the next years. Then the time zone of the device is used for the region.
+UNIT_TEST(RoadAccess_RegionWithDroppedZoneUsesDeviceTimeZone)
+{
+  TEST(!GetMwmTimeZones("Cuba"), ());
+
+  // The device is in Berlin: 12:00 CET is 06:00 in Havana.
+  ScopedTimeZone const guard("CET-1CEST,M3.5.0,M10.5.0/3");
+  time_t const berlinNoon = GetUtcTime(2026, 12, 26, 11, 0);
+  TEST_EQUAL(GetConditionalAccess("Cuba", "11:00-13:00", berlinNoon),
+             make_pair(RoadAccess::Type::No, RoadAccess::Confidence::Sure), ());
+  TEST_EQUAL(GetConditionalAccess("Cuba", "11:00-13:00", berlinNoon, true /* routeStartsInRegion */),
              make_pair(RoadAccess::Type::No, RoadAccess::Confidence::Sure), ());
 }
 

@@ -3,43 +3,117 @@
 
 Inputs:
   * data/borders/*.poly - borders of mwm regions.
-  * "timezones-now" GeoJSON of https://github.com/evansiroky/timezone-boundary-builder
-    (combined-now.json from timezones-now.geojson.zip): land areas of time zones built from
-    OpenStreetMap data, where zones that keep the same time from now on are merged. Licence: ODbL.
-  * The IANA time zone database (public domain) from the "tzdata" Python package: the last line
-    of a TZif file is the POSIX TZ string with the current rules of the zone.
+  * "timezones-now" GeoJSON of https://github.com/evansiroky/timezone-boundary-builder, release
+    BOUNDARIES_RELEASE (combined-now.json from timezones-now.geojson.zip): land areas of time zones
+    built from OpenStreetMap data, where zones that keep the same time from now on are merged.
+    Licence: ODbL.
+  * The IANA time zone database (public domain) of the system, version TZDATA_VERSION: the last
+    line of a TZif file is the POSIX TZ string with the current rules of the zone.
 
 For every region the script intersects its border with the areas of time zones and writes the zones
 ordered by the area they cover. Zones which cover less than MIN_SHARE of the region are dropped:
-borders of regions are not exact. At most MAX_ZONES zones are written.
+borders of regions are not exact. At most MAX_ZONES zones are written. The router prefers the zone
+of the device for the region where a route starts, so people in a dropped small zone are not hurt.
+
+A POSIX TZ string knows only the current rules of a zone. If a zone has dated changes ahead (like
+America/Havana in 2026: no fall back in November), its string is wrong for some time. So every
+string is compared with its zone in the time zone database hourly for VERIFY_YEARS from now. If they
+differ, the zone is not written. A region whose main zone is not written is left out of the table,
+and the router uses the zone of the device for it.
 
 Usage (takes about 20 minutes):
-  uv run --with shapely --with tzdata tools/python/generate_mwm_time_zones.py \\
+  curl -LO https://github.com/evansiroky/timezone-boundary-builder/releases/download/2026f/timezones-now.geojson.zip
+  unzip timezones-now.geojson.zip
+  uv run --with shapely tools/python/generate_mwm_time_zones.py \\
       data/borders combined-now.json libs/routing/mwm_time_zones.inc [shares_cache.json]
 """
 
+import datetime
 import glob
-import importlib.resources
+import hashlib
+import io
 import json
 import math
 import os
+import struct
+import subprocess
 import sys
+import time
+import zoneinfo
+
+# Pinned versions of the inputs. Update them deliberately together with the generated file.
+TZDATA_VERSION = "2026f"
+BOUNDARIES_RELEASE = "2026f"
 
 MIN_SHARE = 0.01
 MAX_ZONES = 3
+VERIFY_YEARS = 3
 
-# Regions where areas of time zones overlap in the source data, so the order of zones by area is
-# arbitrary. The official time of the country that the region belongs to in countries.txt goes first.
+# Main zones which are not the largest by area. The official time of the country that the region
+# belongs to in countries.txt goes first.
 MAIN_ZONE_OVERRIDES = {
-    "China_Xinjiang": "Asia/Manila",  # Beijing time (UTC+8) is official, UTC+6 is in use too.
+    # Areas of time zones overlap in the source data, so the order of zones by area is arbitrary.
+    # The source data names Beijing time (UTC+8, official; UTC+6 is in use too) "Asia/Manila".
+    "China_Xinjiang": "Asia/Manila",
     "Abkhazia": "Europe/Moscow",  # UTC+3 is used in the region, UTC+4 is the time of Georgia.
+    # The border of the region covers more of Morocco around Melilla than Melilla itself.
+    "Spain_Melilla": "Europe/Madrid",
 }
 
 
+def tzdata_dir():
+    for path in zoneinfo.TZPATH:
+        if os.path.exists(os.path.join(path, "Europe", "Berlin")):
+            return path
+    sys.exit("No system time zone database in %s" % (zoneinfo.TZPATH,))
+
+
+def tzdata_version(path):
+    version_file = os.path.join(path, "+VERSION")
+    if os.path.exists(version_file):
+        with open(version_file) as f:
+            return f.read().strip()
+    zi = os.path.join(path, "tzdata.zi")
+    if os.path.exists(zi):
+        with open(zi) as f:
+            first = f.readline().split()
+            if first[:2] == ["#", "version"]:
+                return first[2]
+    return None
+
+
+def zone_file(tzid):
+    return os.path.join(tzdata_dir(), *tzid.split("/"))
+
+
 def posix_tz(tzid):
-    data = importlib.resources.files("tzdata.zoneinfo").joinpath(*tzid.split("/")).read_bytes()
+    with open(zone_file(tzid), "rb") as f:
+        data = f.read()
     assert data[:4] == b"TZif" and data[4] >= ord("2"), tzid
     return data.rstrip(b"\n").split(b"\n")[-1].decode()
+
+
+def zone_with_rules_only(posix):
+    """A zone which follows |posix| at any time: a TZif file without transitions, only the footer."""
+
+    def block(version):
+        header = b"TZif" + version + b"\0" * 15 + struct.pack(">6l", 0, 0, 0, 0, 1, 4)
+        return header + struct.pack(">lBB", 0, 0, 0) + b"UTC\0"
+
+    data = block(b"2") + block(b"2") + b"\n" + posix.encode() + b"\n"
+    return zoneinfo.ZoneInfo.from_file(io.BytesIO(data), key=posix)
+
+
+def first_mismatch(tzid, posix, begin, end):
+    """@return The first hour in [begin, end) where |posix| gives another UTC offset than |tzid|."""
+    with open(zone_file(tzid), "rb") as f:
+        real = zoneinfo.ZoneInfo.from_file(f, key=tzid)
+    rules = zone_with_rules_only(posix)
+    for t in range(begin, end, 3600):
+        moment = datetime.datetime.fromtimestamp(t, datetime.timezone.utc)
+        if moment.astimezone(real).utcoffset() != moment.astimezone(rules).utcoffset():
+            return moment
+    return None
 
 
 def read_poly(path):
@@ -104,46 +178,121 @@ def calc_shares(borders_dir, tz_geojson):
         shares[os.path.basename(path)[: -len(".poly")]] = sorted(
             ((a / total, tzid) for tzid, a in areas.items()), reverse=True
         )
-    return {"shares": shares, "posix": {tzid: posix_tz(tzid) for tzid in sorted(set(tzids))}}
+    return shares
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def borders_revision(borders_dir):
+    try:
+        return subprocess.check_output(
+            ["git", "log", "-1", "--format=%h (%cs)", "--", "."], cwd=borders_dir, text=True
+        ).strip() or "unknown"
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown"
 
 
 def main():
     borders_dir, tz_geojson, out_path = sys.argv[1:4]
     cache_path = sys.argv[4] if len(sys.argv) > 4 else None
 
+    version = tzdata_version(tzdata_dir())
+    if version != TZDATA_VERSION:
+        sys.exit(
+            "The system time zone database is %s, the script is pinned to %s. Update TZDATA_VERSION "
+            "deliberately or run with tzdata %s." % (version, TZDATA_VERSION, TZDATA_VERSION)
+        )
+
     if cache_path and os.path.exists(cache_path):
         with open(cache_path) as f:
-            data = json.load(f)
+            shares_by_region = json.load(f)["shares"]
     else:
-        data = calc_shares(borders_dir, tz_geojson)
+        shares_by_region = calc_shares(borders_dir, tz_geojson)
         if cache_path:
             with open(cache_path, "w") as f:
-                json.dump(data, f)
+                json.dump({"shares": shares_by_region}, f)
+
+    now = int(time.time()) // 3600 * 3600
+    verify_end = now + VERIFY_YEARS * 366 * 24 * 3600
+    tzids = {tzid for shares in shares_by_region.values() for _, tzid in shares}
+    tzids |= set(MAIN_ZONE_OVERRIDES.values())
+    posix = {tzid: posix_tz(tzid) for tzid in sorted(tzids)}
+    wrong = {}
+    for tzid in sorted(tzids):
+        moment = first_mismatch(tzid, posix[tzid], now, verify_end)
+        if moment:
+            wrong[tzid] = moment
+            print(
+                "WARNING: %s: rules %s are wrong at %s UTC, regions with this zone are not written"
+                % (tzid, posix[tzid], moment.strftime("%Y-%m-%d %H:%M")),
+                file=sys.stderr,
+            )
 
     lines = []
-    for name, shares in sorted(data["shares"].items()):
+    for name, shares in sorted(shares_by_region.items()):
+        override = MAIN_ZONE_OVERRIDES.get(name)
+        if override:
+            shares = [(2.0, override)] + [s for s in shares if s[1] != override]
+
         # Different zones of the source data can have the same rules.
         by_rules = {}
         for share, tzid in shares:
-            rules = data["posix"][tzid]
-            by_rules[rules] = by_rules.get(rules, 0.0) + share
-        main_rules = data["posix"].get(MAIN_ZONE_OVERRIDES.get(name))
-        zones = sorted(by_rules.items(), key=lambda kv: (kv[0] != main_rules, -kv[1], kv[0]))
-        zones = [rules for i, (rules, share) in enumerate(zones) if i == 0 or share >= MIN_SHARE]
+            entry = by_rules.setdefault(posix[tzid], [0.0, []])
+            entry[0] += share
+            entry[1].append(tzid)
+        main_rules = posix[override] if override else None
+        zones = sorted(by_rules.items(), key=lambda kv: (kv[0] != main_rules, -kv[1][0], kv[0]))
+        zones = [(rules, tz) for i, (rules, (share, tz)) in enumerate(zones) if i == 0 or share >= MIN_SHARE]
         if not zones:
             print("No time zone for", name, file=sys.stderr)
             continue
-        assert all('"' not in z and "\\" not in z for z in zones + [name]), name
-        zones = ", ".join('"%s"' % z for z in zones[:MAX_ZONES])
-        lines.append('{"%s", {%s}},\n' % (name, zones))
+        bad = sorted(tzid for tzid in zones[0][1] if tzid in wrong)
+        if bad:
+            print("WARNING: %s is not written because of %s" % (name, ", ".join(bad)), file=sys.stderr)
+            continue
+        # A wrong zone of a smaller part is dropped: the router uses the zone of the device for
+        # people who start a route in the region.
+        for rules, tz in zones[1:]:
+            bad = sorted(tzid for tzid in tz if tzid in wrong)
+            if bad:
+                print("WARNING: %s: zone %s is not written" % (name, ", ".join(bad)), file=sys.stderr)
+        zones = [zones[0]] + [(rules, tz) for rules, tz in zones[1:] if not any(tzid in wrong for tzid in tz)]
+        zones = zones[:MAX_ZONES]
+        assert all('"' not in rules and "\\" not in rules for rules, _ in zones) and '"' not in name, name
+        rules = ", ".join('"%s"' % rules for rules, _ in zones)
+        # The source zone of every string: the largest one if several zones have the same rules.
+        sources = ", ".join(tz[0] for _, tz in zones)
+        lines.append('{"%s", {%s}},  // %s\n' % (name, rules, sources))
 
     with open(out_path, "w") as f:
         f.write(
             "// Time zones of mwm regions as POSIX TZ strings: the zone of the largest part of a region,\n"
-            "// then zones of its other parts. Generated by tools/python/generate_mwm_time_zones.py from\n"
-            "// data/borders, the IANA time zone database (public domain) and time zone boundaries of\n"
-            "// timezone-boundary-builder (OpenStreetMap data, ODbL). Do not edit.\n"
+            "// then zones of its other parts. A comment names the source IANA zone of each string.\n"
+            "// Generated by tools/python/generate_mwm_time_zones.py on %s from:\n"
+            "// - data/borders at commit %s,\n"
+            "// - the IANA time zone database %s (public domain),\n"
+            "// - timezones-now boundaries %s of timezone-boundary-builder (OpenStreetMap data, ODbL),\n"
+            "//   combined-now.json sha256 %s.\n"
+            "// Every string matches its zone in the database hourly till %s. Zones with other rules\n"
+            "// ahead are not written, nor regions whose main zone is such: the zone of the device is used\n"
+            "// for them. Such zones: %s.\n"
+            "// Do not edit.\n"
             "// clang-format off\n"
+            % (
+                time.strftime("%Y-%m-%d", time.gmtime(now)),
+                borders_revision(borders_dir),
+                TZDATA_VERSION,
+                BOUNDARIES_RELEASE,
+                sha256(tz_geojson),
+                time.strftime("%Y-%m-%d", time.gmtime(verify_end)),
+                ", ".join(sorted(wrong)) or "none",
+            )
         )
         f.writelines(lines)
     print(len(lines), "regions written to", out_path)
