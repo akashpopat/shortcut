@@ -68,6 +68,8 @@ double CalcTurnAngle(IRoutingResult const & result, size_t const outgoingSegment
 
 /// \returns the same as CalcTurnAngle(), but the ingoing and the outgoing points are snapped
 /// to the route geometry to not make turns of the mapping noise next to the junction.
+/// Used by PedestrianDirectionsEngine, so for pedestrian routes and walking legs of transit routes.
+double constexpr kPedestrianMaxSnapDistMeters = 15.0;
 double CalcPedestrianTurnAngle(IRoutingResult const & result, size_t const outgoingSegmentIndex,
                                NumMwmIds const & numMwmIds, RoutingSettings const & vehicleSettings);
 
@@ -100,12 +102,14 @@ void CorrectCandidatesSegmentByOutgoing(TurnInfo const & turnInfo, Segment const
  * \param outgoingSegmentIndex index in |segments|. Junction point noticed above is the first point
  * of |outgoingSegmentIndex| segment in |result.GetSegments()|.
  * \param maxPointsCount maximum number between the returned point and junction point.
- * \param maxDistMeters maximum distance between the returned point and junction point.
+ * \param maxDistMeters maximum distance between the returned point and junction point
+ * (unless snapping with |maxSnapDistMeters| applies, see below).
  * \param forward is direction of moving along the route to calculate the returned point.
  * If forward == true the direction is to route finish. If forward == false the direction is to route start.
- * \param maxSnapDistMeters if the geometry edge which overshoots the limits ends not farther than
- * |maxSnapDistMeters| from the junction (along the route), its end is returned instead of the point
- * at the limit. If the edge is longer, the point on it in |maxSnapDistMeters| from the junction is returned.
+ * \param maxSnapDistMeters if the geometry edge which overshoots the distance or the time limit ends not
+ * farther than |maxSnapDistMeters| from the junction (along the route), its end is returned instead of the
+ * point at the limit. If it ends farther, the point on it in |maxSnapDistMeters| from the junction is returned
+ * (or the point at the limit, if that one is farther). The snapping overrides both limits.
  * Zero means no snapping: the returned point is exactly at the limit.
  * \return an ingoing or outgoing point for a turn calculation.
  */

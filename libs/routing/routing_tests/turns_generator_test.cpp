@@ -555,7 +555,8 @@ UNIT_TEST(PedestrianTurnAngle_RealTurns)
              PedestrianDirection::TurnLeft, ());
 
   // A common mapping: the way goes straight for several meters behind the junction node and only
-  // then bends by 45 degrees. A point in 5 meters from the junction gives 8.5 degrees only.
+  // then bends by 45 degrees. Without snapping the outgoing point is at the 3 seconds limit (4.17 m)
+  // on the straight part, which gives almost no angle.
   TEST_EQUAL(GetPedestrianDirection(
                  MakePedestrianSegments(junction, {{-30.0, 0.0}}, {{4.0, 0.0}, {4.0 + 20.0 * kCos45, 20.0 * kCos45}})),
              PedestrianDirection::TurnLeft, ());
@@ -572,7 +573,7 @@ UNIT_TEST(PedestrianTurnAngle_RealTurns)
 // See GetPointForTurnOnSparseGeometry test.
 UNIT_TEST(GetPointForTurnSnapsNotFartherThanLimit)
 {
-  double constexpr kMaxSnapDistM = 15.0;
+  double constexpr kMaxSnapDistM = kPedestrianMaxSnapDistMeters;
   double constexpr kEpsM = 0.2;
 
   m2::PointD const junction = mercator::FromLatLon(0.0, 0.0);

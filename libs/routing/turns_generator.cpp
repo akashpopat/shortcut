@@ -308,11 +308,9 @@ double CalcPedestrianTurnAngle(IRoutingResult const & result, size_t const outgo
   // pedestrian turn threshold is 10 degrees. If these points were exactly at the limits, a lateral offset
   // less than a meter next to the junction (a crossing or a kerb node, a jog between two ways) would become
   // a turn, and a real bend a few meters behind the junction would be lost. So the points are snapped
-  // to the route geometry, but not farther than this distance to not accumulate the curvature far from
+  // to the route geometry, but not farther than kPedestrianMaxSnapDistMeters to not accumulate the curvature far from
   // the junction.
-  double constexpr kMaxSnapDistMeters = 15.0;
-
-  return CalcTurnAngle(result, outgoingSegmentIndex, numMwmIds, vehicleSettings, kMaxSnapDistMeters);
+  return CalcTurnAngle(result, outgoingSegmentIndex, numMwmIds, vehicleSettings, kPedestrianMaxSnapDistMeters);
 }
 
 void CorrectCandidatesSegmentByOutgoing(TurnInfo const & turnInfo, Segment const & firstOutgoingSeg,
