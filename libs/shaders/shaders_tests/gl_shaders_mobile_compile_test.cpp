@@ -13,6 +13,7 @@
 #include <QtCore/QDebug>
 #include <QtCore/QDir>
 #include <QtCore/QProcess>
+#include <QtCore/QStandardPaths>
 #include <QtCore/QTemporaryFile>
 #include <QtCore/QTextStream>
 
@@ -25,6 +26,7 @@
 #include <vector>
 
 std::string const kCompilersDir = "shaders_compiler";
+char const * const kGlslangValidator = "glslangValidator";
 
 #if defined(OMIM_OS_MAC)
 std::string const kMaliCompilerOpenGLES3Dir = "macos/mali_compiler_es3";
@@ -119,7 +121,7 @@ void TestShaders(dp::ApiVersion apiVersion, std::string const & defines, QString
     {
       // Use desktop shader version for Linux
 #ifdef OMIM_OS_LINUX
-      if (glslCompiler.contains(kCompilerOpenGLES.c_str()))
+      if (glslCompiler.endsWith(kGlslangValidator))
         fullSrc = std::string(gpu::GL3_SHADER_VERSION) + defines + src.second;
       else
 #endif
@@ -135,12 +137,21 @@ void TestShaders(dp::ApiVersion apiVersion, std::string const & defines, QString
   }
 }
 
-std::string GetCompilerPath(std::string const & compilerName)
+// The compilers are not part of the repository, see "shaders_tests" in docs/UNIT_TESTING.md.
+// Returns an empty string if there is no |compilerName| in the "shaders_compiler" directory of the working directory.
+std::string FindBundledCompiler(std::string const & compilerName)
 {
-  Platform & platform = GetPlatform();
-  std::string compilerPath = base::JoinPath(kCompilersDir, compilerName);
-  TEST(platform.IsFileExistsByFullPath(compilerPath), (kCompilersDir, "should present in executable dir"));
-  return compilerPath;
+  std::string const compilerPath = base::JoinPath(kCompilersDir, compilerName);
+  return Platform::IsFileExistsByFullPath(compilerPath) ? compilerPath : std::string();
+}
+
+// Returns an empty string if glslangValidator is neither in the "shaders_compiler" directory nor in PATH.
+std::string FindGlslangValidator()
+{
+  std::string const bundled = FindBundledCompiler(kCompilerOpenGLES);
+  if (!bundled.empty())
+    return bundled;
+  return QStandardPaths::findExecutable(kGlslangValidator).toStdString();
 }
 }  // namespace
 
@@ -170,12 +181,20 @@ void CompileShaders(CompilerData const & compiler, std::string const & additiona
 
 UNIT_TEST(MobileCompileShaders_Test)
 {
+  std::string const compiler = FindGlslangValidator();
+  if (compiler.empty())
+  {
+    LOG(LWARNING, ("Test is skipped:", kGlslangValidator, "is found neither in PATH nor in", kCompilersDir,
+                   "of the working directory. See docs/UNIT_TESTING.md."));
+    return;
+  }
+  LOG(LINFO, ("Compiling shaders with", compiler));
+
   base::DelayedThreadPool workerThread(6 /* threadsCount */);
 
-  workerThread.Push([] { CompileShaders({dp::ApiVersion::OpenGLES3, GetCompilerPath(kCompilerOpenGLES)}); });
+  workerThread.Push([&compiler] { CompileShaders({dp::ApiVersion::OpenGLES3, compiler}); });
 
-  workerThread.Push([]
-  { CompileShaders({dp::ApiVersion::OpenGLES3, GetCompilerPath(kCompilerOpenGLES)}, "#define ENABLE_VTF\n"); });
+  workerThread.Push([&compiler] { CompileShaders({dp::ApiVersion::OpenGLES3, compiler}, "#define ENABLE_VTF\n"); });
 
   workerThread.Shutdown(base::DelayedThreadPool::Exit::ExecPending);
 }
@@ -233,6 +252,14 @@ void MaliCompileShaders(MaliCompilerData const & compiler, MaliDriverSet const &
 
 UNIT_TEST(MALI_MobileCompileShaders_Test)
 {
+  std::string const maliCompiler = FindBundledCompiler(kCompilerMaliOpenGLES3);
+  if (maliCompiler.empty())
+  {
+    LOG(LWARNING, ("Test is skipped: there is no Mali offline compiler", kCompilerMaliOpenGLES3, "in", kCompilersDir,
+                   "of the working directory. See docs/UNIT_TESTING.md."));
+    return;
+  }
+
 #if defined(OMIM_OS_MAC)
   std::vector<MaliDriverSet> const driversES2old = {{"Mali-400_r4p0-00rel1",
                                                      {{"Mali-200", "r0p1", true},
@@ -440,8 +467,9 @@ UNIT_TEST(MALI_MobileCompileShaders_Test)
                                                 {"Mali-470", "r0p1", true}}}};
   driversES2new.insert(driversES2new.end(), driversES3new.begin(), driversES3new.end());
 
-  std::vector<MaliCompilerData> const compilers = {{dp::ApiVersion::OpenGLES3, GetCompilerPath(kCompilerMaliOpenGLES3),
-                                                    GetCompilerPath(kMaliCompilerOpenGLES3Dir), driversES3new}};
+  std::vector<MaliCompilerData> const compilers = {{dp::ApiVersion::OpenGLES3, maliCompiler,
+                                                    base::JoinPath(kCompilersDir, kMaliCompilerOpenGLES3Dir),
+                                                    driversES3new}};
 
   base::DelayedThreadPool workerThread(16 /* threadsCount */);
   uint32_t counter = 0;
