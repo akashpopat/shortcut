@@ -14,6 +14,9 @@ time_t GetUnixtimeByDate(uint16_t year, Month month, uint8_t monthDay, uint8_t h
   t.tm_mday = monthDay;
   t.tm_hour = hours;
   t.tm_min = minutes;
+  // Let mktime() find out if DST is in effect at this local time. Zero-initialized tm_isdst means
+  // "standard time", which shifts summer dates by an hour in time zones with DST.
+  t.tm_isdst = -1;
   return std::mktime(&t);
 }
 
@@ -29,6 +32,7 @@ time_t GetUnixtimeByWeekday(uint16_t year, Month month, Weekday weekday, uint8_t
     t.tm_wday = static_cast<int>(weekday) - 1;
     t.tm_hour = hours;
     t.tm_min = minutes;
+    t.tm_isdst = -1;  // See GetUnixtimeByDate().
     return std::mktime(&t);
   };
 

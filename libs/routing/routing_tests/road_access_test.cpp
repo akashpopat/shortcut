@@ -10,6 +10,10 @@
 #include "coding/reader.hpp"
 #include "coding/writer.hpp"
 
+#include "std/target_os.hpp"
+
+#include <cstdlib>
+#include <ctime>
 #include <string>
 #include <vector>
 
@@ -688,4 +692,59 @@ UNIT_TEST(RoadAccess_WayBlockedWhenStartButOpenWhenReach)
   expectedEdges = {};
   TestTopologyGraph(graph, 0 /* from */, 5 /* to */, false /* pathFound */, expectedWeight, expectedEdges);
 }
+
+#ifndef OMIM_OS_WINDOWS
+/// Sets the process time zone for a scope and restores the previous one afterwards.
+struct ScopedTimeZone
+{
+  explicit ScopedTimeZone(char const * tz)
+  {
+    if (char const * const oldTz = getenv("TZ"))
+    {
+      m_wasSet = true;
+      m_oldTz = oldTz;
+    }
+    setenv("TZ", tz, 1 /* overwrite */);
+    tzset();
+  }
+
+  ~ScopedTimeZone()
+  {
+    if (m_wasSet)
+      setenv("TZ", m_oldTz.c_str(), 1 /* overwrite */);
+    else
+      unsetenv("TZ");
+    tzset();
+  }
+
+  bool m_wasSet = false;
+  string m_oldTz;
+};
+
+// Tests above are written in local time. CI runs in UTC, so check here in a time zone with DST that
+// test timestamps have the requested local hour both in winter and in summer.
+UNIT_TEST(RoadAccess_TestTimestampsRespectDst)
+{
+  // POSIX rule for Central European Time, does not need tzdata.
+  ScopedTimeZone const guard("CET-1CEST,M3.5.0,M10.5.0/3");
+
+  auto const checkLocalTime = [](time_t timestamp, int expectedHour, int expectedMinute)
+  {
+    tm local{};
+    localtime_r(&timestamp, &local);
+    TEST_EQUAL(local.tm_hour, expectedHour, (timestamp));
+    TEST_EQUAL(local.tm_min, expectedMinute, (timestamp));
+  };
+
+  checkLocalTime(GetUnixtimeByDate(2020, Month::Jan, 15, 12 /* hh */, 30 /* mm */), 12, 30);
+  checkLocalTime(GetUnixtimeByDate(2020, Month::Jul, 15, 12 /* hh */, 30 /* mm */), 12, 30);
+  checkLocalTime(GetUnixtimeByWeekday(2020, Month::Jan, Weekday::Monday, 10 /* hh */, 50 /* mm */), 10, 50);
+  checkLocalTime(GetUnixtimeByWeekday(2020, Month::Apr, Weekday::Monday, 10 /* hh */, 50 /* mm */), 10, 50);
+
+  // "10:00 - 13:00" is evaluated in local time: 12:50 is inside and 13:50 is outside in summer too.
+  osmoh::OpeningHours const oh("10:00 - 13:00");
+  TEST(oh.IsOpen(GetUnixtimeByDate(2020, Month::Jul, 15, 12 /* hh */, 50 /* mm */)), ());
+  TEST(oh.IsClosed(GetUnixtimeByDate(2020, Month::Jul, 15, 13 /* hh */, 50 /* mm */)), ());
+}
+#endif  // OMIM_OS_WINDOWS
 }  // namespace road_access_test
