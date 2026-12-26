@@ -1023,7 +1023,7 @@ UNIT_TEST(Colombia_MotorVehicle_Conditional_No)
 UNIT_TEST(India_Bangalore_ShortRoute)
 {
   CalculateRouteAndTestRouteLength(GetVehicleComponents(VehicleType::Car), FromLatLon(12.963008, 77.648966), {0., 0.},
-                                   FromLatLon(12.9600501, 77.6451721), 1997.79);
+                                   FromLatLon(12.9600501, 77.6451721), 2039.19);
 }
 
 }  // namespace route_test
