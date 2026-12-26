@@ -143,7 +143,9 @@ private:
   RouterResultCode AdjustRoute(Checkpoints const & checkpoints, m2::PointD const & startDirection,
                                RouterDelegate const & delegate, Route & route);
 
-  std::unique_ptr<WorldGraph> MakeWorldGraph();
+  /// @param startPoint Start of the route if it is known: access:conditional of roads in its mwm
+  /// prefers the time zone of the device, see RoadAccess::SetTimeZones().
+  std::unique_ptr<WorldGraph> MakeWorldGraph(m2::PointD const * startPoint = nullptr);
 
   using EdgeProjectionT = IRoadGraph::EdgeProjectionT;
   class PointsOnEdgesSnapping

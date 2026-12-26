@@ -153,7 +153,13 @@ public:
   /// Sets time zones of the mwm region. access:conditional is written in the local time of a road,
   /// so it is checked in the time zone of the region, not in the time zone of the device.
   /// If |timeZones| is nullptr (unknown region), the time zone of the device is used.
-  void SetTimeZones(MwmTimeZones const * timeZones) { m_timeZones = timeZones; }
+  /// |routeStartsInRegion|: the route starts in this region, so most likely the device is there.
+  /// Then the time zone of the device is preferred, see GetTimeZone().
+  void SetTimeZones(MwmTimeZones const * timeZones, bool routeStartsInRegion = false)
+  {
+    m_timeZones = timeZones;
+    m_routeStartsInRegion = routeStartsInRegion;
+  }
 
 private:
   // When we check access:conditional, we check such interval in fact:
@@ -169,6 +175,7 @@ private:
                                                                      TimeZone const * timeZone);
 
   /// @return Time zone of the region at |momentInTime|, nullptr for the time zone of the device.
+  /// Zones are compared by their UTC offsets at |momentInTime|, not at the current time.
   TimeZone const * GetTimeZone(time_t momentInTime) const;
 
   std::pair<Type, Confidence> GetAccess(uint32_t featureId, double weight) const;
@@ -176,6 +183,7 @@ private:
 
   std::function<time_t()> m_currentTimeGetter;
   MwmTimeZones const * m_timeZones = nullptr;
+  bool m_routeStartsInRegion = false;
 
   // If segmentIdx of a key in this map is 0, it means the
   // entire feature has the corresponding access type.

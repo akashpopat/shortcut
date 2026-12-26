@@ -9,6 +9,7 @@
 #include "routing_common/vehicle_model.hpp"
 
 #include <memory>
+#include <string>
 #include <vector>
 
 class MwmValue;
@@ -32,10 +33,13 @@ public:
   static std::unique_ptr<IndexGraphLoader> Create(VehicleType vehicleType, bool loadAltitudes,
                                                   std::shared_ptr<VehicleModelFactoryInterface> vehicleModelFactory,
                                                   std::shared_ptr<EdgeEstimator> estimator, MwmDataSource & dataSource,
-                                                  RoutingOptions routingOptions = {}, TimeGetterT timeGetter = {});
+                                                  RoutingOptions routingOptions = {}, TimeGetterT timeGetter = {},
+                                                  std::string startMwmName = {});
 };
 
-void DeserializeIndexGraph(MwmValue const & mwmValue, VehicleType vehicleType, IndexGraph & graph);
+/// @param routeStartsInMwm The route starts in this mwm, see RoadAccess::SetTimeZones().
+void DeserializeIndexGraph(MwmValue const & mwmValue, VehicleType vehicleType, IndexGraph & graph,
+                           bool routeStartsInMwm = false);
 
 uint32_t DeserializeIndexGraphNumRoads(MwmValue const & mwmValue, VehicleType vehicleType);
 

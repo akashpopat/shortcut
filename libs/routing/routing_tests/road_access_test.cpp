@@ -895,8 +895,9 @@ UNIT_TEST(TimeZone_OfMwm)
 }
 
 /// @return Access to a road with "access:conditional = no @ (|openingHours|)" in the region |mwmName| at |utc|.
+/// @param routeStartsInRegion The route starts in |mwmName|, like a route from the position of the user who is there.
 pair<RoadAccess::Type, RoadAccess::Confidence> GetConditionalAccess(char const * mwmName, char const * openingHours,
-                                                                    time_t utc)
+                                                                    time_t utc, bool routeStartsInRegion = false)
 {
   uint32_t constexpr kFeatureId = 1;
 
@@ -907,7 +908,7 @@ pair<RoadAccess::Type, RoadAccess::Confidence> GetConditionalAccess(char const *
   RoadAccess roadAccess;
   roadAccess.SetAccessConditional(std::move(wayToAccessConditional), {});
   roadAccess.SetCurrentTimeGetter([utc] { return utc; });
-  roadAccess.SetTimeZones(mwmName ? GetMwmTimeZones(mwmName) : nullptr);
+  roadAccess.SetTimeZones(mwmName ? GetMwmTimeZones(mwmName) : nullptr, routeStartsInRegion);
   return roadAccess.GetAccess(kFeatureId, RouteWeight(0.0 /* weight */));
 }
 
@@ -1014,6 +1015,36 @@ UNIT_TEST(RoadAccess_ConditionalInRegionWithSeveralTimeZones)
     TEST_EQUAL(GetConditionalAccess("US_Idaho_North", kNoon, pacificNoonSummer), closedSure, ());
     TEST_EQUAL(GetConditionalAccess("US_Idaho_North", kNoon, pacificNoonWinter + 3 * 3600), open, ());
   }
+}
+
+// Broken Hill (UTC+10:30 in summer) is too small a part of New South Wales (UTC+11 in summer) to get into
+// the table. The route of a resident starts in the region, so the time of the device is used.
+UNIT_TEST(RoadAccess_BrokenHillResident)
+{
+  ScopedTimeZone const guard("Australia/Broken_Hill");
+  // 13:45 in Broken Hill, 14:15 in Sydney: the condition is checked at 12:45 and 14:45 local time.
+  TEST_EQUAL(GetConditionalAccess("Australia_New South Wales", "11:00-13:00", GetUtcTime(2027, 1, 15, 3, 15),
+                                  true /* routeStartsInRegion */),
+             make_pair(RoadAccess::Type::No, RoadAccess::Confidence::Maybe), ());
+  // A route which starts elsewhere uses the time of the largest part of the region: 13:15 and 15:15.
+  TEST_EQUAL(GetConditionalAccess("Australia_New South Wales", "11:00-13:00", GetUtcTime(2027, 1, 15, 3, 15)),
+             make_pair(RoadAccess::Type::Yes, RoadAccess::Confidence::Sure), ());
+  // Nothing changes when the time of the device is the time of the region.
+  ScopedTimeZone const sydney("Australia/Sydney");
+  TEST_EQUAL(GetConditionalAccess("Australia_New South Wales", "11:00-13:00", GetUtcTime(2027, 1, 15, 1, 0),
+                                  true /* routeStartsInRegion */),
+             make_pair(RoadAccess::Type::No, RoadAccess::Confidence::Sure), ());
+}
+
+// A route which starts in a region split between zones: the zone of the device is used if it is one of
+// the zones of the region, as for a route from elsewhere.
+UNIT_TEST(RoadAccess_RouteStartsInSplitRegion)
+{
+  ScopedTimeZone const guard("PST8PDT,M3.2.0,M11.1.0");
+  // 12:00 in the Pacific time.
+  TEST_EQUAL(GetConditionalAccess("US_Idaho_North", "11:00-13:00", GetUtcTime(2020, 1, 15, 20, 0),
+                                  true /* routeStartsInRegion */),
+             make_pair(RoadAccess::Type::No, RoadAccess::Confidence::Sure), ());
 }
 #endif  // OMIM_OS_WINDOWS
 }  // namespace road_access_test
