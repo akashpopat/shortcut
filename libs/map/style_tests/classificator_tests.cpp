@@ -167,12 +167,15 @@ string CombineArrT(base::StringIL const & arrT)
 
 void CheckPriority(vector<base::StringIL> const & arrT, vector<size_t> const & arrI, drule::TypeT ruleType)
 {
-  Classificator const & c = classif();
   vector<vector<uint32_t>> types;
   vector<vector<string>> typesInfo;
 
   styles::RunForEveryMapStyle([&](MapStyle)
   {
+    // Each map style has its own classificator and only the one of the current style is loaded,
+    // so it should not be taken before switching the style.
+    Classificator const & c = classif();
+
     types.clear();
     typesInfo.clear();
 
