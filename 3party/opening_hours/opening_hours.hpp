@@ -703,7 +703,7 @@ enum class RuleState
 };
 
 /// Converts a timestamp to the broken-down local time of some time zone.
-/// tm_year, tm_mon, tm_mday, tm_hour, tm_min and tm_wday must be set.
+/// tm_year, tm_mon, tm_mday, tm_hour, tm_min, tm_wday and tm_yday must be set (tm_yday is used for week numbers).
 using TLocalTimeFn = std::function<std::tm(time_t)>;
 
 class OpeningHours
