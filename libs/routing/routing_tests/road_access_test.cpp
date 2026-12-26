@@ -1040,6 +1040,54 @@ UNIT_TEST(RoadAccess_RegionWithDroppedZoneUsesDeviceTimeZone)
              make_pair(RoadAccess::Type::No, RoadAccess::Confidence::Sure), ());
 }
 
+// Broken Hill (UTC+10:30 in summer) is a small part of New South Wales (UTC+11 in summer), but the
+// table lists its zone, so people there get their own time.
+UNIT_TEST(RoadAccess_BrokenHillResident)
+{
+  time_t const t = GetUtcTime(2027, 1, 15, 3, 15);
+  {
+    ScopedTimeZone const guard("Australia/Broken_Hill");
+    // 13:45 in Broken Hill: the condition is checked at 12:45 and 14:45.
+    TEST_EQUAL(GetConditionalAccess("Australia_New South Wales", "11:00-13:00", t),
+               make_pair(RoadAccess::Type::No, RoadAccess::Confidence::Maybe), ());
+  }
+  {
+    // 14:15 in Sydney: the condition is checked at 13:15 and 15:15.
+    ScopedTimeZone const guard("Australia/Sydney");
+    TEST_EQUAL(GetConditionalAccess("Australia_New South Wales", "11:00-13:00", t),
+               make_pair(RoadAccess::Type::Yes, RoadAccess::Confidence::Sure), ());
+    // 12:00 in Sydney.
+    TEST_EQUAL(GetConditionalAccess("Australia_New South Wales", "11:00-13:00", GetUtcTime(2027, 1, 15, 1, 0)),
+               make_pair(RoadAccess::Type::No, RoadAccess::Confidence::Sure), ());
+  }
+  {
+    // A device far away gets the time of the largest part of the region: Sydney.
+    ScopedTimeZone const guard("CET-1CEST,M3.5.0,M10.5.0/3");
+    TEST_EQUAL(GetConditionalAccess("Australia_New South Wales", "11:00-13:00", t),
+               make_pair(RoadAccess::Type::Yes, RoadAccess::Confidence::Sure), ());
+  }
+}
+
+// Small inhabited zones are in the table whatever their area.
+UNIT_TEST(TimeZone_OfMwmSmallZones)
+{
+  time_t const winter = GetUtcTime(2027, 1, 15, 12, 0);
+  auto const hasZone = [winter](char const * mwmName, int32_t offset)
+  {
+    auto const * zones = GetMwmTimeZones(mwmName);
+    TEST(zones, (mwmName));
+    for (auto const & zone : zones->m_other)
+      if (zone && zone->GetUtcOffset(winter) == offset)
+        return true;
+    return false;
+  };
+  TEST(hasZone("Australia_New South Wales", 10 * 3600 + 1800), ());  // Broken Hill, ACDT.
+  TEST(hasZone("Australia_New South Wales", 11 * 3600), ());         // Lord Howe Island.
+  TEST(hasZone("Australia_New South Wales", 12 * 3600), ());         // Norfolk Island.
+  TEST(hasZone("US_Alabama_Montgomery", -5 * 3600), ());             // Phenix City, EST.
+  TEST(hasZone("Canada_Nunavut_South", -5 * 3600), ());              // Coral Harbour, EST.
+}
+
 // Planning a trip abroad (#329): the device keeps the time of home, the road is in another region with
 // one zone. The time of the region is used even if the route starts there.
 UNIT_TEST(RoadAccess_PlanningTripAbroad)

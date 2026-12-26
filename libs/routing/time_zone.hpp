@@ -63,8 +63,8 @@ struct MwmTimeZones
 {
   /// Zone which covers the largest part of the region.
   TimeZone m_main;
-  /// Zone of some other part if the region is split between zones.
-  std::optional<TimeZone> m_other[2];
+  /// Zones of other parts if the region is split between zones.
+  std::optional<TimeZone> m_other[3];
 };
 
 /// @return Time zones of the region with the mwm (country file) name |mwmName|,

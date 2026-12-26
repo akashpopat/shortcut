@@ -149,7 +149,7 @@ struct MwmZonesRecord
 {
   char const * m_mwmName;
   /// POSIX TZ strings: of the largest part of the region first, then of other parts if any.
-  char const * m_zones[3];
+  char const * m_zones[4];
 };
 
 MwmZonesRecord constexpr kMwmTimeZones[] = {

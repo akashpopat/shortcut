@@ -5,9 +5,9 @@
 // - the IANA time zone database 2026f (public domain),
 // - timezones-now boundaries 2026f of timezone-boundary-builder (OpenStreetMap data, ODbL),
 //   combined-now.json sha256 610d90777a46becb9ba23fe210bf1ad3f5fce0ac3f5573756dac43426cfe4004.
-// Every string matches its zone in the database hourly till 2029-12-28. Zones with other rules
-// ahead are not written, nor regions whose main zone is such: the zone of the device is used
-// for them. Such zones: America/Havana.
+// Every string matches its zone in the database hourly till 2029-12-28. Regions with a zone which
+// has other rules ahead are not written, the zone of the device is used for them. Such
+// zones: America/Havana.
 // Do not edit.
 // clang-format off
 {"Abkhazia", {"MSK-3", "<+04>-4"}},  // Europe/Moscow, Asia/Dubai
@@ -32,7 +32,7 @@
 {"Armenia", {"<+04>-4"}},  // Asia/Dubai
 {"Australia_Brisbane", {"AEST-10"}},  // Australia/Brisbane
 {"Australia_Melbourne", {"AEST-10AEDT,M10.1.0,M4.1.0/3"}},  // Australia/Sydney
-{"Australia_New South Wales", {"AEST-10AEDT,M10.1.0,M4.1.0/3"}},  // Australia/Sydney
+{"Australia_New South Wales", {"AEST-10AEDT,M10.1.0,M4.1.0/3", "ACST-9:30ACDT,M10.1.0,M4.1.0/3", "<+1030>-10:30<+11>-11,M10.1.0,M4.1.0", "<+11>-11<+12>,M10.1.0,M4.1.0/3"}},  // Australia/Sydney, Australia/Broken_Hill, Australia/Lord_Howe, Pacific/Norfolk
 {"Australia_Northern Territory", {"ACST-9:30"}},  // Australia/Darwin
 {"Australia_Queensland", {"AEST-10"}},  // Australia/Brisbane
 {"Australia_South Australia", {"ACST-9:30ACDT,M10.1.0,M4.1.0/3"}},  // Australia/Adelaide
@@ -143,7 +143,7 @@
 {"Canada_Nova Scotia_Halifax", {"AST4ADT,M3.2.0,M11.1.0"}},  // America/Halifax
 {"Canada_Nova Scotia_Sydney", {"AST4ADT,M3.2.0,M11.1.0", "NST3:30NDT,M3.2.0,M11.1.0"}},  // America/Halifax, America/St_Johns
 {"Canada_Nunavut_North", {"MST7MDT,M3.2.0,M11.1.0", "CST6CDT,M3.2.0,M11.1.0", "EST5EDT,M3.2.0,M11.1.0"}},  // America/Denver, America/Chicago, America/New_York
-{"Canada_Nunavut_South", {"EST5EDT,M3.2.0,M11.1.0", "CST6CDT,M3.2.0,M11.1.0", "MST7MDT,M3.2.0,M11.1.0"}},  // America/New_York, America/Chicago, America/Denver
+{"Canada_Nunavut_South", {"EST5EDT,M3.2.0,M11.1.0", "CST6CDT,M3.2.0,M11.1.0", "MST7MDT,M3.2.0,M11.1.0", "EST5"}},  // America/New_York, America/Chicago, America/Denver, America/Coral_Harbour
 {"Canada_Ontario_Bame", {"EST5EDT,M3.2.0,M11.1.0"}},  // America/New_York
 {"Canada_Ontario_Kingston", {"EST5EDT,M3.2.0,M11.1.0"}},  // America/New_York
 {"Canada_Ontario_London", {"EST5EDT,M3.2.0,M11.1.0"}},  // America/New_York
@@ -975,7 +975,7 @@
 {"UK_Scotland_South", {"GMT0BST,M3.5.0/1,M10.5.0"}},  // Europe/London
 {"UK_Wales", {"GMT0BST,M3.5.0/1,M10.5.0"}},  // Europe/London
 {"US_Alabama_Birmingham", {"CST6CDT,M3.2.0,M11.1.0"}},  // America/Chicago
-{"US_Alabama_Montgomery", {"CST6CDT,M3.2.0,M11.1.0"}},  // America/Chicago
+{"US_Alabama_Montgomery", {"CST6CDT,M3.2.0,M11.1.0", "EST5EDT,M3.2.0,M11.1.0"}},  // America/Chicago, America/New_York
 {"US_Alaska", {"AKST9AKDT,M3.2.0,M11.1.0", "HST10HDT,M3.2.0,M11.1.0"}},  // America/Anchorage, America/Adak
 {"US_Arizona_Flagstaff", {"MST7", "MST7MDT,M3.2.0,M11.1.0"}},  // America/Phoenix, America/Denver
 {"US_Arizona_Phoenix", {"MST7"}},  // America/Phoenix

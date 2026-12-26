@@ -12,14 +12,16 @@ Inputs:
 
 For every region the script intersects its border with the areas of time zones and writes the zones
 ordered by the area they cover. Zones which cover less than MIN_SHARE of the region are dropped:
-borders of regions are not exact. At most MAX_ZONES zones are written. The router prefers the zone
-of the device for the region where a route starts, so people in a dropped small zone are not hurt.
+borders of regions are not exact. At most MAX_ZONES zones are written. Inhabited small zones listed
+in EXTRA_ZONES are written in addition, whatever their area, so the router finds the zone of the
+device among the zones of the region for people who live there (see RoadAccess::GetTimeZone()).
 
 A POSIX TZ string knows only the current rules of a zone. If a zone has dated changes ahead (like
 America/Havana in 2026: no fall back in November), its string is wrong for some time. So every
 string is compared with its zone in the time zone database hourly for VERIFY_YEARS from now. If they
-differ, the zone is not written. A region whose main zone is not written is left out of the table,
-and the router uses the zone of the device for it.
+differ, the region is left out of the table and the router uses the zone of the device for it, as
+before roads got time zones. Dropping only a wrong small zone would give its residents the time of
+the main zone.
 
 Usage (takes about 20 minutes):
   curl -LO https://github.com/evansiroky/timezone-boundary-builder/releases/download/2026f/timezones-now.geojson.zip
@@ -47,6 +49,8 @@ BOUNDARIES_RELEASE = "2026f"
 
 MIN_SHARE = 0.01
 MAX_ZONES = 3
+# Size of MwmZonesRecord::m_zones in libs/routing/time_zone.cpp.
+MAX_ZONES_WITH_EXTRA = 4
 VERIFY_YEARS = 3
 
 # Main zones which are not the largest by area. The official time of the country that the region
@@ -58,6 +62,21 @@ MAIN_ZONE_OVERRIDES = {
     "Abkhazia": "Europe/Moscow",  # UTC+3 is used in the region, UTC+4 is the time of Georgia.
     # The border of the region covers more of Morocco around Melilla than Melilla itself.
     "Spain_Melilla": "Europe/Madrid",
+}
+
+
+# Inhabited parts of regions with their own time which are too small for MIN_SHARE or don't fit into
+# MAX_ZONES. Each is checked in the source data (the zone of the source data is in the comment).
+EXTRA_ZONES = {
+    "Australia_New South Wales": [
+        "Australia/Broken_Hill",  # Broken Hill and the far west, ACST/ACDT (Australia/Adelaide, 0.9%).
+        "Australia/Lord_Howe",  # Lord Howe Island, UTC+10:30/+11 (0.5%).
+        "Pacific/Norfolk",  # Norfolk Island is inside the border of the region, UTC+11/+12 (0.4%).
+    ],
+    # Phenix City and around keep Eastern time (America/New_York, 0.8%).
+    "US_Alabama_Montgomery": ["America/New_York"],
+    # Southampton Island (Coral Harbour) keeps EST all year (America/Lima, 5.2%, the 4th zone).
+    "Canada_Nunavut_South": ["America/Coral_Harbour"],
 }
 
 
@@ -222,6 +241,7 @@ def main():
     verify_end = now + VERIFY_YEARS * 366 * 24 * 3600
     tzids = {tzid for shares in shares_by_region.values() for _, tzid in shares}
     tzids |= set(MAIN_ZONE_OVERRIDES.values())
+    tzids |= {tzid for extra in EXTRA_ZONES.values() for tzid in extra}
     posix = {tzid: posix_tz(tzid) for tzid in sorted(tzids)}
     wrong = {}
     for tzid in sorted(tzids):
@@ -252,18 +272,16 @@ def main():
         if not zones:
             print("No time zone for", name, file=sys.stderr)
             continue
-        bad = sorted(tzid for tzid in zones[0][1] if tzid in wrong)
+        zones = zones[:MAX_ZONES]
+        for tzid in EXTRA_ZONES.get(name, []):
+            rules = posix[tzid]
+            if all(rules != r for r, _ in zones):
+                zones.append((rules, [tzid]))
+        assert len(zones) <= MAX_ZONES_WITH_EXTRA, name
+        bad = sorted(tzid for _, tz in zones for tzid in tz if tzid in wrong)
         if bad:
             print("WARNING: %s is not written because of %s" % (name, ", ".join(bad)), file=sys.stderr)
             continue
-        # A wrong zone of a smaller part is dropped: the router uses the zone of the device for
-        # people who start a route in the region.
-        for rules, tz in zones[1:]:
-            bad = sorted(tzid for tzid in tz if tzid in wrong)
-            if bad:
-                print("WARNING: %s: zone %s is not written" % (name, ", ".join(bad)), file=sys.stderr)
-        zones = [zones[0]] + [(rules, tz) for rules, tz in zones[1:] if not any(tzid in wrong for tzid in tz)]
-        zones = zones[:MAX_ZONES]
         assert all('"' not in rules and "\\" not in rules for rules, _ in zones) and '"' not in name, name
         rules = ", ".join('"%s"' % rules for rules, _ in zones)
         # The source zone of every string: the largest one if several zones have the same rules.
@@ -279,9 +297,9 @@ def main():
             "// - the IANA time zone database %s (public domain),\n"
             "// - timezones-now boundaries %s of timezone-boundary-builder (OpenStreetMap data, ODbL),\n"
             "//   combined-now.json sha256 %s.\n"
-            "// Every string matches its zone in the database hourly till %s. Zones with other rules\n"
-            "// ahead are not written, nor regions whose main zone is such: the zone of the device is used\n"
-            "// for them. Such zones: %s.\n"
+            "// Every string matches its zone in the database hourly till %s. Regions with a zone which\n"
+            "// has other rules ahead are not written, the zone of the device is used for them. Such\n"
+            "// zones: %s.\n"
             "// Do not edit.\n"
             "// clang-format off\n"
             % (
