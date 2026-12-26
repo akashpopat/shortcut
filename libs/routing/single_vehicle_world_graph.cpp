@@ -342,11 +342,18 @@ bool SingleVehicleWorldGraph::AreWavesConnectibleImpl(Parents<VertexType> const 
   // naively produces a cycle of same-feature joints, which makes IndexGraph::IsRestricted
   // loop forever while walking parents. Stop at the first repeated vertex to keep the parents graph acyclic.
   // A repeated vertex is either chain.front() (never becomes a key) or an already-inserted key.
+  // The rest of the chain is not checked: |parents| has the way to the first occurrence of the vertex only,
+  // so the turns after it would be compared with the wrong roads.
   /// @see India_Bangalore_ShortRoute test
   Parents<VertexType> parents;
   for (size_t i = 1; i < chain.size(); ++i)
+  {
     if (chain[i] == chain.front() || !parents.emplace(chain[i], chain[i - 1]).second)
+    {
+      chain.resize(i);
       break;
+    }
+  }
 
   auto & currentIndexGraph = GetIndexGraph(mwmId);
   for (size_t i = 1; i < chain.size(); ++i)

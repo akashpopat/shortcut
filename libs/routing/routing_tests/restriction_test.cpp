@@ -1360,4 +1360,34 @@ UNIT_CLASS_TEST(RestrictionTest, RestrictionOnlyWithManyViaWays_RouteGoesAround)
   TEST_GREATER(roads.size(), 3, ());
   TEST_EQUAL(vector<uint32_t>(roads.end() - 3, roads.end()), vector<uint32_t>({kLineLastFeatureId, 6, 5}), ());
 }
+
+// The forward wave came to F2 by F0 -> F1 -> F2, the backward wave came to F2 by F2 -> F1 -> F3,
+// so F1 is twice in the way: F0 -> F1 -> F2 -> F1 -> F3. It is not F0 -> F1 -> F3, which is banned.
+UNIT_CLASS_TEST(RestrictionTest, RestrictionNo_WavesMeetAfterLoop)
+{
+  unique_ptr<TestGeometryLoader> loader = make_unique<TestGeometryLoader>();
+  vector<Joint> joints;
+  AddRoadsLine(0 /* firstFeatureId */, 4 /* count */, {0.0, 0.0}, *loader, joints);
+
+  traffic::TrafficCache const trafficCache;
+  Init(BuildWorldGraph(std::move(loader), CreateEstimatorForCar(trafficCache), joints));
+  SetRestrictions({{0, 1, 3}});
+
+  auto const segment = [](uint32_t featureId)
+  { return Segment(kTestNumMwmId, featureId, 0 /* segmentIdx */, true /* forward */); };
+
+  IndexGraph::Parents<Segment> forwardParents;
+  forwardParents[segment(2)] = segment(1);
+  forwardParents[segment(1)] = segment(0);
+  IndexGraph::Parents<Segment> backwardParents;
+  backwardParents[segment(2)] = segment(1);
+  backwardParents[segment(1)] = segment(3);
+
+  TEST(m_graph->AreWavesConnectible(forwardParents, segment(2), backwardParents), ());
+
+  // The waves meet on F1: F0 -> F1 -> F3.
+  forwardParents.erase(segment(2));
+  backwardParents.erase(segment(2));
+  TEST(!m_graph->AreWavesConnectible(forwardParents, segment(1), backwardParents), ());
+}
 }  // namespace restriction_test
