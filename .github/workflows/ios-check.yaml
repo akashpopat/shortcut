@@ -67,9 +67,14 @@ jobs:
       - name: Checkout sources
         uses: actions/checkout@v6
 
-      - name: Parallel submodules checkout
+      - name: Submodules (with retries; Codeberg occasionally returns 5xx)
         shell: bash
-        run: git submodule update --depth 1 --init --recursive --jobs=$(($(sysctl -n hw.logicalcpu) * 20))
+        run: |
+          for i in 1 2 3 4 5; do
+            git submodule update --depth 1 --init --recursive --jobs=8 && exit 0
+            echo "Submodule update failed (attempt $i), retrying in 30s"; sleep 30
+          done
+          exit 1
 
       - name: Configure repository
         shell: bash
