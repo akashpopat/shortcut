@@ -1716,7 +1716,9 @@ void Framework::OnRecoverSurface(int width, int height, bool recreateContextDepe
 {
   if (m_drapeEngine)
   {
-    m_drapeEngine->RecoverSurface(width, height, recreateContextDependentResources);
+    // Clamp like OnSize() does: DrapeEngine::ResizeImpl CHECKs for a positive size, and a surface
+    // can be reported with a zero size while it is being recovered.
+    m_drapeEngine->RecoverSurface(std::max(width, 2), std::max(height, 2), recreateContextDependentResources);
 
     InvalidateUserMarks();
 

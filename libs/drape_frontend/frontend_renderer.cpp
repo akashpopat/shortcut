@@ -1051,6 +1051,10 @@ void FrontendRenderer::UpdateAll()
     layer.m_renderGroups.clear();
     layer.m_isDirty = false;
   }
+
+  // The same as below: the overlay trees must not keep handles of the destroyed render groups.
+  m_overlayTree->Clear();
+  m_searchMarkTextOverlayTree->Clear();
 #endif  // BUILD_DESIGNER
 
   if (m_forceMapStyleRerendering)
@@ -1803,7 +1807,13 @@ void FrontendRenderer::RenderFrame()
   // scope stays balanced) lets that handshake complete after at most the already in-flight frame instead
   // of waiting for a full PrepareScene + RenderScene + present. Prevents ANRs in Framework::DetachSurface.
   if (!IsRenderingEnabled())
+  {
+    // ProcessEvents() has already consumed the model view change, so the next rendered frame won't
+    // see it. Update the scene (zoom level, requested tiles) now, otherwise it stays stale.
+    if (modelViewChanged)
+      UpdateScene(modelView);
     return;
+  }
 
   if (!m_context->BeginRendering())
     return;
