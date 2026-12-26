@@ -557,12 +557,32 @@ typename IndexGraphStarterJoints<Graph>::EdgeListT IndexGraphStarterJoints<Graph
     return path;
   };
 
-  uint32_t firstFeatureId = kInvalidFeatureId;
+  // \returns the road of the fake joint, which goes from |startSegment| to |beforeConvert|: the last road on its way.
+  // An ending may be near several roads, so every fake joint has its own one.
+  // Its important for IndexGraph::IsRestricted. See https://github.com/organicmaps/organicmaps/issues/1565.
+  auto const getFeatureId = [&](Segment const & segment, Segment const & beforeConvert)
+  {
+    // |segment| is |beforeConvert| or the real segment it is a part of.
+    if (IsRealSegment(segment))
+      return segment.GetFeatureId();
+
+    Segment current = beforeConvert;
+    while (current != startSegment)
+    {
+      current = parent[current];
+      Segment real = current;
+      if (m_graph.ConvertToReal(real))
+        return real.GetFeatureId();
+    }
+    return kInvalidFeatureId;
+  };
+
   auto const addFake = [&](Segment const & segment, Segment const & beforeConvert)
   {
+    uint32_t const featureId = getFeatureId(segment, beforeConvert);
     JointSegment fakeJoint;
-    fakeJoint = fromStart ? CreateFakeJoint(startSegment, segment, firstFeatureId)
-                          : CreateFakeJoint(segment, startSegment, firstFeatureId);
+    fakeJoint = fromStart ? CreateFakeJoint(startSegment, segment, featureId)
+                          : CreateFakeJoint(segment, startSegment, featureId);
     result.emplace_back(fakeJoint, weight[beforeConvert]);
 
     std::vector<Segment> path = reconstructPath(beforeConvert, fromStart);
@@ -586,11 +606,6 @@ typename IndexGraphStarterJoints<Graph>::EdgeListT IndexGraphStarterJoints<Graph
 
     bool const isRealPart =
         !IsRealSegment(segment) && m_graph.ConvertToReal(segment) && isEndOfSegment(beforeConvert, segment, fromStart);
-
-    // Get first real feature id and assign it below into future fake joint, that will pass over this feature.
-    // Its important for IndexGraph::IsRestricted. See https://github.com/organicmaps/organicmaps/issues/1565.
-    if (isRealPart && firstFeatureId == kInvalidFeatureId)
-      firstFeatureId = segment.GetFeatureId();
 
     // Either the segment is fake and it can be converted to real one with |Joint| end (RoadPoint),
     // or it's the real one and its end (RoadPoint) is |Joint|.

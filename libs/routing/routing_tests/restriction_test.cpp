@@ -27,6 +27,50 @@ using namespace std;
 
 using Algorithm = AStarAlgorithm<Segment, SegmentEdge, RouteWeight>;
 
+using JointsStarter = IndexGraphStarterJoints<IndexGraphStarter>;
+using JointsAlgorithm = AStarAlgorithm<JointsStarter::Vertex, JointsStarter::Edge, JointsStarter::Weight>;
+
+// Calculates a route by joints with the bidirectional A*, like IndexRouter does it for the real routes.
+// |roads| are feature ids of the route.
+JointsAlgorithm::Result CalculateRouteByJoints(IndexGraphStarter & starter, vector<uint32_t> & roads)
+{
+  JointsStarter jointStarter(starter, starter.GetStartSegment(), starter.GetFinishSegment());
+  JointsAlgorithm::ParamsForTests<AStarLengthChecker> params(
+      jointStarter, jointStarter.GetStartJoint(), jointStarter.GetFinishJoint(), AStarLengthChecker(starter));
+
+  RoutingResult<JointsStarter::Vertex, JointsStarter::Weight> result;
+  auto const resultCode = JointsAlgorithm().FindPathBidirectional(params, result);
+
+  roads.clear();
+  for (auto const & joint : result.m_path)
+  {
+    for (Segment segment : jointStarter.ReconstructJoint(joint))
+      if (starter.ConvertToReal(segment) && (roads.empty() || roads.back() != segment.GetFeatureId()))
+        roads.push_back(segment.GetFeatureId());
+  }
+  return resultCode;
+}
+
+// Adds |count| one way roads with feature ids from |firstFeatureId|. They form a line from |from| along the X axis,
+// every road is one unit long. Joints between these roads are added too.
+void AddRoadsLine(uint32_t firstFeatureId, uint32_t count, m2::PointD const & from, TestGeometryLoader & loader,
+                  vector<Joint> & joints)
+{
+  for (uint32_t i = 0; i < count; ++i)
+  {
+    loader.AddRoad(firstFeatureId + i, true /* one way */, 1.0 /* speed */,
+                   RoadGeometry::Points({{from.x + i, from.y}, {from.x + i + 1.0, from.y}}));
+    if (i > 0)
+      joints.push_back(MakeJoint({{firstFeatureId + i - 1, 1 /* point id */}, {firstFeatureId + i, 0}}));
+  }
+}
+
+// The line of roads is long enough to let the backward wave pass the roads near the finish
+// before it meets the forward one.
+uint32_t constexpr kLineFirstFeatureId = 10;
+uint32_t constexpr kLineRoadsCount = 300;
+uint32_t constexpr kLineLastFeatureId = kLineFirstFeatureId + kLineRoadsCount - 1;
+
 UNIT_CLASS_TEST(RestrictionTest, CrossGraph_NoUTurn)
 {
   Init(BuildCrossGraph());
@@ -1087,8 +1131,9 @@ UNIT_CLASS_TEST(RestrictionTest, RestrictionNo_ManyViaRoads_WavesAreNotConnectib
   forwardParents.clear();
   TEST(m_graph->AreWavesConnectible(forwardParents, segment(1), backwardParents), ());
 }
+
 //                    * (2, 2)
-//                  /   \
+//                  /   \  <- F6
 //                F6     F6          * (5, 1)
 //     S         /         \        / F4
 //  *--F7-------*-F0-*-F1-*-F2-*-F3-*---F5--F---*
@@ -1177,5 +1222,142 @@ UNIT_CLASS_TEST(RestrictionTest, RestrictionOnlyWithManyViaWays_BackwardWaveFrom
   TEST(getIngoingEdges().empty(), ());
 
   jointStarter.DropAStarParents();
+}
+//                                              * (1, 1)
+//                                              |
+//  S                                           F1  F (1.5, 0.1)
+//  *--F10--* ... *--F309--*--F7--*--F0--*------*--F2--*
+// -301    -300  -2       -1      0             1      2
+//
+// All the roads are one way. Can't go F7 -> F0 -> F1. The finish is near F1 and F2, so it has two fake joints.
+// Every fake joint should have its own road: the way F7 -> F0 -> F2 is not banned.
+UNIT_CLASS_TEST(RestrictionTest, RestrictionNo_FinishNearBannedAndAllowedRoads)
+{
+  for (bool const bannedRoadIsFirst : {true, false})
+  {
+    unique_ptr<TestGeometryLoader> loader = make_unique<TestGeometryLoader>();
+    vector<Joint> joints;
+    AddRoadsLine(kLineFirstFeatureId, kLineRoadsCount, {-301.0, 0.0}, *loader, joints);
+    loader->AddRoad(7 /* feature id */, true /* one way */, 1.0 /* speed */,
+                    RoadGeometry::Points({{-1.0, 0.0}, {0.0, 0.0}}));
+    loader->AddRoad(0 /* feature id */, true /* one way */, 1.0 /* speed */,
+                    RoadGeometry::Points({{0.0, 0.0}, {1.0, 0.0}}));
+    loader->AddRoad(1 /* feature id */, true /* one way */, 1.0 /* speed */,
+                    RoadGeometry::Points({{1.0, 0.0}, {1.0, 1.0}}));
+    loader->AddRoad(2 /* feature id */, true /* one way */, 1.0 /* speed */,
+                    RoadGeometry::Points({{1.0, 0.0}, {2.0, 0.0}}));
+    joints.push_back(MakeJoint({{kLineLastFeatureId, 1 /* point id */}, {7, 0}})); /* joint at point (-1, 0) */
+    joints.push_back(MakeJoint({{7, 1}, {0, 0}}));                                 /* joint at point (0, 0) */
+    joints.push_back(MakeJoint({{0, 1}, {1, 0}, {2, 0}}));                         /* joint at point (1, 0) */
+
+    traffic::TrafficCache const trafficCache;
+    Init(BuildWorldGraph(std::move(loader), CreateEstimatorForCar(trafficCache), joints));
+    // The test graph has no cross-mwm part.
+    m_graph->SetMode(WorldGraphMode::JointSingleMwm);
+    SetRestrictions({{7, 0, 1}});
+
+    Segment const bannedRoad(kTestNumMwmId, 1 /* featureId */, 0 /* segmentIdx */, true /* forward */);
+    Segment const allowedRoad(kTestNumMwmId, 2 /* featureId */, 0 /* segmentIdx */, true /* forward */);
+    vector<Segment> const finishRoads =
+        bannedRoadIsFirst ? vector<Segment>{bannedRoad, allowedRoad} : vector<Segment>{allowedRoad, bannedRoad};
+
+    SetStarter(MakeFakeEnding(kLineFirstFeatureId, 0 /* segmentIdx */, {-300.5, 0.0}, *m_graph),
+               MakeFakeEnding(finishRoads, {1.5, 0.1}, *m_graph));
+
+    vector<uint32_t> roads;
+    TEST_EQUAL(CalculateRouteByJoints(*m_starter, roads), JointsAlgorithm::Result::OK, (bannedRoadIsFirst));
+    TEST_GREATER(roads.size(), 3, (bannedRoadIsFirst));
+    TEST_EQUAL(vector<uint32_t>(roads.end() - 3, roads.end()), vector<uint32_t>({7, 0, 2}), (bannedRoadIsFirst));
+  }
+}
+
+//    * (-1, 1)
+//    |
+//    F1  S (-1.5, 0.1)                                     F
+//  *-F2--*-------*--F0--*--F7--*--F10--* ... *--F309--*
+// -2    -1              0      1       2    300      301
+//
+// All the roads are one way. Can't go F1 -> F0 -> F7. The start is near F1 and F2, so it has two fake joints.
+// Every fake joint should have its own road: the way F2 -> F0 -> F7 is not banned.
+UNIT_CLASS_TEST(RestrictionTest, RestrictionNo_StartNearBannedAndAllowedRoads)
+{
+  for (bool const bannedRoadIsFirst : {true, false})
+  {
+    unique_ptr<TestGeometryLoader> loader = make_unique<TestGeometryLoader>();
+    vector<Joint> joints;
+    AddRoadsLine(kLineFirstFeatureId, kLineRoadsCount, {1.0, 0.0}, *loader, joints);
+    loader->AddRoad(7 /* feature id */, true /* one way */, 1.0 /* speed */,
+                    RoadGeometry::Points({{0.0, 0.0}, {1.0, 0.0}}));
+    loader->AddRoad(0 /* feature id */, true /* one way */, 1.0 /* speed */,
+                    RoadGeometry::Points({{-1.0, 0.0}, {0.0, 0.0}}));
+    loader->AddRoad(1 /* feature id */, true /* one way */, 1.0 /* speed */,
+                    RoadGeometry::Points({{-1.0, 1.0}, {-1.0, 0.0}}));
+    loader->AddRoad(2 /* feature id */, true /* one way */, 1.0 /* speed */,
+                    RoadGeometry::Points({{-2.0, 0.0}, {-1.0, 0.0}}));
+    joints.push_back(MakeJoint({{1, 1 /* point id */}, {2, 1}, {0, 0}})); /* joint at point (-1, 0) */
+    joints.push_back(MakeJoint({{0, 1}, {7, 0}}));                        /* joint at point (0, 0) */
+    joints.push_back(MakeJoint({{7, 1}, {kLineFirstFeatureId, 0}}));      /* joint at point (1, 0) */
+
+    traffic::TrafficCache const trafficCache;
+    Init(BuildWorldGraph(std::move(loader), CreateEstimatorForCar(trafficCache), joints));
+    // The test graph has no cross-mwm part.
+    m_graph->SetMode(WorldGraphMode::JointSingleMwm);
+    SetRestrictions({{1, 0, 7}});
+
+    Segment const bannedRoad(kTestNumMwmId, 1 /* featureId */, 0 /* segmentIdx */, true /* forward */);
+    Segment const allowedRoad(kTestNumMwmId, 2 /* featureId */, 0 /* segmentIdx */, true /* forward */);
+    vector<Segment> const startRoads =
+        bannedRoadIsFirst ? vector<Segment>{bannedRoad, allowedRoad} : vector<Segment>{allowedRoad, bannedRoad};
+
+    SetStarter(MakeFakeEnding(startRoads, {-1.5, 0.1}, *m_graph),
+               MakeFakeEnding(kLineLastFeatureId, 0 /* segmentIdx */, {300.5, 0.0}, *m_graph));
+
+    vector<uint32_t> roads;
+    TEST_EQUAL(CalculateRouteByJoints(*m_starter, roads), JointsAlgorithm::Result::OK, (bannedRoadIsFirst));
+    TEST_GREATER(roads.size(), 3, (bannedRoadIsFirst));
+    TEST_EQUAL(vector<uint32_t>(roads.begin(), roads.begin() + 3), vector<uint32_t>({2, 0, 7}), (bannedRoadIsFirst));
+  }
+}
+
+//                                    * (2, 2)
+//                                  /   \  <- F6
+//                                F6     F6          * (5, 1)
+//  S                            /         \        / F4
+//  *--F10--* ... *--F309-------*-F0-*-F1-*-F2-*-F3-*---F5--F---*
+// -300    -299  -1             0    1    2    3    4       5   8
+//
+// The same roads as in RestrictionOnlyWithManyViaWays_BackwardWaveFromBannedRoad, but the whole route is calculated:
+// can go from F0 via F1, F2 and F3 only to F4, so the route to F5 goes around by F6.
+UNIT_CLASS_TEST(RestrictionTest, RestrictionOnlyWithManyViaWays_RouteGoesAround)
+{
+  unique_ptr<TestGeometryLoader> loader = make_unique<TestGeometryLoader>();
+  vector<Joint> joints;
+  AddRoadsLine(kLineFirstFeatureId, kLineRoadsCount, {-300.0, 0.0}, *loader, joints);
+  AddRoadsLine(0 /* firstFeatureId */, 4 /* count */, {0.0, 0.0}, *loader, joints);
+  loader->AddRoad(4 /* feature id */, true /* one way */, 1.0 /* speed */,
+                  RoadGeometry::Points({{4.0, 0.0}, {5.0, 1.0}}));
+  loader->AddRoad(5 /* feature id */, true /* one way */, 1.0 /* speed */,
+                  RoadGeometry::Points({{4.0, 0.0}, {8.0, 0.0}}));
+  loader->AddRoad(6 /* feature id */, true /* one way */, 1.0 /* speed */,
+                  RoadGeometry::Points({{0.0, 0.0}, {2.0, 2.0}, {4.0, 0.0}}));
+  joints.push_back(MakeJoint({{kLineLastFeatureId, 1 /* point id */}, {0, 0}, {6, 0}})); /* joint at point (0, 0) */
+  joints.push_back(MakeJoint({{3, 1}, {4, 0}, {5, 0}, {6, 2}}));                         /* joint at point (4, 0) */
+
+  traffic::TrafficCache const trafficCache;
+  Init(BuildWorldGraph(std::move(loader), CreateEstimatorForCar(trafficCache), joints));
+  // The test graph has no cross-mwm part.
+  m_graph->SetMode(WorldGraphMode::JointSingleMwm);
+
+  RestrictionVec restrictionsNo;
+  ConvertRestrictionsOnlyToNo(m_graph->GetIndexGraphForTests(kTestNumMwmId), {{0, 1, 2, 3, 4}}, restrictionsNo);
+  SetRestrictions(std::move(restrictionsNo));
+
+  SetStarter(MakeFakeEnding(kLineFirstFeatureId, 0 /* segmentIdx */, {-299.5, 0.0}, *m_graph),
+             MakeFakeEnding(5 /* featureId */, 0 /* segmentIdx */, {5.0, 0.0}, *m_graph));
+
+  vector<uint32_t> roads;
+  TEST_EQUAL(CalculateRouteByJoints(*m_starter, roads), JointsAlgorithm::Result::OK, ());
+  TEST_GREATER(roads.size(), 3, ());
+  TEST_EQUAL(vector<uint32_t>(roads.end() - 3, roads.end()), vector<uint32_t>({kLineLastFeatureId, 6, 5}), ());
 }
 }  // namespace restriction_test
