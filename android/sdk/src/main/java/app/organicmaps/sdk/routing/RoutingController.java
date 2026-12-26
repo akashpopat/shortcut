@@ -316,8 +316,9 @@ public class RoutingController
     Framework.nativeSetRoutingListener(mRoutingListener);
     Framework.nativeSetRouteProgressListener(mRoutingProgressListener);
     Framework.nativeSetRoutingRecommendationListener(recommendation -> UiThread.run(() -> {
+      // Shortcut: the saved stops keep the order the user chose (#349).
       if (recommendation == RouteRecommendationType.RebuildAfterPointsLoading)
-        setStartPoint(locationHelper.getMyPosition());
+        setStartPoint(locationHelper.getMyPosition(), false /* reorderIntermediatePoints */);
     }));
     Framework.nativeSetRoutingLoadPointsListener(mRoutingLoadPointsListener);
   }
@@ -730,6 +731,12 @@ public class RoutingController
 
   private void setPointsInternal(@Nullable MapObject startPoint, @Nullable MapObject endPoint)
   {
+    setPointsInternal(startPoint, endPoint, true /* reorderIntermediatePoints */);
+  }
+
+  private void setPointsInternal(@Nullable MapObject startPoint, @Nullable MapObject endPoint,
+                                 boolean reorderIntermediatePoints)
+  {
     final boolean hasStart = startPoint != null;
     final boolean hasEnd = endPoint != null;
     final boolean hasOnePointAtLeast = hasStart || hasEnd;
@@ -738,10 +745,10 @@ public class RoutingController
       applyRemovingIntermediatePointsTransaction();
 
     if (hasStart)
-      addRoutePoint(RouteMarkType.Start, startPoint);
+      addRoutePoint(RouteMarkType.Start, startPoint, reorderIntermediatePoints);
 
     if (hasEnd)
-      addRoutePoint(RouteMarkType.Finish, endPoint);
+      addRoutePoint(RouteMarkType.Finish, endPoint, reorderIntermediatePoints);
 
     if (hasOnePointAtLeast && mContainer != null)
       mContainer.updateMenu();
@@ -769,6 +776,11 @@ public class RoutingController
   @SuppressWarnings("Duplicates")
   public boolean setStartPoint(@Nullable MapObject point)
   {
+    return setStartPoint(point, true /* reorderIntermediatePoints */);
+  }
+
+  private boolean setStartPoint(@Nullable MapObject point, boolean reorderIntermediatePoints)
+  {
     Logger.d(TAG, "setStartPoint");
     MapObject startPoint = getStartPoint();
     MapObject endPoint = getEndPoint();
@@ -776,7 +788,7 @@ public class RoutingController
     if (point != null)
     {
       applyRemovingIntermediatePointsTransaction();
-      addRoutePoint(RouteMarkType.Start, point);
+      addRoutePoint(RouteMarkType.Start, point, reorderIntermediatePoints);
       startPoint = getStartPoint();
     }
 
@@ -799,7 +811,7 @@ public class RoutingController
     }
 
     startPoint = point;
-    setPointsInternal(startPoint, endPoint);
+    setPointsInternal(startPoint, endPoint, reorderIntermediatePoints);
     checkAndBuildRoute();
     return true;
   }
@@ -848,10 +860,16 @@ public class RoutingController
 
   private static void addRoutePoint(@NonNull RouteMarkType type, @NonNull MapObject point)
   {
+    addRoutePoint(type, point, true /* reorderIntermediatePoints */);
+  }
+
+  private static void addRoutePoint(@NonNull RouteMarkType type, @NonNull MapObject point,
+                                    boolean reorderIntermediatePoints)
+  {
     Pair<String, String> description = getDescriptionForPoint(point);
     Framework.nativeAddRoutePoint(description.first /* title */, description.second /* subtitle */, type,
                                   0 /* intermediateIndex */, point.isMyPosition(), point.getLat(), point.getLon(),
-                                  true /* reorderIntermediatePoints */);
+                                  reorderIntermediatePoints);
   }
 
   @NonNull

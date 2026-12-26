@@ -532,9 +532,18 @@ char const *kRenderAltitudeImagesQueueLabel = "mapsme.mwmrouter.renderAltitudeIm
 - (void)processRouteRecommendation:(MWMRouterRecommendation)recommendation {
   switch (recommendation) {
     case MWMRouterRecommendationRebuildAfterPointsLoading:
-      [MWMRouter addPointAndRebuild:[[MWMRoutePoint alloc] initWithLastLocationAndType:MWMRoutePointTypeStart
-                                                                     intermediateIndex:0]];
+    {
+      // Shortcut: replace the start with the current position, but keep the order of the saved stops (#349).
+      MWMRoutePoint * point = [[MWMRoutePoint alloc] initWithLastLocationAndType:MWMRoutePointTypeStart
+                                                               intermediateIndex:0];
+      if (!point)
+        break;
+      RouteMarkData pt = point.routeMarkData;
+      GetFramework().GetRoutingManager().AddRoutePoint(std::move(pt), false /* reorderIntermediatePoints */);
+      [[MWMNavigationDashboardManager sharedManager] onRoutePointsUpdated];
+      [MWMRouter rebuildWithBestRouter:NO];
       break;
+    }
   }
 }
 
