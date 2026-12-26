@@ -433,6 +433,44 @@ UNIT_TEST(Russia_Moscow_RestirctionOnlyMany)
                                    {0.0, 0.0}, FromLatLon(55.9918083, 37.215531), 2409.19);
 }
 
+// "only" restrictions with several via ways, with the finish next to the restricted junction
+// (https://github.com/akashpopat/shortcut/issues/335, https://github.com/akashpopat/shortcut/issues/342).
+UNIT_TEST(Austria_Wien_RestrictionOnlyLeftSeveralVias)
+{
+  // This relation https://www.openstreetmap.org/relation/17582709: only_left_turn from a motorway exit via 4 ways.
+  auto const start = FromLatLon(48.08018, 16.33167);
+
+  // Finish 6 m into the road straight ahead (IZ-NÖ-Süd Straße 6): a detour instead of 222 m against the restriction.
+  CalculateRouteAndTestRouteLength(GetVehicleComponents(VehicleType::Car), start, {0.0, 0.0},
+                                   FromLatLon(48.078351, 16.3305795), 3491.43);
+
+  // Finish 6 m into the allowed road.
+  CalculateRouteAndTestRouteLength(GetVehicleComponents(VehicleType::Car), start, {0.0, 0.0},
+                                   FromLatLon(48.0784036, 16.3306676), 222.271);
+}
+
+UNIT_TEST(Germany_Hamburg_RestrictionOnlyStraightSixVias)
+{
+  // This relation https://www.openstreetmap.org/relation/417324: only_straight_on from Glockengießerwall via 6 ways.
+  auto const start = FromLatLon(53.55509, 10.00211);
+
+  // Finish 6 m into Ballindamm, which turns off at the last via way: a loop instead of 138 m against the restriction.
+  CalculateRouteAndTestRouteLength(GetVehicleComponents(VehicleType::Car), start, {0.0, 0.0},
+                                   FromLatLon(53.5557829, 10.0005618), 2773.98);
+
+  // Finish 6 m into Lombardsbrücke, straight on.
+  CalculateRouteAndTestRouteLength(GetVehicleComponents(VehicleType::Car), start, {0.0, 0.0},
+                                   FromLatLon(53.5558646, 10.0005219), 137.787);
+}
+
+UNIT_TEST(Netherlands_Friesland_RestrictionOnlyLeftSeveralVias)
+{
+  // This relation https://www.openstreetmap.org/relation/20769920: only_left_turn from a trunk exit via 4 ways.
+  // A right turn to State-as eastwards against the restriction would be about 80 m.
+  CalculateRouteAndTestRouteLength(GetVehicleComponents(VehicleType::Car), FromLatLon(53.0332579, 5.623264), {0.0, 0.0},
+                                   FromLatLon(53.0337232, 5.6239951), 244.365);
+}
+
 // Test that fake segments are not built from start to roads with hwtag=nocar for car routing.
 UNIT_TEST(SpainBilbaoAirportNoCarTest)
 {
