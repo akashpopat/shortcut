@@ -22,6 +22,7 @@ import app.organicmaps.sdk.routing.RoutingListener;
 import app.organicmaps.sdk.routing.RoutingLoadPointsListener;
 import app.organicmaps.sdk.routing.RoutingProgressListener;
 import app.organicmaps.sdk.routing.RoutingRecommendationListener;
+import app.organicmaps.sdk.routing.StopEditFailedListener;
 import app.organicmaps.sdk.routing.TransitRouteInfo;
 import app.organicmaps.sdk.settings.SpeedCameraMode;
 import app.organicmaps.sdk.util.Constants;
@@ -259,6 +260,23 @@ public class Framework
   public static native void nativeAddRoutePoint(String title, String subtitle, @NonNull RouteMarkType markType,
                                                 int intermediateIndex, boolean isMyPosition, double lat, double lon,
                                                 boolean reorderIntermediatePoints);
+
+  /**
+   * Adds an intermediate stop to the route being followed without leaving navigation.
+   * @return False if the route can't be changed while navigating now.
+   */
+  public static native boolean nativeAddStopWhileNavigating(String title, String subtitle, double lat, double lon);
+
+  /**
+   * Removes an intermediate stop from the route being followed without leaving navigation.
+   * @return False if the route can't be changed while navigating now.
+   */
+  public static native boolean nativeRemoveStopWhileNavigating(@NonNull RouteMarkType markType, int intermediateIndex);
+
+  /**
+   * Sets the listener told when a stop added or removed while navigating couldn't be.
+   */
+  public static native void nativeSetStopEditFailedListener(@NonNull StopEditFailedListener listener);
 
   public static native void nativeRemoveRoutePoints();
 

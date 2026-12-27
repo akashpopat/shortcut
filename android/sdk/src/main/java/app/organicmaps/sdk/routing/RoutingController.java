@@ -5,6 +5,7 @@ import androidx.annotation.IntRange;
 import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 import androidx.core.util.Pair;
 import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.Router;
@@ -52,6 +53,11 @@ public class RoutingController
     default void onPlanningStarted() {}
     default void onAddedStop() {}
     default void onRemovedStop() {}
+    /**
+     * A stop added or removed while navigating couldn't be: the route and the stops stay as they were.
+     * @param resultCode {@link ResultCodes#CANCELLED} if another stop change was still being applied.
+     */
+    default void onStopEditFailed(boolean isAdd, int resultCode) {}
     default void onResetToPlanningState() {}
     default void onBuiltRoute() {}
     default void onDrivingOptionsWarning() {}
@@ -68,7 +74,43 @@ public class RoutingController
     default void onTurnPreviewChanged(boolean isPreviewing, int segmentIndex) {}
   }
 
-  private static final RoutingController sInstance = new RoutingController();
+  /**
+   * Changes the stops of the route being followed without leaving navigation: the core puts an added stop
+   * among the stops ahead by distance along the route and reroutes from the current position.
+   */
+  @VisibleForTesting
+  interface NavigationStops {
+    /**
+     * @return False if the route can't be changed while navigating now.
+     */
+    boolean add(@NonNull MapObject point);
+
+    /**
+     * @return False if the route can't be changed while navigating now.
+     */
+    boolean remove(@NonNull RoutePointInfo point);
+  }
+
+  private static final NavigationStops NATIVE_NAVIGATION_STOPS = new NavigationStops() {
+    @Override
+    public boolean add(@NonNull MapObject point)
+    {
+      Pair<String, String> description = getDescriptionForPoint(point);
+      return Framework.nativeAddStopWhileNavigating(description.first /* title */, description.second /* subtitle */,
+                                                    point.getLat(), point.getLon());
+    }
+
+    @Override
+    public boolean remove(@NonNull RoutePointInfo point)
+    {
+      return Framework.nativeRemoveStopWhileNavigating(point.mMarkType, point.mIntermediateIndex);
+    }
+  };
+
+  private static final RoutingController sInstance = new RoutingController(NATIVE_NAVIGATION_STOPS);
+
+  @NonNull
+  private final NavigationStops mNavigationStops;
 
   @Nullable
   private Container mContainer;
@@ -204,9 +246,21 @@ public class RoutingController
       prepare(getStartPoint(), getEndPoint());
   };
 
+  @VisibleForTesting
+  RoutingController(@NonNull NavigationStops navigationStops)
+  {
+    mNavigationStops = navigationStops;
+  }
+
   public static RoutingController get()
   {
     return sInstance;
+  }
+
+  @VisibleForTesting
+  void setNavigatingForTesting()
+  {
+    setState(State.NAVIGATION);
   }
 
   private void processRoutingEvent()
@@ -321,6 +375,10 @@ public class RoutingController
         setStartPoint(locationHelper.getMyPosition(), false /* reorderIntermediatePoints */);
     }));
     Framework.nativeSetRoutingLoadPointsListener(mRoutingLoadPointsListener);
+    Framework.nativeSetStopEditFailedListener((isAdd, resultCode) -> UiThread.run(() -> {
+      if (mContainer != null)
+        mContainer.onStopEditFailed(isAdd, resultCode);
+    }));
   }
 
   public void detach()
@@ -442,6 +500,14 @@ public class RoutingController
 
   public void addStop(@NonNull MapObject mapObject)
   {
+    // Keep navigating: the stop goes in by distance along the route and the route is rebuilt like a reroute.
+    if (isNavigating() && mNavigationStops.add(mapObject))
+    {
+      if (mContainer != null)
+        mContainer.onAddedStop();
+      return;
+    }
+
     addRoutePoint(RouteMarkType.Intermediate, mapObject);
     build();
     if (mContainer != null)
@@ -454,6 +520,13 @@ public class RoutingController
     RoutePointInfo info = mapObject.getRoutePointInfo();
     if (info == null)
       throw new AssertionError("A stop point must have the route point info!");
+
+    if (isNavigating() && mNavigationStops.remove(info))
+    {
+      if (mContainer != null)
+        mContainer.onRemovedStop();
+      return;
+    }
 
     applyRemovingIntermediatePointsTransaction();
     Framework.nativeRemoveRoutePoint(info.mMarkType, info.mIntermediateIndex);

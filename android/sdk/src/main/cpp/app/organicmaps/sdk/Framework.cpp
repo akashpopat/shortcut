@@ -929,6 +929,13 @@ void CallRouteRecommendationListener(shared_ptr<jobject> listener, RoutingManage
   env->CallVoidMethod(*listener, methodId, GetRouteRecommendationType(env, recommendation));
 }
 
+void CallStopEditFailedListener(shared_ptr<jobject> listener, bool isAdd, routing::RouterResultCode code)
+{
+  JNIEnv * env = jni::GetEnv();
+  jmethodID const methodId = jni::GetMethodID(env, *listener, "onStopEditFailed", "(ZI)V");
+  env->CallVoidMethod(*listener, methodId, static_cast<jboolean>(isAdd), static_cast<jint>(code));
+}
+
 void CallSetRoutingLoadPointsListener(shared_ptr<jobject> listener, bool success)
 {
   JNIEnv * env = jni::GetEnv();
@@ -1591,6 +1598,36 @@ JNIEXPORT void JNICALL Java_app_organicmaps_sdk_Framework_nativeAddRoutePoint(
   data.m_position = m2::PointD(mercator::FromLatLon(lat, lon));
 
   frm()->GetRoutingManager().AddRoutePoint(std::move(data), reorderIntermediatePoints);
+}
+
+JNIEXPORT jboolean JNICALL Java_app_organicmaps_sdk_Framework_nativeAddStopWhileNavigating(JNIEnv * env, jclass,
+                                                                                           jstring title,
+                                                                                           jstring subtitle,
+                                                                                           jdouble lat, jdouble lon)
+{
+  RouteMarkData data;
+  data.m_title = jni::ToNativeString(env, title);
+  data.m_subTitle = jni::ToNativeString(env, subtitle);
+  data.m_pointType = RouteMarkType::Intermediate;
+  data.m_position = m2::PointD(mercator::FromLatLon(lat, lon));
+
+  return frm()->GetRoutingManager().AddStopWhileNavigating(std::move(data));
+}
+
+JNIEXPORT void JNICALL Java_app_organicmaps_sdk_Framework_nativeSetStopEditFailedListener(JNIEnv * env, jclass,
+                                                                                          jobject listener)
+{
+  CHECK(g_framework, ("Framework isn't created yet!"));
+  frm()->GetRoutingManager().SetStopEditFailedCallback(
+      bind(&CallStopEditFailedListener, jni::make_global_ref(listener), _1, _2));
+}
+
+JNIEXPORT jboolean JNICALL Java_app_organicmaps_sdk_Framework_nativeRemoveStopWhileNavigating(JNIEnv * env, jclass,
+                                                                                              jobject markType,
+                                                                                              jint intermediateIndex)
+{
+  return frm()->GetRoutingManager().RemoveStopWhileNavigating(GetRouteMarkType(env, markType),
+                                                              static_cast<size_t>(intermediateIndex));
 }
 
 JNIEXPORT void JNICALL Java_app_organicmaps_sdk_Framework_nativeRemoveRoutePoints(JNIEnv * env, jclass)

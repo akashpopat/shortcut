@@ -105,6 +105,7 @@ import app.organicmaps.sdk.location.SensorListener;
 import app.organicmaps.sdk.location.TrackRecorder;
 import app.organicmaps.sdk.maplayer.indoor.IndoorManager;
 import app.organicmaps.sdk.maplayer.isolines.IsolinesState;
+import app.organicmaps.sdk.routing.ResultCodes;
 import app.organicmaps.sdk.routing.RouteMarkType;
 import app.organicmaps.sdk.routing.RoutingController;
 import app.organicmaps.sdk.routing.RoutingInfo;
@@ -1839,6 +1840,17 @@ public class MwmActivity extends BaseMwmFragmentActivity
   public void onRemovedStop()
   {
     closePlacePage();
+  }
+
+  @Override
+  public void onStopEditFailed(boolean isAdd, int resultCode)
+  {
+    final int message;
+    if (resultCode == ResultCodes.CANCELLED)
+      message = R.string.navigation_stop_edit_busy;
+    else
+      message = isAdd ? R.string.navigation_add_stop_failed : R.string.navigation_remove_stop_failed;
+    Toast.makeText(this, message, Toast.LENGTH_LONG).show();
   }
 
   @Override

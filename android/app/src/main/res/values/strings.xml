@@ -666,6 +666,12 @@
     <string name="button_plan">Plan</string>
     <string name="placepage_remove_stop">Remove Stop</string>
     <string name="placepage_add_stop">Add Stop</string>
+    <!-- Toast when a stop added during navigation can't be routed to -->
+    <string name="navigation_add_stop_failed">Couldn\'t add the stop. The route wasn\'t changed.</string>
+    <!-- Toast when a stop removed during navigation can't be routed without -->
+    <string name="navigation_remove_stop_failed">Couldn\'t remove the stop. The route wasn\'t changed.</string>
+    <!-- Toast when a stop is added or removed during navigation while the previous change is still applied -->
+    <string name="navigation_stop_edit_busy">The route is still being updated. Try again in a moment.</string>
     <string name="saved">Saved</string>
     <string name="dialog_error_storage_title">Storage access problem</string>
     <string name="dialog_error_storage_message">External storage is not accessible. The SD card may have been removed, damaged, or the file system is read-only. Please, check your SD card or contact us at https://github.com/akashpopat/shortcut/issues</string>
