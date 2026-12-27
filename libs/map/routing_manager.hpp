@@ -239,12 +239,18 @@ public:
   /// If not, it returns an empty string.
   std::string GetTurnNotificationsLocale() const { return m_routingSession.GetTurnNotificationsLocale(); }
   // @return polyline of the route.
-  m2::PolylineD const & GetRoutePolyline() const { return m_routingSession.GetRouteForTests()->GetPoly(); }
+  m2::PolylineD const & GetRoutePolyline() const
+  {
+    static m2::PolylineD const kEmpty;
+    auto const route = m_routingSession.GetRouteForTests();
+    return route ? route->GetPoly() : kEmpty;
+  }
   // @return generated turns on the route.
   std::vector<routing::turns::TurnItem> GetTurnsOnRouteForTests() const
   {
     std::vector<routing::turns::TurnItem> turns;
-    m_routingSession.GetRouteForTests()->GetTurnsForTesting(turns);
+    if (auto const route = m_routingSession.GetRouteForTests())
+      route->GetTurnsForTesting(turns);
     return turns;
   }
 
