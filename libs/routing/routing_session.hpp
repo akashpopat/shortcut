@@ -66,6 +66,35 @@ public:
                     NeedMoreMapsCallback const & needMoreMapsCallback, RemoveRouteCallback const & removeRouteCallback,
                     uint32_t timeoutSec, SessionState routeRebuildingState, bool adjustToPrevRoute);
 
+  /// \brief Inserts |point| into the checkpoints before the checkpoint |pointIdx| ahead of the user
+  /// (GetCheckpoints().GetPassedIdx() < |pointIdx| < number of checkpoints) and rebuilds the route from the
+  /// current position, the same way as a reroute after leaving the route: the follow mode, voice guidance
+  /// and passed checkpoints are kept. The new checkpoints replace the current ones only when their route
+  /// is ready. A reroute started before then also uses the new checkpoints. If the rebuild that builds
+  /// them fails, whichever rebuild it is, they are dropped, the current route and checkpoints stay as
+  /// they were, and the callback of SetPendingCheckpointsFailedCallback() is called.
+  void InsertCheckpointAndRebuild(size_t pointIdx, m2::PointD const & point, ReadyCallback const & readyCallback,
+                                  NeedMoreMapsCallback const & needMoreMapsCallback,
+                                  RemoveRouteCallback const & removeRouteCallback);
+  /// \brief Removes the intermediate checkpoint |pointIdx| ahead of the user and rebuilds the route like
+  /// InsertCheckpointAndRebuild().
+  void RemoveCheckpointAndRebuild(size_t pointIdx, ReadyCallback const & readyCallback,
+                                  NeedMoreMapsCallback const & needMoreMapsCallback,
+                                  RemoveRouteCallback const & removeRouteCallback);
+  /// \returns true if checkpoints changed by InsertCheckpointAndRebuild() or RemoveCheckpointAndRebuild()
+  /// wait for their route.
+  bool HasPendingCheckpoints() const;
+  /// \brief Drops the checkpoints changed by InsertCheckpointAndRebuild() or RemoveCheckpointAndRebuild()
+  /// that wait for their route, and goes on along the current route.
+  void DiscardPendingCheckpoints();
+  /// \brief Sets the callback called when a rebuild fails while changed checkpoints wait for their route
+  /// and they are dropped.
+  void SetPendingCheckpointsFailedCallback(RemoveRouteCallback const & callback);
+  Checkpoints const & GetCheckpoints() const;
+  /// \returns the index in GetCheckpoints() before which a new stop at |point| goes, by distance along
+  /// the current route (see PredictPositionAlongRoute()).
+  size_t PredictStopPositionAlongRoute(m2::PointD const & point) const;
+
   m2::PointD GetStartPoint() const;
   m2::PointD GetEndPoint() const;
 
@@ -288,6 +317,13 @@ private:
   void RebuildRouteOnTrafficUpdate();
 
   void PassCheckpoints();
+  void OnPendingCheckpointsFailed(RouterResultCode code);
+  void RebuildRouteWithPendingCheckpoints(ReadyCallback const & readyCallback,
+                                          NeedMoreMapsCallback const & needMoreMapsCallback,
+                                          RemoveRouteCallback const & removeRouteCallback);
+  /// \returns the index in |m_pendingCheckpoints| of the checkpoint |idx| of |m_checkpoints|, or of the
+  /// checkpoint before it if it is removed.
+  size_t ToPendingCheckpointIdx(size_t idx) const;
 
 private:
   std::unique_ptr<AsyncRouter> m_router;
@@ -301,6 +337,12 @@ private:
   SessionState m_state;
   bool m_isFollowing;
   Checkpoints m_checkpoints;
+  /// Checkpoints changed while following. They become |m_checkpoints| with their route. They differ from
+  /// |m_checkpoints| by one point inserted or removed at |m_pendingEditIdx|.
+  std::optional<Checkpoints> m_pendingCheckpoints;
+  size_t m_pendingEditIdx = 0;
+  bool m_pendingEditIsInsertion = true;
+  RemoveRouteCallback m_pendingCheckpointsFailedCallback;
 
   EdgeProj m_proj;
   bool m_projectedToRoadGraph = false;

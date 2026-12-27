@@ -44,6 +44,20 @@ void Checkpoints::PassNextPoint()
   CHECK(!IsFinished(), ());
   ++m_passedIdx;
 }
+void Checkpoints::InsertPoint(size_t pointIdx, m2::PointD const & point)
+{
+  CHECK_LESS(m_passedIdx, pointIdx, ());
+  CHECK_LESS(pointIdx, m_points.size(), ());
+  m_points.insert(m_points.begin() + pointIdx, point);
+}
+
+void Checkpoints::RemovePoint(size_t pointIdx)
+{
+  CHECK_LESS(m_passedIdx, pointIdx, ());
+  CHECK_LESS(pointIdx + 1, m_points.size(), ());
+  m_points.erase(m_points.begin() + pointIdx);
+}
+
 double Checkpoints::GetSummaryLengthBetweenPointsMeters() const
 {
   double dist = 0.0;

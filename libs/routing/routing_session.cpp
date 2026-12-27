@@ -1,5 +1,7 @@
 #include "routing/routing_session.hpp"
 
+#include "routing/checkpoint_predictor.hpp"
+
 #include "routing/base/followed_polyline.hpp"
 #include "routing/following_info.hpp"
 #include "routing/route.hpp"
@@ -21,6 +23,7 @@
 #include "base/logging.hpp"
 #include "base/math.hpp"
 
+#include <set>
 #include <utility>
 
 namespace
@@ -80,6 +83,7 @@ void RoutingSession::BuildRoute(Checkpoints const & checkpoints, uint32_t timeou
   CHECK_THREAD_CHECKER(m_threadChecker, ());
   CHECK(m_router, ());
   m_checkpoints = checkpoints;
+  m_pendingCheckpoints.reset();
   m_router->ClearState();
 
   m_isFollowing = false;
@@ -112,15 +116,126 @@ void RoutingSession::RebuildRoute(m2::PointD const & startPoint, ReadyCallback c
   auto const & direction =
       m_routingSettings.m_useDirectionForRouteBuilding ? m_positionAccumulator.GetDirection() : m2::PointD::Zero();
 
-  Checkpoints checkpoints(m_checkpoints);
+  bool const hasPendingCheckpoints = m_pendingCheckpoints.has_value();
+  Checkpoints checkpoints(hasPendingCheckpoints ? *m_pendingCheckpoints : m_checkpoints);
   checkpoints.SetPointFrom(startPoint);
+
+  NeedMoreMapsCallback onNeedMoreMaps = needMoreMapsCallback;
+  RemoveRouteCallback onRemoveRoute = removeRouteCallback;
+  if (hasPendingCheckpoints)
+  {
+    // Whichever rebuild builds the changed checkpoints, drop them if it fails.
+    onNeedMoreMaps = [this, needMoreMapsCallback](uint64_t routeId, std::set<std::string> const & absentCountries)
+    {
+      OnPendingCheckpointsFailed(RouterResultCode::NeedMoreMaps);
+      if (needMoreMapsCallback)
+        needMoreMapsCallback(routeId, absentCountries);
+    };
+    onRemoveRoute = [this, removeRouteCallback](RouterResultCode code)
+    {
+      OnPendingCheckpointsFailed(code);
+      if (removeRouteCallback)
+        removeRouteCallback(code);
+    };
+  }
+
+  // The previous route has the subroutes of the current checkpoints: don't adjust a route through the
+  // changed ones to it.
   // RoutingManager::InsertRoute draws alternatives only outside navigation, don't pay for them.
-  m_router->CalculateRoute(checkpoints, direction, adjustToPrevRoute, !m_isFollowing /* needAlternatives */,
+  m_router->CalculateRoute(checkpoints, direction, adjustToPrevRoute && !hasPendingCheckpoints,
+                           !m_isFollowing /* needAlternatives */,
                            [this, readyCallback](std::shared_ptr<RoutesResult> const & result, RouterResultCode code)
   {
     AssignRoute(result, code);
     readyCallback(result ? *result : RoutesResult{}, code);
-  }, needMoreMapsCallback, removeRouteCallback, m_progressCallback, timeoutSec);
+  }, onNeedMoreMaps, onRemoveRoute, m_progressCallback, timeoutSec);
+}
+
+void RoutingSession::InsertCheckpointAndRebuild(size_t pointIdx, m2::PointD const & point,
+                                                ReadyCallback const & readyCallback,
+                                                NeedMoreMapsCallback const & needMoreMapsCallback,
+                                                RemoveRouteCallback const & removeRouteCallback)
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ());
+  m_pendingCheckpoints = m_checkpoints;
+  m_pendingCheckpoints->InsertPoint(pointIdx, point);
+  m_pendingEditIdx = pointIdx;
+  m_pendingEditIsInsertion = true;
+  RebuildRouteWithPendingCheckpoints(readyCallback, needMoreMapsCallback, removeRouteCallback);
+}
+
+void RoutingSession::RemoveCheckpointAndRebuild(size_t pointIdx, ReadyCallback const & readyCallback,
+                                                NeedMoreMapsCallback const & needMoreMapsCallback,
+                                                RemoveRouteCallback const & removeRouteCallback)
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ());
+  m_pendingCheckpoints = m_checkpoints;
+  m_pendingCheckpoints->RemovePoint(pointIdx);
+  m_pendingEditIdx = pointIdx;
+  m_pendingEditIsInsertion = false;
+  RebuildRouteWithPendingCheckpoints(readyCallback, needMoreMapsCallback, removeRouteCallback);
+}
+
+void RoutingSession::RebuildRouteWithPendingCheckpoints(ReadyCallback const & readyCallback,
+                                                        NeedMoreMapsCallback const & needMoreMapsCallback,
+                                                        RemoveRouteCallback const & removeRouteCallback)
+{
+  // Start from where the user is, like a reroute after leaving the route.
+  m2::PointD const startPoint = m_userCurrentPositionValid ? m_userCurrentPosition : m_checkpoints.GetPointFrom();
+  RebuildRoute(startPoint, readyCallback, needMoreMapsCallback, removeRouteCallback, RouterDelegate::kNoTimeout,
+               SessionState::RouteRebuilding, false /* adjustToPrevRoute */);
+}
+
+size_t RoutingSession::ToPendingCheckpointIdx(size_t idx) const
+{
+  if (idx < m_pendingEditIdx)
+    return idx;
+  return m_pendingEditIsInsertion ? idx + 1 : idx - 1;
+}
+
+bool RoutingSession::HasPendingCheckpoints() const
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ());
+  return m_pendingCheckpoints.has_value();
+}
+
+void RoutingSession::DiscardPendingCheckpoints()
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ());
+  m_pendingCheckpoints.reset();
+  // Nothing else will leave the rebuilding state: go on along the current route.
+  if (m_state == SessionState::RouteRebuilding)
+    SetState(IsRouteValid() ? SessionState::OnRoute : SessionState::NoValidRoute);
+}
+
+void RoutingSession::SetPendingCheckpointsFailedCallback(RemoveRouteCallback const & callback)
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ());
+  m_pendingCheckpointsFailedCallback = callback;
+}
+
+void RoutingSession::OnPendingCheckpointsFailed(RouterResultCode code)
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ());
+  // A route through the changed checkpoints may already be assigned (a route without some maps).
+  if (!m_pendingCheckpoints)
+    return;
+  DiscardPendingCheckpoints();
+  if (m_pendingCheckpointsFailedCallback)
+    m_pendingCheckpointsFailedCallback(code);
+}
+
+Checkpoints const & RoutingSession::GetCheckpoints() const
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ());
+  return m_checkpoints;
+}
+
+size_t RoutingSession::PredictStopPositionAlongRoute(m2::PointD const & point) const
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ());
+  CHECK(m_route, ());
+  return PredictPositionAlongRoute(*m_route, m_checkpoints, point);
 }
 
 m2::PointD RoutingSession::GetStartPoint() const
@@ -251,6 +366,7 @@ void RoutingSession::Reset()
   RemoveRoute();
   SetState(SessionState::NoValidRoute);
   m_router->ClearState();
+  m_pendingCheckpoints.reset();
 
   m_passedDistanceOnRouteMeters = 0.0;
   m_isFollowing = false;
@@ -568,6 +684,12 @@ void RoutingSession::PassCheckpoints()
     }
 
     m_checkpoints.PassNextPoint();
+    // Keep the checkpoints waiting for their route up to date.
+    while (m_pendingCheckpoints && !m_pendingCheckpoints->IsFinished() &&
+           m_pendingCheckpoints->GetPassedIdx() < ToPendingCheckpointIdx(m_checkpoints.GetPassedIdx()))
+    {
+      m_pendingCheckpoints->PassNextPoint();
+    }
     LOG(LINFO, ("Pass checkpoint, ", m_checkpoints));
     if (m_checkpointCallback)
       m_checkpointCallback(m_checkpoints.GetPassedIdx());
@@ -660,10 +782,14 @@ void RoutingSession::AssignRoute(std::shared_ptr<RoutesResult> const & result, R
   {
     // Route building was not success. If the former route is valid let's continue moving along it.
     // If not, let's set corresponding state.
+    bool const hadPendingCheckpoints = m_pendingCheckpoints.has_value();
+    m_pendingCheckpoints.reset();
     if (IsRouteValid())
       SetState(SessionState::OnRoute);
     else
       SetState(SessionState::NoValidRoute);
+    if (hadPendingCheckpoints && m_pendingCheckpointsFailedCallback)
+      m_pendingCheckpointsFailedCallback(e);
     return;
   }
 
@@ -673,7 +799,27 @@ void RoutingSession::AssignRoute(std::shared_ptr<RoutesResult> const & result, R
 
   // Promote the active alternative (RouteBase) to a followed Route.
   auto route = std::make_shared<Route>(result->GetActive());
-  m_checkpoints.SetPointFrom(route->GetPoly().Front());
+  bool const hasPendingCheckpoints = m_pendingCheckpoints.has_value();
+  if (hasPendingCheckpoints)
+  {
+    m_checkpoints = *m_pendingCheckpoints;
+    m_pendingCheckpoints.reset();
+  }
+  if (hasPendingCheckpoints && route->GetCurrentSubrouteIdx() < m_checkpoints.GetPassedIdx())
+  {
+    // The user passed checkpoints while the route was built: the route starts before them.
+    while (route->GetCurrentSubrouteIdx() < m_checkpoints.GetPassedIdx() &&
+           route->GetCurrentSubrouteIdx() + 1 < route->GetSubrouteCount())
+    {
+      route->PassNextSubroute();
+    }
+    // Like PassCheckpoints(), keep the active alternative in sync with the followed route.
+    result->GetActive().SetCurrentSubrouteIdx(route->GetCurrentSubrouteIdx());
+  }
+  else
+  {
+    m_checkpoints.SetPointFrom(route->GetPoly().Front());
+  }
   route->SetRoutingSettings(m_routingSettings);
   route->SetRouteId(++m_followedRouteIdCounter);
   m_route = route;
@@ -688,6 +834,9 @@ bool RoutingSession::SwapActiveAlternative(size_t idx)
 {
   CHECK_THREAD_CHECKER(m_threadChecker, ());
   if (!m_lastResult || idx >= m_lastResult->m_routes.size() || idx == m_lastResult->m_activeIdx)
+    return false;
+  // The alternatives go through the current checkpoints, not through the changed ones waiting for their route.
+  if (m_pendingCheckpoints)
     return false;
 
   // Validate the cache generation before changing the GUI-owned selection.

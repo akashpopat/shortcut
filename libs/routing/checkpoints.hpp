@@ -32,6 +32,12 @@ public:
 
   void PassNextPoint();
 
+  /// \brief Inserts |point| before the point with index |pointIdx|. Only points ahead of the user can be
+  /// inserted: GetPassedIdx() < |pointIdx| < number of points.
+  void InsertPoint(size_t pointIdx, m2::PointD const & point);
+  /// \brief Removes an intermediate point ahead of the user: GetPassedIdx() < |pointIdx| < finish index.
+  void RemovePoint(size_t pointIdx);
+
 private:
   // m_points contains start, finish and intermediate points.
   std::vector<m2::PointD> m_points = {m2::PointD::Zero(), m2::PointD::Zero()};

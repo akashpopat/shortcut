@@ -8,6 +8,18 @@
 
 namespace routing
 {
+class Checkpoints;
+class Route;
+
+/// \brief Finds the place of a new stop at |point| among the checkpoints ahead of the user, ordered by
+/// distance along |route| (not by straight-line distance like CheckpointPredictor).
+/// |point| is projected to the part of |route| ahead of its current position. A point behind the user
+/// projects to the current position, so it becomes the next stop.
+/// \returns the index in |checkpoints| before which the new stop goes. It is in
+/// [checkpoints.GetPassedIdx() + 1, last index]: passed checkpoints stay before the new stop and the
+/// finish stays last.
+size_t PredictPositionAlongRoute(Route const & route, Checkpoints const & checkpoints, m2::PointD const & point);
+
 /// \brief This class is responsable for prediction of the order of intermediate route points.
 /// According to current implementation to find the best place for an adding intermediate points
 /// this class inserts an added intermediate point between points at vector

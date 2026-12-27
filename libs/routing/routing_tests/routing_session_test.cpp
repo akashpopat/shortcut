@@ -20,6 +20,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <condition_variable>
 #include <initializer_list>
 #include <limits>
 #include <memory>
@@ -1161,5 +1162,361 @@ UNIT_CLASS_TEST(AsyncGuiThreadTestWithRoutingSession, TestSwapActiveAlternative)
     swappedSignal.Signal();
   });
   TEST(swappedSignal.WaitUntil(steady_clock::now() + kRouteBuildingMaxDuration), ("Alternative was not swapped."));
+}
+
+// Adding a stop while following rebuilds the route like a reroute: the follow mode stays, and the new
+// checkpoints are used only once their route is ready.
+UNIT_CLASS_TEST(AsyncGuiThreadTestWithRoutingSession, TestRebuildRouteWithCheckpointsKeepsFollowing)
+{
+  vector<m2::PointD> const kRoute = {{0.0, 0.001}, {0.0, 0.002}, {0.0, 0.003}, {0.0, 0.004}};
+  TimedSignal buildTimedSignal;
+  GetPlatform().RunTask(Platform::Thread::Gui, [this, &kRoute, &buildTimedSignal]()
+  {
+    InitRoutingSession();
+    m_session->SetRouter(make_unique<ReturnCodesRouter>(
+                             initializer_list<RouterResultCode>{RouterResultCode::NoError, RouterResultCode::NoError,
+                                                                RouterResultCode::RouteNotFound},
+                             kRoute),
+                         nullptr);
+    m_session->SetRoutingCallbacks([&buildTimedSignal](RoutesResult const &, RouterResultCode)
+    { buildTimedSignal.Signal(); }, nullptr /* rebuildReadyCallback */, nullptr /* needMoreMapsCallback */,
+                                   nullptr /* removeRouteCallback */);
+    m_session->BuildRoute(Checkpoints(kRoute.front(), kRoute.back()), RouterDelegate::kNoTimeout);
+  });
+  TEST(buildTimedSignal.WaitUntil(steady_clock::now() + kRouteBuildingMaxDuration), ("Route was not built."));
+
+  // Start following and add a stop.
+  TimedSignal rebuildTimedSignal;
+  GetPlatform().RunTask(Platform::Thread::Gui, [this, &kRoute, &rebuildTimedSignal]()
+  {
+    TEST(m_session->EnableFollowMode(), ());
+    m_session->InsertCheckpointAndRebuild(1 /* pointIdx */, kRoute[2],
+                                          [&rebuildTimedSignal](RoutesResult const &, RouterResultCode code)
+    {
+      TEST_EQUAL(code, RouterResultCode::NoError, ());
+      rebuildTimedSignal.Signal();
+    }, nullptr /* needMoreMapsCallback */, nullptr /* removeRouteCallback */);
+    TEST(m_session->IsRebuildingOnly(), ());
+    TEST(m_session->HasPendingCheckpoints(), ());
+    TEST_EQUAL(m_session->GetCheckpoints().GetPoints().size(), 2, ());
+  });
+  TEST(rebuildTimedSignal.WaitUntil(steady_clock::now() + kRouteBuildingMaxDuration), ("Route was not rebuilt."));
+
+  // A failed rebuild keeps the current route and checkpoints.
+  TimedSignal failedTimedSignal;
+  GetPlatform().RunTask(Platform::Thread::Gui, [this, &failedTimedSignal]()
+  {
+    TEST(m_session->IsFollowing(), ());
+    TEST(!m_session->HasPendingCheckpoints(), ());
+    TEST_EQUAL(m_session->GetCheckpoints().GetPoints().size(), 3, ());
+
+    m_session->RemoveCheckpointAndRebuild(1 /* pointIdx */, [](RoutesResult const &, RouterResultCode)
+    { TEST(false, ("The route must not be ready.")); }, nullptr /* needMoreMapsCallback */,
+                                          [this, &failedTimedSignal](RouterResultCode code)
+    {
+      TEST_EQUAL(code, RouterResultCode::RouteNotFound, ());
+      // The session has already dropped the changed checkpoints.
+      TEST(!m_session->HasPendingCheckpoints(), ());
+      failedTimedSignal.Signal();
+    });
+  });
+  TEST(failedTimedSignal.WaitUntil(steady_clock::now() + kRouteBuildingMaxDuration), ("Rebuild didn't fail."));
+
+  TimedSignal checkTimedSignal;
+  GetPlatform().RunTask(Platform::Thread::Gui, [this, &checkTimedSignal]()
+  {
+    TEST(m_session->IsFollowing(), ());
+    TEST(!m_session->HasPendingCheckpoints(), ());
+    TEST(m_session->IsRouteValid(), ());
+    TEST_EQUAL(m_session->GetCheckpoints().GetPoints().size(), 3, ());
+    TEST(!m_session->IsRebuildingOnly(), ());
+    checkTimedSignal.Signal();
+  });
+  TEST(checkTimedSignal.WaitUntil(steady_clock::now() + kRouteBuildingMaxDuration), ("Route checking timeout."));
+}
+
+// Builds a straight route through the checkpoints it gets, with one subroute per leg. Like IndexRouter,
+// passed legs get empty subroutes and the route starts at the current subroute. Calls after the first one
+// wait until the gate is opened.
+struct GatedRouterState
+{
+  struct Call
+  {
+    size_t m_checkpointsCount = 0;
+    size_t m_passedIdx = 0;
+    bool m_adjust = false;
+  };
+
+  void Open()
+  {
+    lock_guard<mutex> guard(m_mutex);
+    m_open = true;
+    m_cv.notify_all();
+  }
+
+  vector<Call> GetCalls()
+  {
+    lock_guard<mutex> guard(m_mutex);
+    return m_calls;
+  }
+
+  mutex m_mutex;
+  condition_variable m_cv;
+  bool m_open = false;
+  vector<Call> m_calls;
+  // Result of every call after the first one.
+  RouterResultCode m_rebuildCode = RouterResultCode::NoError;
+};
+
+class GatedRouter : public IRouter
+{
+public:
+  explicit GatedRouter(shared_ptr<GatedRouterState> state) : m_state(std::move(state)) {}
+
+  string GetName() const override { return "gated"; }
+  void ClearState() override {}
+  void SetGuides(GuidesTracks && /* guides */) override {}
+
+  RouterResultCode CalculateRoute(Checkpoints const & checkpoints, m2::PointD const & /* startDirection */, bool adjust,
+                                  bool /* needAlternatives */, RouterDelegate const & /* delegate */,
+                                  RoutesResult & result) override
+  {
+    bool isFirst = false;
+    {
+      unique_lock<mutex> lock(m_state->m_mutex);
+      isFirst = m_state->m_calls.empty();
+      m_state->m_calls.push_back({checkpoints.GetPoints().size(), checkpoints.GetPassedIdx(), adjust});
+      if (!isFirst)
+        m_state->m_cv.wait(lock, [this] { return m_state->m_open; });
+    }
+
+    auto const & points = checkpoints.GetPoints();
+    size_t const passedIdx = checkpoints.GetPassedIdx();
+    vector<m2::PointD> const poly(points.begin() + passedIdx, points.end());
+    Route route;
+    route.SetGeometry(poly.begin(), poly.end());
+
+    vector<turns::TurnItem> turns;
+    vector<double> times;
+    for (size_t i = 1; i < poly.size(); ++i)
+    {
+      turns.emplace_back(
+          i, i + 1 == poly.size() ? turns::CarDirection::ReachedYourDestination : turns::CarDirection::None);
+      times.push_back(static_cast<double>(i));
+    }
+    vector<RouteSegment> segments;
+    RouteSegmentsFrom({}, poly, turns, {}, segments);
+    // The distance of a segment is to its end, as the followed polyline measures it.
+    double distM = 0.0, distMerc = 0.0;
+    for (size_t i = 0; i < segments.size(); ++i)
+    {
+      distM += mercator::DistanceOnEarth(poly[i], poly[i + 1]);
+      distMerc += poly[i].Length(poly[i + 1]);
+      segments[i].SetDistancesAndTime(distM, distMerc, times[i]);
+    }
+    route.SetRouteSegments(std::move(segments));
+
+    auto const junction = [](m2::PointD const & p) { return geometry::PointWithAltitude(p, 0 /* altitude */); };
+    vector<Route::SubrouteAttrs> subroutes;
+    for (size_t i = 0; i + 1 < points.size(); ++i)
+      if (i < passedIdx)
+        subroutes.emplace_back(junction(points[i]), junction(points[i + 1]), 0, 0);
+      else
+        subroutes.emplace_back(junction(points[i]), junction(points[i + 1]), i - passedIdx, i - passedIdx + 1);
+    route.SetSubroutes(std::move(subroutes), passedIdx);
+    result.MakeFrom(GetName(), std::move(route));
+    return isFirst ? RouterResultCode::NoError : m_state->m_rebuildCode;
+  }
+
+  bool FindClosestProjectionToRoad(m2::PointD const & /* point */, m2::PointD const & /* direction */,
+                                   double /* radius */, EdgeProj & /* proj */) override
+  {
+    return false;
+  }
+
+private:
+  shared_ptr<GatedRouterState> m_state;
+};
+
+void RunOnGui(function<void()> const & fn)
+{
+  TimedSignal signal;
+  GetPlatform().RunTask(Platform::Thread::Gui, [&fn, &signal]()
+  {
+    fn();
+    signal.Signal();
+  });
+  TEST(signal.WaitUntil(steady_clock::now() + kRouteBuildingMaxDuration), ("Gui task timeout."));
+}
+
+void BuildAndFollow(RoutingSession & session, shared_ptr<GatedRouterState> const & state,
+                    Checkpoints const & checkpoints)
+{
+  TimedSignal built;
+  RunOnGui([&]()
+  {
+    session.SetRouter(make_unique<GatedRouter>(state), nullptr);
+    session.SetCheckpointCallback([](size_t /* passedCheckpointIdx */) {});
+    session.SetRoutingCallbacks([&built](RoutesResult const &, RouterResultCode) { built.Signal(); },
+                                nullptr /* rebuildReadyCallback */, nullptr /* needMoreMapsCallback */,
+                                nullptr /* removeRouteCallback */);
+    session.BuildRoute(checkpoints, RouterDelegate::kNoTimeout);
+  });
+  TEST(built.WaitUntil(steady_clock::now() + kRouteBuildingMaxDuration), ("Route was not built."));
+  RunOnGui([&]() { TEST(session.EnableFollowMode(), ()); });
+}
+
+location::GpsInfo MakeGpsInfo(m2::PointD const & pt)
+{
+  location::GpsInfo info;
+  info.m_longitude = mercator::XToLon(pt.x);
+  info.m_latitude = mercator::YToLat(pt.y);
+  info.m_horizontalAccuracy = 2.0;
+  info.m_speed = 10.0;
+  return info;
+}
+
+// A reroute after leaving the route while a stop edit builds must not adjust the new route to the old one:
+// the old route has the subroutes of the old checkpoints.
+UNIT_CLASS_TEST(AsyncGuiThreadTestWithRoutingSession, TestNoAdjustingToPrevRouteWhileCheckpointsChange)
+{
+  vector<m2::PointD> const kRoute = {{0.0, 0.001}, {0.0, 0.002}, {0.0, 0.003}};
+  auto const state = make_shared<GatedRouterState>();
+  RunOnGui([this]() { InitRoutingSession(); });
+  BuildAndFollow(*m_session, state, Checkpoints(kRoute.front(), kRoute.back()));
+
+  TimedSignal rebuilt;
+  RunOnGui([&]()
+  {
+    m_session->InsertCheckpointAndRebuild(1 /* pointIdx */, kRoute[1],
+                                          [&rebuilt](RoutesResult const &, RouterResultCode) { rebuilt.Signal(); },
+                                          nullptr /* needMoreMapsCallback */, nullptr /* removeRouteCallback */);
+    m_session->RebuildRoute(kRoute.front(), [&rebuilt](RoutesResult const &, RouterResultCode) { rebuilt.Signal(); },
+                            nullptr /* needMoreMapsCallback */, nullptr /* removeRouteCallback */,
+                            RouterDelegate::kNoTimeout, SessionState::RouteRebuilding, true /* adjustToPrevRoute */);
+  });
+  state->Open();
+  TEST(rebuilt.WaitUntil(steady_clock::now() + kRouteBuildingMaxDuration), ("Route was not rebuilt."));
+
+  auto const calls = state->GetCalls();
+  TEST_GREATER(calls.size(), 1, ());
+  TEST_EQUAL(calls.back().m_checkpointsCount, 3, ());
+  for (size_t i = 1; i < calls.size(); ++i)
+    TEST(!calls[i].m_adjust, (i));
+  RunOnGui([this]()
+  {
+    TEST_EQUAL(m_session->GetCheckpoints().GetPoints().size(), 3, ());
+    TEST(m_session->IsFollowing(), ());
+  });
+}
+
+// The user passes a stop while the route through an added stop is built.
+UNIT_CLASS_TEST(AsyncGuiThreadTestWithRoutingSession, TestPassingCheckpointWhileCheckpointsChange)
+{
+  // S -> A -> F along x = 0. X is added between A and F.
+  m2::PointD const kS = {0.0, 0.001}, kA = {0.0, 0.002}, kX = {0.0, 0.003}, kF = {0.0, 0.004};
+  auto const state = make_shared<GatedRouterState>();
+  RunOnGui([this]() { InitRoutingSession(); });
+  BuildAndFollow(*m_session, state, Checkpoints({kS, kA, kF}));
+
+  TimedSignal rebuilt;
+  RunOnGui([&]()
+  {
+    m_session->InsertCheckpointAndRebuild(2 /* pointIdx */, kX, [&rebuilt](RoutesResult const &, RouterResultCode)
+    { rebuilt.Signal(); }, nullptr /* needMoreMapsCallback */, nullptr /* removeRouteCallback */);
+    // Drive past A along the current route.
+    m_session->OnLocationPositionChanged(MakeGpsInfo({0.0, 0.0015}));
+    m_session->OnLocationPositionChanged(MakeGpsInfo(kA));
+    TEST_EQUAL(m_session->GetCheckpoints().GetPassedIdx(), 1, ());
+    TEST(m_session->HasPendingCheckpoints(), ());
+  });
+  state->Open();
+  TEST(rebuilt.WaitUntil(steady_clock::now() + kRouteBuildingMaxDuration), ("Route was not rebuilt."));
+
+  // The router got the checkpoints before A was passed. The new route skips its subroute to A.
+  auto const calls = state->GetCalls();
+  TEST_EQUAL(calls.back().m_checkpointsCount, 4, ());
+  TEST_EQUAL(calls.back().m_passedIdx, 0, ());
+  RunOnGui([this, &kX]()
+  {
+    auto const & checkpoints = m_session->GetCheckpoints();
+    TEST_EQUAL(checkpoints.GetPoints().size(), 4, ());
+    TEST_EQUAL(checkpoints.GetPassedIdx(), 1, ());
+    TEST_EQUAL(checkpoints.GetPointTo(), kX, ());
+    TEST_EQUAL(m_session->GetRouteForTests()->GetCurrentSubrouteIdx(), 1, ());
+    TEST(m_session->IsFollowing(), ());
+  });
+}
+
+// Another rebuild takes over the request of a stop edit and fails: the changed checkpoints are dropped.
+UNIT_CLASS_TEST(AsyncGuiThreadTestWithRoutingSession, TestFailedRebuildDropsChangedCheckpoints)
+{
+  vector<m2::PointD> const kRoute = {{0.0, 0.001}, {0.0, 0.002}, {0.0, 0.003}};
+  auto const state = make_shared<GatedRouterState>();
+  state->m_rebuildCode = RouterResultCode::RouteNotFound;
+  RunOnGui([this]() { InitRoutingSession(); });
+  BuildAndFollow(*m_session, state, Checkpoints(kRoute.front(), kRoute.back()));
+
+  TimedSignal failed;
+  RouterResultCode failedCode = RouterResultCode::NoError;
+  RunOnGui([&]()
+  {
+    m_session->SetPendingCheckpointsFailedCallback([&](RouterResultCode code)
+    {
+      failedCode = code;
+      failed.Signal();
+    });
+    m_session->InsertCheckpointAndRebuild(1 /* pointIdx */, kRoute[1], nullptr /* readyCallback */,
+                                          nullptr /* needMoreMapsCallback */, nullptr /* removeRouteCallback */);
+    // A reroute with no failure callbacks takes over the request.
+    m_session->RebuildRoute(kRoute.front(), nullptr /* readyCallback */, nullptr /* needMoreMapsCallback */,
+                            nullptr /* removeRouteCallback */, RouterDelegate::kNoTimeout,
+                            SessionState::RouteRebuilding, true /* adjustToPrevRoute */);
+  });
+  state->Open();
+  TEST(failed.WaitUntil(steady_clock::now() + kRouteBuildingMaxDuration), ("No failure reported."));
+
+  RunOnGui([&]()
+  {
+    TEST_EQUAL(failedCode, RouterResultCode::RouteNotFound, ());
+    TEST(!m_session->HasPendingCheckpoints(), ());
+    TEST_EQUAL(m_session->GetCheckpoints().GetPoints().size(), 2, ());
+    TEST(m_session->IsFollowing(), ());
+    TEST(!m_session->IsRebuildingOnly(), ());
+    TEST(m_session->IsRouteValid(), ());
+    m_session->SetPendingCheckpointsFailedCallback(nullptr);
+  });
+}
+
+// The alternatives go through the current checkpoints: don't follow one while changed checkpoints wait.
+UNIT_CLASS_TEST(AsyncGuiThreadTestWithRoutingSession, TestNoSwappingAlternativesWhileCheckpointsChange)
+{
+  TimedSignal builtSignal;
+  RunOnGui([&builtSignal, this]()
+  {
+    InitRoutingSession();
+    m_session->SetRouter(make_unique<TwoVariantsRouter>(), nullptr);
+    m_session->SetRoutingCallbacks([&builtSignal](RoutesResult const &, RouterResultCode) { builtSignal.Signal(); },
+                                   nullptr /* rebuildReadyCallback */, nullptr /* needMoreMapsCallback */,
+                                   nullptr /* removeRouteCallback */);
+    m_session->BuildRoute(Checkpoints(kTestRoute.front(), kTestRoute.back()), RouterDelegate::kNoTimeout);
+  });
+  TEST(builtSignal.WaitUntil(steady_clock::now() + kRouteBuildingMaxDuration), ("Route was not built."));
+
+  TimedSignal rebuiltSignal;
+  RunOnGui([&rebuiltSignal, this]()
+  {
+    m_session->InsertCheckpointAndRebuild(1 /* pointIdx */, kTestRoute[2],
+                                          [&rebuiltSignal](RoutesResult const &, RouterResultCode)
+    { rebuiltSignal.Signal(); }, nullptr /* needMoreMapsCallback */, nullptr /* removeRouteCallback */);
+    TEST(m_session->HasPendingCheckpoints(), ());
+    TEST(!m_session->SwapActiveAlternative(1), ());
+  });
+  TEST(rebuiltSignal.WaitUntil(steady_clock::now() + kRouteBuildingMaxDuration), ("Route was not rebuilt."));
+  RunOnGui([this]()
+  {
+    TEST(!m_session->HasPendingCheckpoints(), ());
+    TEST_EQUAL(m_session->GetCheckpoints().GetPoints().size(), 3, ());
+  });
 }
 }  // namespace routing_session_test
