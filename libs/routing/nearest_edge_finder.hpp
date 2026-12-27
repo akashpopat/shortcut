@@ -27,8 +27,7 @@ public:
    * @param snapToEnds If false, projections of `point` can be anywhere on a segment;
    * if true, `point` is projected onto the nearest segment endpoint.
    */
-  NearestEdgeFinder(m2::PointD const & point, IsEdgeProjGood const & isEdgeProjGood,
-                    bool snapToEnds = false);
+  NearestEdgeFinder(m2::PointD const & point, IsEdgeProjGood const & isEdgeProjGood, bool snapToEnds = false);
 
   inline bool HasCandidates() const { return !m_candidates.empty(); }
 

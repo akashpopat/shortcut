@@ -16,7 +16,7 @@ namespace traffxml
 class MapWidget;
 class TrafficModel;
 class WebView;
-}
+}  // namespace traffxml
 
 namespace df
 {
@@ -79,7 +79,7 @@ private:
   QAction * m_clearRouteAction = nullptr;
 #ifdef openlr_obsolete
   QAction * m_startEditingAction = nullptr;
-  QAction * m_commitPathAction  = nullptr;
+  QAction * m_commitPathAction = nullptr;
   QAction * m_cancelPathAction = nullptr;
   QAction * m_ignorePathAction = nullptr;
 #endif

@@ -159,12 +159,10 @@ protected:
    * @param estimator An edge estimator
    * @param dataSource The MWM data source
    */
-  IndexRouter(VehicleType vehicleType, bool loadAltitudes,
-              CountryParentNameGetterFn const & countryParentNameGetterFn,
+  IndexRouter(VehicleType vehicleType, bool loadAltitudes, CountryParentNameGetterFn const & countryParentNameGetterFn,
               TCountryFileFn const & countryFileFn, CountryRectFn const & countryRectFn,
               std::shared_ptr<NumMwmIds> numMwmIds, std::unique_ptr<m4::Tree<NumMwmId>> numMwmTree,
               std::shared_ptr<EdgeEstimator> estimator, DataSource & dataSource);
-
 
   /**
    * @brief Returns the mode in which the router is operating.

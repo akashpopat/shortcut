@@ -16,8 +16,8 @@
 #include "platform/location.hpp"
 #include "routing/index_router.hpp"
 #include "routing/route.hpp"
-#include "routing/routing_helpers.hpp"
 #include "routing/router.hpp"
+#include "routing/routing_helpers.hpp"
 #include "routing/speed_camera_prohibition.hpp"
 
 #include "routing_common/num_mwm_id.hpp"
@@ -395,11 +395,10 @@ Framework::Framework(FrameworkParams const & params, bool loadMaps)
                                                [this]() -> StringsBundle const &
 { return m_stringsBundle; }, [this]() -> power_management::PowerManager const & { return m_powerManager; }),
                      static_cast<RoutingManager::Delegate &>(*this))
-  , m_trafficManager(m_featuresFetcher.GetDataSource(),
-                     [this]() -> storage::CountryInfoGetter const & { return GetCountryInfoGetter(); },
-                     [this](string const & id) -> string { return m_storage.GetParentIdFor(id); },
-                     bind(&Framework::GetMwmsByRect, this, _1, false /* rough */),
-                     kMaxTrafficCacheSizeBytes, m_routingManager.RoutingSession())
+  , m_trafficManager(m_featuresFetcher.GetDataSource(), [this]() -> storage::CountryInfoGetter const &
+{ return GetCountryInfoGetter(); }, [this](string const & id) -> string { return m_storage.GetParentIdFor(id); },
+                     bind(&Framework::GetMwmsByRect, this, _1, false /* rough */), kMaxTrafficCacheSizeBytes,
+                     m_routingManager.RoutingSession())
   , m_lastReportedCountry(kInvalidCountryId)
   , m_popularityLoader(m_featuresFetcher.GetDataSource(), POPULARITY_RANKS_FILE_TAG)
   , m_reviewsLoader(std::make_unique<reviews::Loader>(m_featuresFetcher.GetDataSource()))
@@ -518,7 +517,7 @@ void Framework::InitializeTraffic()
   /*
    * MockTraffSource for debugging purposes.
    */
-  //traffxml::MockTraffSource::Create(m_trafficManager);
+  // traffxml::MockTraffSource::Create(m_trafficManager);
 }
 
 void Framework::ShowNode(storage::CountryId const & countryId)
@@ -536,7 +535,8 @@ void Framework::OnCountryFileDownloaded(storage::CountryId const &, storage::Loc
   m2::RectD rect = mercator::Bounds::FullRect();
 
   if (localFile && localFile->OnDisk(MapFileType::Map))
-    m_trafficManager.RunSynchronized([this, localFile, &rect](){
+    m_trafficManager.RunSynchronized([this, localFile, &rect]()
+    {
       auto const res = RegisterMap(*localFile);
       MwmSet::MwmId const & id = res.first;
       if (id.IsAlive())
@@ -3865,9 +3865,7 @@ bool Framework::ParseSearchQueryCommand(search::SearchParams const & params)
   }
 
   if (params.m_query == "?clear-traffic")
-  {
     GetTrafficManager().Clear();
-  }
 
   /*
    * Search commands (currently `?reviews` and `?wiki`) are implemented in the search engine itself

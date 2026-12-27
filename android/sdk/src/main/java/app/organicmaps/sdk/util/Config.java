@@ -70,7 +70,7 @@ public final class Config
    * True if the first start animation has been seen.
    */
   private static final String KEY_MISC_FIRST_START_DIALOG_SEEN = "FirstStartDialogSeen";
-  
+
   /**
    * Whether feeds from legacy TraFF applications (TraFF 0.7, Android transport) are enabled.
    */
@@ -428,7 +428,7 @@ public final class Config
   {
     nativeSetTrafficHttpUrl(value);
   }
-  
+
   public static String[] getTrafficApps()
   {
     String appString = getString(KEY_TRAFFIC_APPS, "");
@@ -436,7 +436,7 @@ public final class Config
       return new String[0];
     return appString.split(",");
   }
-  
+
   public static void setTrafficApps(String[] value)
   {
     String valueString = "";

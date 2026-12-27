@@ -25,122 +25,111 @@ namespace traffxml
  * @return A new bimap instance of the tuples in `list`.
  */
 template <typename L, typename R>
-boost::bimap<L, R>
-MakeBimap(std::initializer_list<typename boost::bimap<L, R>::value_type> const & list)
+boost::bimap<L, R> MakeBimap(std::initializer_list<typename boost::bimap<L, R>::value_type> const & list)
 {
   return boost::bimap<L, R>(list.begin(), list.end());
 }
 
-const boost::bimap<std::string, Directionality> kDirectionalityMap = MakeBimap<std::string, Directionality>({
-  {"ONE_DIRECTION", Directionality::OneDirection},
-  {"BOTH_DIRECTIONS", Directionality::BothDirections}
+boost::bimap<std::string, Directionality> const kDirectionalityMap = MakeBimap<std::string, Directionality>(
+    {{"ONE_DIRECTION", Directionality::OneDirection}, {"BOTH_DIRECTIONS", Directionality::BothDirections}});
+
+boost::bimap<std::string, Fuzziness> const kFuzzinessMap =
+    MakeBimap<std::string, Fuzziness>({{"LOW_RES", Fuzziness::LowRes},
+                                       {"MEDIUM_RES", Fuzziness::MediumRes},
+                                       {"END_UNKNOWN", Fuzziness::EndUnknown},
+                                       {"START_UNKNOWN", Fuzziness::StartUnknown},
+                                       {"EXTENT_UNKNOWN", Fuzziness::ExtentUnknown}});
+
+boost::bimap<std::string, Ramps> const kRampsMap = MakeBimap<std::string, Ramps>(
+    {{"ALL_RAMPS", Ramps::All}, {"ENTRY_RAMP", Ramps::Entry}, {"EXIT_RAMP", Ramps::Exit}, {"NONE", Ramps::None}});
+
+boost::bimap<std::string, traffxml::RoadClass> const kRoadClassMap =
+    MakeBimap<std::string, RoadClass>({{"MOTORWAY", RoadClass::Motorway},
+                                       {"TRUNK", RoadClass::Trunk},
+                                       {"PRIMARY", RoadClass::Primary},
+                                       {"SECONDARY", RoadClass::Secondary},
+                                       {"TERTIARY", RoadClass::Tertiary},
+                                       {"OTHER", RoadClass::Other}});
+
+boost::bimap<std::string, EventClass> const kEventClassMap =
+    MakeBimap<std::string, EventClass>({{"INVALID", EventClass::Invalid},
+                                        {"ACTIVITY", EventClass::Activity},
+                                        {"AUTHORITY", EventClass::Authority},
+                                        {"CARPOOL", EventClass::Carpool},
+                                        {"CONGESTION", EventClass::Congestion},
+                                        {"CONSTRUCTION", EventClass::Construction},
+                                        {"DELAY", EventClass::Delay},
+                                        {"ENVIRONMENT", EventClass::Environment},
+                                        {"EQUIPMENT_STATUS", EventClass::EquipmentStatus},
+                                        {"HAZARD", EventClass::Hazard},
+                                        {"INCIDENT", EventClass::Incident},
+                                        {"RESTRICTION", EventClass::Restriction},
+                                        {"SECURITY", EventClass::Security},
+                                        {"TRANSPORT", EventClass::Transport},
+                                        {"WEATHER", EventClass::Weather}});
+
+boost::bimap<std::string, EventType> const kEventTypeMap = MakeBimap<std::string, EventType>({
+    {"INVALID", EventType::Invalid},
+    // TODO Activity*, Authority*, Carpool* (not in enum yet)
+    {"CONGESTION_CLEARED", EventType::CongestionCleared},
+    {"CONGESTION_FORECAST_WITHDRAWN", EventType::CongestionForecastWithdrawn},
+    {"CONGESTION_HEAVY_TRAFFIC", EventType::CongestionHeavyTraffic},
+    {"CONGESTION_LONG_QUEUE", EventType::CongestionLongQueue},
+    {"CONGESTION_NONE", EventType::CongestionNone},
+    {"CONGESTION_NORMAL_TRAFFIC", EventType::CongestionNormalTraffic},
+    {"CONGESTION_QUEUE", EventType::CongestionQueue},
+    {"CONGESTION_QUEUE_LIKELY", EventType::CongestionQueueLikely},
+    {"CONGESTION_SLOW_TRAFFIC", EventType::CongestionSlowTraffic},
+    {"CONGESTION_STATIONARY_TRAFFIC", EventType::CongestionStationaryTraffic},
+    {"CONGESTION_STATIONARY_TRAFFIC_LIKELY", EventType::CongestionStationaryTrafficLikely},
+    {"CONGESTION_TRAFFIC_BUILDING_UP", EventType::CongestionTrafficBuildingUp},
+    {"CONGESTION_TRAFFIC_CONGESTION", EventType::CongestionTrafficCongestion},
+    {"CONGESTION_TRAFFIC_EASING", EventType::CongestionTrafficEasing},
+    {"CONGESTION_TRAFFIC_FLOWING_FREELY", EventType::CongestionTrafficFlowingFreely},
+    {"CONGESTION_TRAFFIC_HEAVIER_THAN_NORMAL", EventType::CongestionTrafficHeavierThanNormal},
+    {"CONGESTION_TRAFFIC_LIGHTER_THAN_NORMAL", EventType::CongestionTrafficLighterThanNormal},
+    {"CONGESTION_TRAFFIC_MUCH_HEAVIER_THAN_NORMAL", EventType::CongestionTrafficMuchHeavierThanNormal},
+    {"CONGESTION_TRAFFIC_PROBLEM", EventType::CongestionTrafficProblem},
+    // TODO Construction* (not in enum yet)
+    {"DELAY_CLEARANCE", EventType::DelayClearance},
+    {"DELAY_DELAY", EventType::DelayDelay},
+    {"DELAY_DELAY_POSSIBLE", EventType::DelayDelayPossible},
+    {"DELAY_FORECAST_WITHDRAWN", EventType::DelayForecastWithdrawn},
+    {"DELAY_LONG_DELAY", EventType::DelayLongDelay},
+    {"DELAY_SEVERAL_HOURS", EventType::DelaySeveralHours},
+    {"DELAY_UNCERTAIN_DURATION", EventType::DelayUncertainDuration},
+    {"DELAY_VERY_LONG_DELAY", EventType::DelayVeryLongDelay},
+    // TODO Environment*, EquipmentStatus*, Hazard*, Incident* (not in enum yet)
+    // TODO complete Restriction* (not in enum yet)
+    {"RESTRICTION_BLOCKED", EventType::RestrictionBlocked},
+    {"RESTRICTION_BLOCKED_AHEAD", EventType::RestrictionBlockedAhead},
+    {"RESTRICTION_CARRIAGEWAY_BLOCKED", EventType::RestrictionCarriagewayBlocked},
+    {"RESTRICTION_CARRIAGEWAY_CLOSED", EventType::RestrictionCarriagewayClosed},
+    {"RESTRICTION_CLOSED", EventType::RestrictionClosed},
+    {"RESTRICTION_CLOSED_AHEAD", EventType::RestrictionClosedAhead},
+    {"RESTRICTION_ENTRY_BLOCKED", EventType::RestrictionEntryBlocked},
+    {"RESTRICTION_ENTRY_REOPENED", EventType::RestrictionEntryReopened},
+    {"RESTRICTION_EXIT_BLOCKED", EventType::RestrictionExitBlocked},
+    {"RESTRICTION_EXIT_REOPENED", EventType::RestrictionExitReopened},
+    {"RESTRICTION_OPEN", EventType::RestrictionOpen},
+    {"RESTRICTION_RAMP_BLOCKED", EventType::RestrictionRampBlocked},
+    {"RESTRICTION_RAMP_CLOSED", EventType::RestrictionRampClosed},
+    {"RESTRICTION_RAMP_REOPENED", EventType::RestrictionRampReopened},
+    {"RESTRICTION_REOPENED", EventType::RestrictionReopened},
+    {"RESTRICTION_SPEED_LIMIT", EventType::RestrictionSpeedLimit},
+    {"RESTRICTION_SPEED_LIMIT_LIFTED", EventType::RestrictionSpeedLimitLifted},
+    // TODO Security*, Transport*, Weather* (not in enum yet)
 });
 
-const boost::bimap<std::string, Fuzziness> kFuzzinessMap = MakeBimap<std::string, Fuzziness>({
-  {"LOW_RES", Fuzziness::LowRes},
-  {"MEDIUM_RES", Fuzziness::MediumRes},
-  {"END_UNKNOWN", Fuzziness::EndUnknown},
-  {"START_UNKNOWN", Fuzziness::StartUnknown},
-  {"EXTENT_UNKNOWN", Fuzziness::ExtentUnknown}
-});
-
-const boost::bimap<std::string, Ramps> kRampsMap = MakeBimap<std::string, Ramps>({
-  {"ALL_RAMPS", Ramps::All},
-  {"ENTRY_RAMP", Ramps::Entry},
-  {"EXIT_RAMP", Ramps::Exit},
-  {"NONE", Ramps::None}
-});
-
-const boost::bimap<std::string, traffxml::RoadClass> kRoadClassMap = MakeBimap<std::string, RoadClass>({
-  {"MOTORWAY", RoadClass::Motorway},
-  {"TRUNK", RoadClass::Trunk},
-  {"PRIMARY", RoadClass::Primary},
-  {"SECONDARY", RoadClass::Secondary},
-  {"TERTIARY", RoadClass::Tertiary},
-  {"OTHER", RoadClass::Other}
-});
-
-const boost::bimap<std::string, EventClass> kEventClassMap = MakeBimap<std::string, EventClass>({
-  {"INVALID", EventClass::Invalid},
-  {"ACTIVITY", EventClass::Activity},
-  {"AUTHORITY", EventClass::Authority},
-  {"CARPOOL", EventClass::Carpool},
-  {"CONGESTION", EventClass::Congestion},
-  {"CONSTRUCTION", EventClass::Construction},
-  {"DELAY", EventClass::Delay},
-  {"ENVIRONMENT", EventClass::Environment},
-  {"EQUIPMENT_STATUS", EventClass::EquipmentStatus},
-  {"HAZARD", EventClass::Hazard},
-  {"INCIDENT", EventClass::Incident},
-  {"RESTRICTION", EventClass::Restriction},
-  {"SECURITY", EventClass::Security},
-  {"TRANSPORT", EventClass::Transport},
-  {"WEATHER", EventClass::Weather}
-});
-
-const boost::bimap<std::string, EventType> kEventTypeMap = MakeBimap<std::string, EventType>({
-  {"INVALID", EventType::Invalid},
-  // TODO Activity*, Authority*, Carpool* (not in enum yet)
-  {"CONGESTION_CLEARED", EventType::CongestionCleared},
-  {"CONGESTION_FORECAST_WITHDRAWN", EventType::CongestionForecastWithdrawn},
-  {"CONGESTION_HEAVY_TRAFFIC", EventType::CongestionHeavyTraffic},
-  {"CONGESTION_LONG_QUEUE", EventType::CongestionLongQueue},
-  {"CONGESTION_NONE", EventType::CongestionNone},
-  {"CONGESTION_NORMAL_TRAFFIC", EventType::CongestionNormalTraffic},
-  {"CONGESTION_QUEUE", EventType::CongestionQueue},
-  {"CONGESTION_QUEUE_LIKELY", EventType::CongestionQueueLikely},
-  {"CONGESTION_SLOW_TRAFFIC", EventType::CongestionSlowTraffic},
-  {"CONGESTION_STATIONARY_TRAFFIC", EventType::CongestionStationaryTraffic},
-  {"CONGESTION_STATIONARY_TRAFFIC_LIKELY", EventType::CongestionStationaryTrafficLikely},
-  {"CONGESTION_TRAFFIC_BUILDING_UP", EventType::CongestionTrafficBuildingUp},
-  {"CONGESTION_TRAFFIC_CONGESTION", EventType::CongestionTrafficCongestion},
-  {"CONGESTION_TRAFFIC_EASING", EventType::CongestionTrafficEasing},
-  {"CONGESTION_TRAFFIC_FLOWING_FREELY", EventType::CongestionTrafficFlowingFreely},
-  {"CONGESTION_TRAFFIC_HEAVIER_THAN_NORMAL", EventType::CongestionTrafficHeavierThanNormal},
-  {"CONGESTION_TRAFFIC_LIGHTER_THAN_NORMAL", EventType::CongestionTrafficLighterThanNormal},
-  {"CONGESTION_TRAFFIC_MUCH_HEAVIER_THAN_NORMAL", EventType::CongestionTrafficMuchHeavierThanNormal},
-  {"CONGESTION_TRAFFIC_PROBLEM", EventType::CongestionTrafficProblem},
-  // TODO Construction* (not in enum yet)
-  {"DELAY_CLEARANCE", EventType::DelayClearance},
-  {"DELAY_DELAY", EventType::DelayDelay},
-  {"DELAY_DELAY_POSSIBLE", EventType::DelayDelayPossible},
-  {"DELAY_FORECAST_WITHDRAWN", EventType::DelayForecastWithdrawn},
-  {"DELAY_LONG_DELAY", EventType::DelayLongDelay},
-  {"DELAY_SEVERAL_HOURS", EventType::DelaySeveralHours},
-  {"DELAY_UNCERTAIN_DURATION", EventType::DelayUncertainDuration},
-  {"DELAY_VERY_LONG_DELAY", EventType::DelayVeryLongDelay},
-  // TODO Environment*, EquipmentStatus*, Hazard*, Incident* (not in enum yet)
-  // TODO complete Restriction* (not in enum yet)
-  {"RESTRICTION_BLOCKED", EventType::RestrictionBlocked},
-  {"RESTRICTION_BLOCKED_AHEAD", EventType::RestrictionBlockedAhead},
-  {"RESTRICTION_CARRIAGEWAY_BLOCKED", EventType::RestrictionCarriagewayBlocked},
-  {"RESTRICTION_CARRIAGEWAY_CLOSED", EventType::RestrictionCarriagewayClosed},
-  {"RESTRICTION_CLOSED", EventType::RestrictionClosed},
-  {"RESTRICTION_CLOSED_AHEAD", EventType::RestrictionClosedAhead},
-  {"RESTRICTION_ENTRY_BLOCKED", EventType::RestrictionEntryBlocked},
-  {"RESTRICTION_ENTRY_REOPENED", EventType::RestrictionEntryReopened},
-  {"RESTRICTION_EXIT_BLOCKED", EventType::RestrictionExitBlocked},
-  {"RESTRICTION_EXIT_REOPENED", EventType::RestrictionExitReopened},
-  {"RESTRICTION_OPEN", EventType::RestrictionOpen},
-  {"RESTRICTION_RAMP_BLOCKED", EventType::RestrictionRampBlocked},
-  {"RESTRICTION_RAMP_CLOSED", EventType::RestrictionRampClosed},
-  {"RESTRICTION_RAMP_REOPENED", EventType::RestrictionRampReopened},
-  {"RESTRICTION_REOPENED", EventType::RestrictionReopened},
-  {"RESTRICTION_SPEED_LIMIT", EventType::RestrictionSpeedLimit},
-  {"RESTRICTION_SPEED_LIMIT_LIFTED", EventType::RestrictionSpeedLimitLifted},
-  // TODO Security*, Transport*, Weather* (not in enum yet)
-});
-
-const boost::bimap<std::string, traffic::SpeedGroup> kSpeedGroupMap = MakeBimap<std::string, traffic::SpeedGroup>({
-  {"G0", traffic::SpeedGroup::G0},
-  {"G1", traffic::SpeedGroup::G1},
-  {"G2", traffic::SpeedGroup::G2},
-  {"G3", traffic::SpeedGroup::G3},
-  {"G4", traffic::SpeedGroup::G4},
-  {"G5", traffic::SpeedGroup::G5},
-  {"TEMP_BLOCK", traffic::SpeedGroup::TempBlock},
-  {"UNKNOWN", traffic::SpeedGroup::Unknown}
-});
+boost::bimap<std::string, traffic::SpeedGroup> const kSpeedGroupMap =
+    MakeBimap<std::string, traffic::SpeedGroup>({{"G0", traffic::SpeedGroup::G0},
+                                                 {"G1", traffic::SpeedGroup::G1},
+                                                 {"G2", traffic::SpeedGroup::G2},
+                                                 {"G3", traffic::SpeedGroup::G3},
+                                                 {"G4", traffic::SpeedGroup::G4},
+                                                 {"G5", traffic::SpeedGroup::G5},
+                                                 {"TEMP_BLOCK", traffic::SpeedGroup::TempBlock},
+                                                 {"UNKNOWN", traffic::SpeedGroup::Unknown}});
 
 /**
  * @brief Retrieves an integer value from an attribute.
@@ -156,12 +145,11 @@ bool IntegerFromXml(pugi::xml_attribute const & attribute, Value & value)
     return false;
   try
   {
-    value = static_cast<Value>(is_signed<Value>::value
-                               ? std::stoll(attribute.as_string())
-                               : std::stoull(attribute.as_string()));
+    value = static_cast<Value>(is_signed<Value>::value ? std::stoll(attribute.as_string())
+                                                       : std::stoull(attribute.as_string()));
     return true;
   }
-  catch (std::invalid_argument const& ex)
+  catch (std::invalid_argument const & ex)
   {
     return false;
   }
@@ -182,7 +170,7 @@ std::optional<int> OptionalIntegerFromXml(pugi::xml_attribute const & attribute)
     int result = std::stoi(attribute.as_string());
     return result;
   }
-  catch (std::invalid_argument const& ex)
+  catch (std::invalid_argument const & ex)
   {
     return std::nullopt;
   }
@@ -203,7 +191,7 @@ std::optional<float> OptionalFloatFromXml(pugi::xml_attribute const & attribute)
     float result = std::stof(attribute.as_string());
     return result;
   }
-  catch (std::invalid_argument const& ex)
+  catch (std::invalid_argument const & ex)
   {
     return std::nullopt;
   }
@@ -386,8 +374,7 @@ std::optional<bool> OptionalBoolFromXml(pugi::xml_attribute const & attribute)
  * @return `true` on success, `false` if the attribute is not set or its value is not found in `map`.
  */
 template <typename Value>
-bool EnumFromXml(pugi::xml_attribute const & attribute, Value & value,
-                 boost::bimap<std::string, Value> const & map)
+bool EnumFromXml(pugi::xml_attribute const & attribute, Value & value, boost::bimap<std::string, Value> const & map)
 {
   std::string string;
   if (StringFromXml(attribute, string))
@@ -450,16 +437,15 @@ void EnumToXml(Value const & value, std::string const & name, pugi::xml_node & n
   if (it != map.right.end())
     node.append_attribute(name).set_value(it->second);
   else
-  {
     ASSERT(false, ("Enum value not found in map for", name));
-  }
 }
 
 /**
  * @brief Retrieves the IDs of replaced messages from an XML element.
  * @param node The XML element to retrieve (`merge`).
  * @param replacedIds Receives the replaced IDs.
- * @return `true` on success (including if the node contains no replaced IDs), `false` if the node does not exist or does not contain valid data.
+ * @return `true` on success (including if the node contains no replaced IDs), `false` if the node does not exist or
+ * does not contain valid data.
  */
 bool ReplacedMessageIdsFromXml(pugi::xml_node const & node, std::vector<std::string> & replacedIds)
 {
@@ -515,7 +501,7 @@ bool LatLonFromXml(pugi::xml_node const & node, ms::LatLon & latLon)
         latLon.m_lon = std::stod(latLonMatcher[2]);
         return true;
       }
-      catch (std::invalid_argument const& ex)
+      catch (std::invalid_argument const & ex)
       {
         LOG(LWARNING, ("Not a valid coordinate pair:", string));
       }
@@ -615,7 +601,7 @@ bool LocationFromXml(pugi::xml_node const & node, TraffLocation & location)
   EnumFromXml(node.attribute("ramps"), location.m_ramps, kRampsMap);
   location.m_roadClass = OptionalEnumFromXml(node.attribute("road_class"), kRoadClassMap);
   // disabled for now
-  //location.m_roadIsUrban = OptionalBoolFromXml(node.attribute(("road_is_urban")));
+  // location.m_roadIsUrban = OptionalBoolFromXml(node.attribute(("road_is_urban")));
   location.m_roadRef = OptionalStringFromXml(node.attribute("road_ref"));
   location.m_roadName = OptionalStringFromXml(node.attribute("road_name"));
   location.m_territory = OptionalStringFromXml(node.attribute("territory"));
@@ -780,8 +766,7 @@ void EventToXml(TraffEvent const & event, pugi::xml_node & node)
     auto hours = mins / 60;
     auto remaining_mins = mins % 60;
     std::ostringstream duration_ss;
-    duration_ss << std::setfill('0') << std::setw(2) << hours << ":" 
-                << std::setw(2) << remaining_mins;
+    duration_ss << std::setfill('0') << std::setw(2) << hours << ":" << std::setw(2) << remaining_mins;
     node.append_attribute("q_duration").set_value(duration_ss.str().c_str());
   }
 
@@ -797,7 +782,8 @@ void EventToXml(TraffEvent const & event, pugi::xml_node & node)
  * @brief Retrieves the TraFF events associated with a message from an XML element.
  * @param node The XML element to retrieve (`events`).
  * @param events Receives the events.
- * @return `true` on success, `false` if the node does not exist or does not contain valid event data (including if the node contains no events).
+ * @return `true` on success, `false` if the node does not exist or does not contain valid event data (including if the
+ * node contains no events).
  */
 bool EventsFromXml(pugi::xml_node const & node, std::vector<TraffEvent> & events)
 {
@@ -833,15 +819,14 @@ bool EventsFromXml(pugi::xml_node const & node, std::vector<TraffEvent> & events
  * the decoded coloring for this message should be discarded and regenerated from scratch)
  */
 bool SegmentFromXml(pugi::xml_node const & node,
-               std::map<traffic::TrafficInfo::RoadSegmentId, traffic::SpeedGroup> & coloring)
+                    std::map<traffic::TrafficInfo::RoadSegmentId, traffic::SpeedGroup> & coloring)
 {
   uint32_t fid;
   // initialize to get rid of compiler warnings (which are false alerts)
   uint16_t idx = 0;
   uint8_t dir = 0;
-  if (IntegerFromXml(node.attribute("fid"), fid)
-      && IntegerFromXml(node.attribute("idx"), idx)
-      && IntegerFromXml(node.attribute("dir"), dir))
+  if (IntegerFromXml(node.attribute("fid"), fid) && IntegerFromXml(node.attribute("idx"), idx) &&
+      IntegerFromXml(node.attribute("dir"), dir))
   {
     traffic::TrafficInfo::RoadSegmentId segment(fid, idx, dir);
     traffic::SpeedGroup sg = traffic::SpeedGroup::Unknown;
@@ -877,8 +862,7 @@ bool SegmentFromXml(pugi::xml_node const & node,
  * @param decoded Receives the decoded global coloring.
  * @return whether the decoded segments can be used, see description
  */
-bool ColoringFromXml(pugi::xml_node const & node, DataSource const & dataSource,
-                     GlobalSimpleColoring & decoded)
+bool ColoringFromXml(pugi::xml_node const & node, DataSource const & dataSource, GlobalSimpleColoring & decoded)
 {
   std::string countryName;
   if (!StringFromXml(node.attribute("country_name"), countryName))
@@ -901,7 +885,8 @@ bool ColoringFromXml(pugi::xml_node const & node, DataSource const & dataSource,
   }
   else if (version != mwmId.GetInfo()->GetVersion())
   {
-    LOG(LINFO, ("XML data for country", countryName, "has version", version, "while MWM has", mwmId.GetInfo()->GetVersion(), "(skipping)"));
+    LOG(LINFO, ("XML data for country", countryName, "has version", version, "while MWM has",
+                mwmId.GetInfo()->GetVersion(), "(skipping)"));
     return false;
   }
 
@@ -962,7 +947,7 @@ void ColoringToXml(MwmSet::MwmId const & mwmId,
  * @param decoded Receives the decoded global coloring.
  */
 void AllMwmColoringFromXml(pugi::xml_node const & node,
-                           std::optional<std::reference_wrapper<const DataSource>> const & dataSource,
+                           std::optional<std::reference_wrapper<DataSource const>> const & dataSource,
                            GlobalSimpleColoring & decoded)
 {
   if (!node)
@@ -998,8 +983,7 @@ void AllMwmColoringFromXml(pugi::xml_node const & node,
  * @return `true` on success, `false` if the node does not exist or does not contain valid message data.
  */
 bool MessageFromXml(pugi::xml_node const & node,
-                    std::optional<std::reference_wrapper<const DataSource>> const & dataSource,
-                    TraffMessage & message)
+                    std::optional<std::reference_wrapper<DataSource const>> const & dataSource, TraffMessage & message)
 {
   if (!StringFromXml(node.attribute("id"), message.m_id))
   {
@@ -1048,10 +1032,10 @@ bool MessageFromXml(pugi::xml_node const & node,
     }
 
     if (!EventsFromXml(node.child("events"), message.m_events))
-      {
-        LOG(LWARNING, ("Message", message.m_id, "has no events but is not a cancellation message"));
-        return false;
-      }
+    {
+      LOG(LWARNING, ("Message", message.m_id, "has no events but is not a cancellation message"));
+      return false;
+    }
   }
   return true;
 }
@@ -1123,8 +1107,7 @@ void MessageToXml(TraffMessage const & message, pugi::xml_node & node)
  * @return `true` on success, `false` if the node does not exist or does not contain valid message data.
  */
 bool FeedFromXml(pugi::xml_node const & node,
-                    std::optional<std::reference_wrapper<const DataSource>> const & dataSource,
-                    TraffFeed & feed)
+                 std::optional<std::reference_wrapper<DataSource const>> const & dataSource, TraffFeed & feed)
 {
   bool result = false;
 
@@ -1151,8 +1134,7 @@ bool FeedFromXml(pugi::xml_node const & node,
 }
 
 bool ParseTraff(pugi::xml_document const & document,
-                std::optional<std::reference_wrapper<const DataSource>> const & dataSource,
-                TraffFeed & feed)
+                std::optional<std::reference_wrapper<DataSource const>> const & dataSource, TraffFeed & feed)
 {
   return FeedFromXml(document.document_element(), dataSource, feed);
 }
@@ -1167,8 +1149,7 @@ void GenerateTraff(TraffFeed const & feed, pugi::xml_document & document)
   }
 }
 
-void GenerateTraff(std::map<std::string, traffxml::TraffMessage> const & messages,
-                   pugi::xml_document & document)
+void GenerateTraff(std::map<std::string, traffxml::TraffMessage> const & messages, pugi::xml_document & document)
 {
   auto root = document.append_child("feed");
   for (auto const & [id, message] : messages)
@@ -1182,10 +1163,8 @@ std::string FiltersToXml(std::vector<m2::RectD> const & bboxRects)
 {
   std::ostringstream os;
   for (auto rect : bboxRects)
-    os << "<filter bbox=\"" << mercator::YToLat(rect.minY()) << " "
-       << mercator::XToLon(rect.minX()) << " "
-       << mercator::YToLat(rect.maxY()) << " "
-       << mercator::XToLon(rect.maxX()) << "\"/>\n";
+    os << "<filter bbox=\"" << mercator::YToLat(rect.minY()) << " " << mercator::XToLon(rect.minX()) << " "
+       << mercator::YToLat(rect.maxY()) << " " << mercator::XToLon(rect.maxX()) << "\"/>\n";
   return os.str();
 }
 
@@ -1209,7 +1188,8 @@ TraffResponse ParseResponse(std::string const & responseXml)
 
   IntegerFromXml(responseElement.attribute("timeout"), result.m_timeout);
 
-  LOG(LDEBUG, ("Response, status:", result.m_status, "subscription ID:", result.m_subscriptionId, "timeout:", result.m_timeout));
+  LOG(LDEBUG, ("Response, status:", result.m_status, "subscription ID:", result.m_subscriptionId,
+               "timeout:", result.m_timeout));
 
   if (responseElement.child("feed"))
   {
@@ -1223,4 +1203,4 @@ TraffResponse ParseResponse(std::string const & responseXml)
 
   return result;
 }
-}  // namespace openlr
+}  // namespace traffxml

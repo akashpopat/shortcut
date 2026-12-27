@@ -9,47 +9,49 @@ using namespace std;
 
 namespace traffxml
 {
-const std::unordered_map<EventType, traffic::SpeedGroup> kEventSpeedGroupMap{
-  // TODO Activity*, Authority*, Carpool* (not in enum yet)
-  {EventType::CongestionHeavyTraffic, traffic::SpeedGroup::G4},
-  {EventType::CongestionLongQueue, traffic::SpeedGroup::G0},
-  {EventType::CongestionNone, traffic::SpeedGroup::G5},
-  {EventType::CongestionNormalTraffic, traffic::SpeedGroup::G5},
-  {EventType::CongestionQueue, traffic::SpeedGroup::G2},
-  {EventType::CongestionQueueLikely, traffic::SpeedGroup::G3},
-  {EventType::CongestionSlowTraffic, traffic::SpeedGroup::G3},
-  {EventType::CongestionStationaryTraffic, traffic::SpeedGroup::G1},
-  {EventType::CongestionStationaryTrafficLikely, traffic::SpeedGroup::G2},
-  {EventType::CongestionTrafficBuildingUp, traffic::SpeedGroup::G4},
-  {EventType::CongestionTrafficCongestion, traffic::SpeedGroup::G3}, // TODO or G2? Unquantified, below normal
-  {EventType::CongestionTrafficFlowingFreely, traffic::SpeedGroup::G5},
-  {EventType::CongestionTrafficHeavierThanNormal, traffic::SpeedGroup::G4},
-  {EventType::CongestionTrafficLighterThanNormal, traffic::SpeedGroup::G5},
-  {EventType::CongestionTrafficMuchHeavierThanNormal, traffic::SpeedGroup::G3},
-  {EventType::CongestionTrafficProblem, traffic::SpeedGroup::G3},  // TODO or G2? Unquantified, below normal
-  // TODO Construction* (not in enum yet)
-  /*
-   * Some delay types have a duration which depends on the route. This is better expressed as a
-   * speed group, although the mapping may be somewhat arbitrary and may need to be corrected.
-   */
-  {EventType::DelayDelay, traffic::SpeedGroup::G2},
-  {EventType::DelayDelayPossible, traffic::SpeedGroup::G3},
-  {EventType::DelayLongDelay, traffic::SpeedGroup::G1},
-  {EventType::DelayVeryLongDelay, traffic::SpeedGroup::G0},
-  // TODO Environment*, EquipmentStatus*, Hazard*, Incident* (not in enum yet)
-  // TODO complete Restriction* (not in enum yet)
-  {EventType::RestrictionBlocked, traffic::SpeedGroup::TempBlock},
-  {EventType::RestrictionBlockedAhead, traffic::SpeedGroup::TempBlock},
-  //{EventType::RestrictionCarriagewayBlocked, traffic::SpeedGroup::TempBlock}, // TODO FIXME other carriageways may still be open
-  //{EventType::RestrictionCarriagewayClosed, traffic::SpeedGroup::TempBlock},  // TODO FIXME other carriageways may still be open
-  {EventType::RestrictionClosed, traffic::SpeedGroup::TempBlock},
-  {EventType::RestrictionClosedAhead, traffic::SpeedGroup::TempBlock},
-  {EventType::RestrictionEntryBlocked, traffic::SpeedGroup::TempBlock},
-  {EventType::RestrictionExitBlocked, traffic::SpeedGroup::TempBlock},
-  {EventType::RestrictionRampBlocked, traffic::SpeedGroup::TempBlock},
-  {EventType::RestrictionRampClosed, traffic::SpeedGroup::TempBlock},
-  {EventType::RestrictionSpeedLimit, traffic::SpeedGroup::G4},
-  // TODO Security*, Transport*, Weather* (not in enum yet)
+std::unordered_map<EventType, traffic::SpeedGroup> const kEventSpeedGroupMap{
+    // TODO Activity*, Authority*, Carpool* (not in enum yet)
+    {EventType::CongestionHeavyTraffic, traffic::SpeedGroup::G4},
+    {EventType::CongestionLongQueue, traffic::SpeedGroup::G0},
+    {EventType::CongestionNone, traffic::SpeedGroup::G5},
+    {EventType::CongestionNormalTraffic, traffic::SpeedGroup::G5},
+    {EventType::CongestionQueue, traffic::SpeedGroup::G2},
+    {EventType::CongestionQueueLikely, traffic::SpeedGroup::G3},
+    {EventType::CongestionSlowTraffic, traffic::SpeedGroup::G3},
+    {EventType::CongestionStationaryTraffic, traffic::SpeedGroup::G1},
+    {EventType::CongestionStationaryTrafficLikely, traffic::SpeedGroup::G2},
+    {EventType::CongestionTrafficBuildingUp, traffic::SpeedGroup::G4},
+    {EventType::CongestionTrafficCongestion, traffic::SpeedGroup::G3},  // TODO or G2? Unquantified, below normal
+    {EventType::CongestionTrafficFlowingFreely, traffic::SpeedGroup::G5},
+    {EventType::CongestionTrafficHeavierThanNormal, traffic::SpeedGroup::G4},
+    {EventType::CongestionTrafficLighterThanNormal, traffic::SpeedGroup::G5},
+    {EventType::CongestionTrafficMuchHeavierThanNormal, traffic::SpeedGroup::G3},
+    {EventType::CongestionTrafficProblem, traffic::SpeedGroup::G3},  // TODO or G2? Unquantified, below normal
+    // TODO Construction* (not in enum yet)
+    /*
+     * Some delay types have a duration which depends on the route. This is better expressed as a
+     * speed group, although the mapping may be somewhat arbitrary and may need to be corrected.
+     */
+    {EventType::DelayDelay, traffic::SpeedGroup::G2},
+    {EventType::DelayDelayPossible, traffic::SpeedGroup::G3},
+    {EventType::DelayLongDelay, traffic::SpeedGroup::G1},
+    {EventType::DelayVeryLongDelay, traffic::SpeedGroup::G0},
+    // TODO Environment*, EquipmentStatus*, Hazard*, Incident* (not in enum yet)
+    // TODO complete Restriction* (not in enum yet)
+    {EventType::RestrictionBlocked, traffic::SpeedGroup::TempBlock},
+    {EventType::RestrictionBlockedAhead, traffic::SpeedGroup::TempBlock},
+    //{EventType::RestrictionCarriagewayBlocked, traffic::SpeedGroup::TempBlock}, // TODO FIXME other carriageways may
+    // still be open
+    //{EventType::RestrictionCarriagewayClosed, traffic::SpeedGroup::TempBlock},  // TODO FIXME other carriageways may
+    // still be open
+    {EventType::RestrictionClosed, traffic::SpeedGroup::TempBlock},
+    {EventType::RestrictionClosedAhead, traffic::SpeedGroup::TempBlock},
+    {EventType::RestrictionEntryBlocked, traffic::SpeedGroup::TempBlock},
+    {EventType::RestrictionExitBlocked, traffic::SpeedGroup::TempBlock},
+    {EventType::RestrictionRampBlocked, traffic::SpeedGroup::TempBlock},
+    {EventType::RestrictionRampClosed, traffic::SpeedGroup::TempBlock},
+    {EventType::RestrictionSpeedLimit, traffic::SpeedGroup::G4},
+    // TODO Security*, Transport*, Weather* (not in enum yet)
 };
 
 // none of the currently define events imply an explicit maxspeed
@@ -64,27 +66,25 @@ const std::unordered_map<EventType, uint8_t> kEventMaxspeedMap{
 #endif
 
 const std::unordered_map<EventType, uint16_t> kEventDelayMap{
-  // TODO Activity*, Authority*, Carpool* (not in enum yet)
-  // TODO Construction* (not in enum yet)
-  //{EventType::DelayDelay, },             // mapped to speed group
-  //{EventType::DelayDelayPossible, },     // mapped to speed group
-  //{EventType::DelayLongDelay, },         // mapped to speed group
-  {EventType::DelaySeveralHours, 150},     // assumption: 2.5 hours
-  {EventType::DelayUncertainDuration, 60}, // assumption: 1 hour
-  //{EventType::DelayVeryLongDelay, },     // mapped to speed group
-  // TODO Environment*, EquipmentStatus*, Hazard*, Incident* (not in enum yet)
-  // TODO complete Restriction* (not in enum yet)
-  // TODO Security*, Transport*, Weather* (not in enum yet)
+    // TODO Activity*, Authority*, Carpool* (not in enum yet)
+    // TODO Construction* (not in enum yet)
+    //{EventType::DelayDelay, },             // mapped to speed group
+    //{EventType::DelayDelayPossible, },     // mapped to speed group
+    //{EventType::DelayLongDelay, },         // mapped to speed group
+    {EventType::DelaySeveralHours, 150},      // assumption: 2.5 hours
+    {EventType::DelayUncertainDuration, 60},  // assumption: 1 hour
+                                              //{EventType::DelayVeryLongDelay, },     // mapped to speed group
+    // TODO Environment*, EquipmentStatus*, Hazard*, Incident* (not in enum yet)
+    // TODO complete Restriction* (not in enum yet)
+    // TODO Security*, Transport*, Weather* (not in enum yet)
 };
 
 bool operator==(TrafficImpact const & lhs, TrafficImpact const & rhs)
 {
-  if ((lhs.m_speedGroup == traffic::SpeedGroup::TempBlock)
-      && (rhs.m_speedGroup == traffic::SpeedGroup::TempBlock))
+  if ((lhs.m_speedGroup == traffic::SpeedGroup::TempBlock) && (rhs.m_speedGroup == traffic::SpeedGroup::TempBlock))
     return true;
-  return (lhs.m_speedGroup == rhs.m_speedGroup)
-      && (lhs.m_maxspeed == rhs.m_maxspeed)
-      && (lhs.m_delayMins == rhs.m_delayMins);
+  return (lhs.m_speedGroup == rhs.m_speedGroup) && (lhs.m_maxspeed == rhs.m_maxspeed) &&
+         (lhs.m_delayMins == rhs.m_delayMins);
 }
 
 bool operator==(Point const & lhs, Point const & rhs)
@@ -94,11 +94,8 @@ bool operator==(Point const & lhs, Point const & rhs)
 
 bool operator==(TraffLocation const & lhs, TraffLocation const & rhs)
 {
-  return (lhs.m_from == rhs.m_from)
-      && (lhs.m_at == rhs.m_at)
-      && (lhs.m_via == rhs.m_via)
-      && (lhs.m_notVia == rhs.m_notVia)
-      && (lhs.m_to == rhs.m_to);
+  return (lhs.m_from == rhs.m_from) && (lhs.m_at == rhs.m_at) && (lhs.m_via == rhs.m_via) &&
+         (lhs.m_notVia == rhs.m_notVia) && (lhs.m_to == rhs.m_to);
 }
 
 traffic::IsoTime TraffMessage::GetEffectiveExpirationTime() const
@@ -143,12 +140,9 @@ std::optional<TrafficImpact> TraffMessage::GetTrafficImpact() const
       impact.m_maxspeed = event.m_speed.value();
     // TODO if no explicit speed given, look up in kEventMaxspeedMap (once we have entries)
 
-    if (event.m_class == EventClass::Delay
-        && event.m_type != EventType::DelayClearance
-        && event.m_type != EventType::DelayForecastWithdrawn
-        && event.m_type != EventType::DelaySeveralHours
-        && event.m_type != EventType::DelayUncertainDuration
-        && event.m_qDurationMins)
+    if (event.m_class == EventClass::Delay && event.m_type != EventType::DelayClearance &&
+        event.m_type != EventType::DelayForecastWithdrawn && event.m_type != EventType::DelaySeveralHours &&
+        event.m_type != EventType::DelayUncertainDuration && event.m_qDurationMins)
       impact.m_delayMins = event.m_qDurationMins.value();
     else if (auto it = kEventDelayMap.find(event.m_type); it != kEventDelayMap.end())
       impact.m_delayMins = it->second;
@@ -157,9 +151,8 @@ std::optional<TrafficImpact> TraffMessage::GetTrafficImpact() const
     if (impact.m_speedGroup == traffic::SpeedGroup::TempBlock)
       return impact;
     // if there is no actual impact, discard
-    if ((impact.m_maxspeed < kMaxspeedNone)
-        || (impact.m_delayMins > 0)
-        || (impact.m_speedGroup != traffic::SpeedGroup::Unknown))
+    if ((impact.m_maxspeed < kMaxspeedNone) || (impact.m_delayMins > 0) ||
+        (impact.m_speedGroup != traffic::SpeedGroup::Unknown))
       impacts.push_back(impact);
   }
 
@@ -169,7 +162,8 @@ std::optional<TrafficImpact> TraffMessage::GetTrafficImpact() const
   TrafficImpact result;
   for (auto impact : impacts)
   {
-    ASSERT(impact.m_speedGroup != traffic::SpeedGroup::TempBlock, ("Got SpeedGroup::TempBlock, which should not happen at this stage"));
+    ASSERT(impact.m_speedGroup != traffic::SpeedGroup::TempBlock,
+           ("Got SpeedGroup::TempBlock, which should not happen at this stage"));
     if (result.m_speedGroup == traffic::SpeedGroup::Unknown)
       result.m_speedGroup = impact.m_speedGroup;
     // TempBlock cannot occur here, so we can do just a simple comparison
@@ -182,9 +176,8 @@ std::optional<TrafficImpact> TraffMessage::GetTrafficImpact() const
     if (impact.m_delayMins > result.m_delayMins)
       result.m_delayMins = impact.m_delayMins;
   }
-  if ((result.m_maxspeed < kMaxspeedNone)
-      || (result.m_delayMins > 0)
-      || (result.m_speedGroup != traffic::SpeedGroup::Unknown))
+  if ((result.m_maxspeed < kMaxspeedNone) || (result.m_delayMins > 0) ||
+      (result.m_speedGroup != traffic::SpeedGroup::Unknown))
     return result;
   else
     // should never happen, unless we have a bug somewhere
@@ -203,8 +196,7 @@ void TraffMessage::ShiftTimestamps()
     m_endTime.value().Shift(nowRef);
 }
 
-void MergeGlobalSimpleColoring(GlobalSimpleColoring const & delta,
-                               std::optional<traffic::Condition> const & condition,
+void MergeGlobalSimpleColoring(GlobalSimpleColoring const & delta, std::optional<traffic::Condition> const & condition,
                                traffic::TrafficInfo::GlobalColoring & target)
 {
   // for each mwm in delta
@@ -215,7 +207,7 @@ void MergeGlobalSimpleColoring(GlobalSimpleColoring const & delta,
         condition ? targetColoring.m_conditional[condition.value()] : targetColoring.m_unconditional;
     for (auto [rsid, sg] : deltaSimpleColoring)
       // if target[mwm] contains segment
-      if (auto c_it = targetSimpleColoring.find(rsid) ; c_it != targetSimpleColoring.end())
+      if (auto c_it = targetSimpleColoring.find(rsid); c_it != targetSimpleColoring.end())
         targetSimpleColoring[rsid] = traffic::MergeSpeedGroups(sg, c_it->second);
       else
         // if target[mwm] does not contain segment, add speed group
@@ -263,10 +255,10 @@ std::string DebugPrint(Ramps ramps)
 {
   switch (ramps)
   {
-    case Ramps::All: return "All";
-    case Ramps::Entry: return "Entry";
-    case Ramps::Exit: return "Exit";
-    case Ramps::None: return "None";
+  case Ramps::All: return "All";
+  case Ramps::Entry: return "Entry";
+  case Ramps::Exit: return "Exit";
+  case Ramps::None: return "None";
   }
   UNREACHABLE();
 }
@@ -275,12 +267,12 @@ std::string DebugPrint(RoadClass roadClass)
 {
   switch (roadClass)
   {
-    case RoadClass::Motorway: return "Motorway";
-    case RoadClass::Trunk: return "Trunk";
-    case RoadClass::Primary: return "Primary";
-    case RoadClass::Secondary: return "Secondary";
-    case RoadClass::Tertiary: return "Tertiary";
-    case RoadClass::Other: return "Other";
+  case RoadClass::Motorway: return "Motorway";
+  case RoadClass::Trunk: return "Trunk";
+  case RoadClass::Primary: return "Primary";
+  case RoadClass::Secondary: return "Secondary";
+  case RoadClass::Tertiary: return "Tertiary";
+  case RoadClass::Other: return "Other";
   }
   UNREACHABLE();
 }
@@ -289,21 +281,21 @@ std::string DebugPrint(EventClass eventClass)
 {
   switch (eventClass)
   {
-    case EventClass::Invalid: return "Invalid";
-    case EventClass::Activity: return "Activity";
-    case EventClass::Authority: return "Authority";
-    case EventClass::Carpool: return "Carpool";
-    case EventClass::Congestion: return "Congestion";
-    case EventClass::Construction: return "Construction";
-    case EventClass::Delay: return "Delay";
-    case EventClass::Environment: return "Environment";
-    case EventClass::EquipmentStatus: return "EquipmentStatus";
-    case EventClass::Hazard: return "Hazard";
-    case EventClass::Incident: return "Incident";
-    case EventClass::Restriction: return "Restriction";
-    case EventClass::Security: return "Security";
-    case EventClass::Transport: return "Transport";
-    case EventClass::Weather: return "Weather";
+  case EventClass::Invalid: return "Invalid";
+  case EventClass::Activity: return "Activity";
+  case EventClass::Authority: return "Authority";
+  case EventClass::Carpool: return "Carpool";
+  case EventClass::Congestion: return "Congestion";
+  case EventClass::Construction: return "Construction";
+  case EventClass::Delay: return "Delay";
+  case EventClass::Environment: return "Environment";
+  case EventClass::EquipmentStatus: return "EquipmentStatus";
+  case EventClass::Hazard: return "Hazard";
+  case EventClass::Incident: return "Incident";
+  case EventClass::Restriction: return "Restriction";
+  case EventClass::Security: return "Security";
+  case EventClass::Transport: return "Transport";
+  case EventClass::Weather: return "Weather";
   }
   UNREACHABLE();
 }
@@ -312,55 +304,56 @@ std::string DebugPrint(EventType eventType)
 {
   switch (eventType)
   {
-    case EventType::Invalid: return "Invalid";
-    // TODO Activity*, Authority*, Carpool* (not in enum yet)
-    case EventType::CongestionCleared: return "CongestionCleared";
-    case EventType::CongestionForecastWithdrawn: return "CongestionForecastWithdrawn";
-    case EventType::CongestionHeavyTraffic: return "CongestionHeavyTraffic";
-    case EventType::CongestionLongQueue: return "CongestionLongQueue";
-    case EventType::CongestionNone: return "CongestionNone";
-    case EventType::CongestionNormalTraffic: return "CongestionNormalTraffic";
-    case EventType::CongestionQueue: return "CongestionQueue";
-    case EventType::CongestionQueueLikely: return "CongestionQueueLikely";
-    case EventType::CongestionSlowTraffic: return "CongestionSlowTraffic";
-    case EventType::CongestionStationaryTraffic: return "CongestionStationaryTraffic";
-    case EventType::CongestionStationaryTrafficLikely: return "CongestionStationaryTrafficLikely";
-    case EventType::CongestionTrafficBuildingUp: return "CongestionTrafficBuildingUp";
-    case EventType::CongestionTrafficCongestion: return "CongestionTrafficCongestion";
-    case EventType::CongestionTrafficEasing: return "CongestionTrafficEasing";
-    case EventType::CongestionTrafficFlowingFreely: return "CongestionTrafficFlowingFreely";
-    case EventType::CongestionTrafficHeavierThanNormal: return "CongestionTrafficHeavierThanNormal";
-    case EventType::CongestionTrafficLighterThanNormal: return "CongestionTrafficLighterThanNormal";
-    case EventType::CongestionTrafficMuchHeavierThanNormal: return "CongestionTrafficMuchHeavierThanNormal";
-    case EventType::CongestionTrafficProblem: return "CongestionTrafficProblem";
-    // TODO Construction* (not in enum yet)
-    case EventType::DelayClearance: return "DelayClearance";
-    case EventType::DelayDelay: return "DelayDelay";
-    case EventType::DelayDelayPossible: return "DelayDelayPossible";
-    case EventType::DelayForecastWithdrawn: return "DelayForecastWithdrawn";
-    case EventType::DelayLongDelay: return "DelayLongDelay";
-    case EventType::DelaySeveralHours: return "DelaySeveralHours";
-    case EventType::DelayUncertainDuration: return "DelayUncertainDuration";
-    case EventType::DelayVeryLongDelay: return "DelayVeryLongDelay";
-    // TODO Environment*, EquipmentStatus*, Hazard*, Incident* (not in enum yet)
-    // TODO complete Restriction* (not in enum yet)
-    case EventType::RestrictionBlocked: return "RestrictionBlocked";
-    case EventType::RestrictionBlockedAhead: return "RestrictionBlockedAhead";
-    case EventType::RestrictionCarriagewayBlocked: return "RestrictionCarriagewayBlocked";
-    case EventType::RestrictionCarriagewayClosed: return "RestrictionCarriagewayClosed";
-    case EventType::RestrictionClosed: return "RestrictionClosed";
-    case EventType::RestrictionClosedAhead: return "RestrictionClosedAhead";
-    case EventType::RestrictionEntryBlocked: return "RestrictionEntryBlocked";
-    case EventType::RestrictionEntryReopened: return "RestrictionEntryReopened";
-    case EventType::RestrictionExitBlocked: return "RestrictionExitBlocked";
-    case EventType::RestrictionExitReopened: return "RestrictionExitReopened";
-    case EventType::RestrictionOpen: return "RestrictionOpen";
-    case EventType::RestrictionRampBlocked: return "RestrictionRampBlocked";
-    case EventType::RestrictionRampClosed: return "RestrictionRampClosed";
-    case EventType::RestrictionRampReopened: return "RestrictionRampReopened";
-    case EventType::RestrictionReopened: return "RestrictionReopened";
-    case EventType::RestrictionSpeedLimit: return "RestrictionSpeedLimit";
-    case EventType::RestrictionSpeedLimitLifted: return "RestrictionSpeedLimitLifted";
+  case EventType::Invalid: return "Invalid";
+  // TODO Activity*, Authority*, Carpool* (not in enum yet)
+  case EventType::CongestionCleared: return "CongestionCleared";
+  case EventType::CongestionForecastWithdrawn: return "CongestionForecastWithdrawn";
+  case EventType::CongestionHeavyTraffic: return "CongestionHeavyTraffic";
+  case EventType::CongestionLongQueue: return "CongestionLongQueue";
+  case EventType::CongestionNone: return "CongestionNone";
+  case EventType::CongestionNormalTraffic: return "CongestionNormalTraffic";
+  case EventType::CongestionQueue: return "CongestionQueue";
+  case EventType::CongestionQueueLikely: return "CongestionQueueLikely";
+  case EventType::CongestionSlowTraffic: return "CongestionSlowTraffic";
+  case EventType::CongestionStationaryTraffic: return "CongestionStationaryTraffic";
+  case EventType::CongestionStationaryTrafficLikely: return "CongestionStationaryTrafficLikely";
+  case EventType::CongestionTrafficBuildingUp: return "CongestionTrafficBuildingUp";
+  case EventType::CongestionTrafficCongestion: return "CongestionTrafficCongestion";
+  case EventType::CongestionTrafficEasing: return "CongestionTrafficEasing";
+  case EventType::CongestionTrafficFlowingFreely: return "CongestionTrafficFlowingFreely";
+  case EventType::CongestionTrafficHeavierThanNormal: return "CongestionTrafficHeavierThanNormal";
+  case EventType::CongestionTrafficLighterThanNormal: return "CongestionTrafficLighterThanNormal";
+  case EventType::CongestionTrafficMuchHeavierThanNormal: return "CongestionTrafficMuchHeavierThanNormal";
+  case EventType::CongestionTrafficProblem: return "CongestionTrafficProblem";
+  // TODO Construction* (not in enum yet)
+  case EventType::DelayClearance: return "DelayClearance";
+  case EventType::DelayDelay: return "DelayDelay";
+  case EventType::DelayDelayPossible: return "DelayDelayPossible";
+  case EventType::DelayForecastWithdrawn: return "DelayForecastWithdrawn";
+  case EventType::DelayLongDelay: return "DelayLongDelay";
+  case EventType::DelaySeveralHours: return "DelaySeveralHours";
+  case EventType::DelayUncertainDuration: return "DelayUncertainDuration";
+  case EventType::DelayVeryLongDelay: return "DelayVeryLongDelay";
+  // TODO Environment*, EquipmentStatus*, Hazard*, Incident* (not in enum yet)
+  // TODO complete Restriction* (not in enum yet)
+  case EventType::RestrictionBlocked: return "RestrictionBlocked";
+  case EventType::RestrictionBlockedAhead: return "RestrictionBlockedAhead";
+  case EventType::RestrictionCarriagewayBlocked: return "RestrictionCarriagewayBlocked";
+  case EventType::RestrictionCarriagewayClosed: return "RestrictionCarriagewayClosed";
+  case EventType::RestrictionClosed: return "RestrictionClosed";
+  case EventType::RestrictionClosedAhead: return "RestrictionClosedAhead";
+  case EventType::RestrictionEntryBlocked: return "RestrictionEntryBlocked";
+  case EventType::RestrictionEntryReopened: return "RestrictionEntryReopened";
+  case EventType::RestrictionExitBlocked: return "RestrictionExitBlocked";
+  case EventType::RestrictionExitReopened: return "RestrictionExitReopened";
+  case EventType::RestrictionOpen: return "RestrictionOpen";
+  case EventType::RestrictionRampBlocked: return "RestrictionRampBlocked";
+  case EventType::RestrictionRampClosed: return "RestrictionRampClosed";
+  case EventType::RestrictionRampReopened: return "RestrictionRampReopened";
+  case EventType::RestrictionReopened: return "RestrictionReopened";
+  case EventType::RestrictionSpeedLimit: return "RestrictionSpeedLimit";
+  case EventType::RestrictionSpeedLimitLifted:
+    return "RestrictionSpeedLimitLifted";
     // TODO Security*, Transport*, Weather* (not in enum yet)
   }
   UNREACHABLE();
@@ -370,15 +363,15 @@ std::string DebugPrint(ResponseStatus status)
 {
   switch (status)
   {
-    case ResponseStatus::Ok: return "Ok";
-    case ResponseStatus::InvalidOperation: return "InvalidOperation";
-    case ResponseStatus::SubscriptionRejected: return "SubscriptionRejected";
-    case ResponseStatus::NotCovered: return "NotCovered";
-    case ResponseStatus::PartiallyCovered: return "PartiallyCovered";
-    case ResponseStatus::SubscriptionUnknown: return "SubscriptionUnknown";
-    case ResponseStatus::PushRejected: return "PushRejected";
-    case ResponseStatus::InternalError: return "InternalError";
-    case ResponseStatus::Invalid: return "Invalid";
+  case ResponseStatus::Ok: return "Ok";
+  case ResponseStatus::InvalidOperation: return "InvalidOperation";
+  case ResponseStatus::SubscriptionRejected: return "SubscriptionRejected";
+  case ResponseStatus::NotCovered: return "NotCovered";
+  case ResponseStatus::PartiallyCovered: return "PartiallyCovered";
+  case ResponseStatus::SubscriptionUnknown: return "SubscriptionUnknown";
+  case ResponseStatus::PushRejected: return "PushRejected";
+  case ResponseStatus::InternalError: return "InternalError";
+  case ResponseStatus::Invalid: return "Invalid";
   }
   UNREACHABLE();
 }
@@ -440,11 +433,10 @@ std::string DebugPrint(TraffEvent const & event)
   os << "length: " << (event.m_length ? std::to_string(event.m_length.value()) : "nullopt") << ", ";
   os << "probability: " << (event.m_probability ? std::to_string(event.m_probability.value()) : "nullopt") << ", ";
   os << "q_duration: "
-     << (event.m_qDurationMins
-         ? (std::to_string(event.m_qDurationMins.value() / 60) + ":" + 
-             (event.m_qDurationMins.value() % 60 < 10 ? "0" : "") + 
-             std::to_string(event.m_qDurationMins.value() % 60))
-         : "nullopt")
+     << (event.m_qDurationMins ? (std::to_string(event.m_qDurationMins.value() / 60) + ":" +
+                                  (event.m_qDurationMins.value() % 60 < 10 ? "0" : "") +
+                                  std::to_string(event.m_qDurationMins.value() % 60))
+                               : "nullopt")
      << ", ";
   // TODO other quantifiers
   os << "speed: " << (event.m_speed ? std::to_string(event.m_speed.value()) : "nullopt");

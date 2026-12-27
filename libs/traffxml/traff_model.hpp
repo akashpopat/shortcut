@@ -1,6 +1,6 @@
 #pragma once
 
-//#include "traffxml/traff_foo.hpp"
+// #include "traffxml/traff_foo.hpp"
 
 #include "geometry/latlon.hpp"
 
@@ -322,7 +322,7 @@ struct TraffLocation
   Ramps m_ramps = Ramps::None;
   std::optional<RoadClass> m_roadClass;
   // disabled for now, optional<bool> behaves weird and we don't really need it
-  //std::optional<bool> m_roadIsUrban;
+  // std::optional<bool> m_roadIsUrban;
   std::optional<std::string> m_roadRef;
   std::optional<std::string> m_roadName;
   std::optional<std::string> m_territory;
@@ -508,8 +508,7 @@ struct TraffResponse
  * @param condition The condition for the entries in `delta`, empty for unconditional messages
  * @param target Receives the added entries.
  */
-void MergeGlobalSimpleColoring(GlobalSimpleColoring const & delta,
-                               std::optional<traffic::Condition> const & condition,
+void MergeGlobalSimpleColoring(GlobalSimpleColoring const & delta, std::optional<traffic::Condition> const & condition,
                                traffic::TrafficInfo::GlobalColoring & target);
 
 std::string DebugPrint(Directionality directionality);

@@ -13,7 +13,8 @@
 #include <thread>
 #include <vector>
 
-namespace traffxml {
+namespace traffxml
+{
 bool IsValidTraffServerUrl(std::string const & url)
 {
   std::string_view constexpr kScheme = "https://";
@@ -37,9 +38,7 @@ bool IsValidTraffServerUrl(std::string const & url)
   return true;
 }
 
-TraffSource::TraffSource(TraffSourceManager & manager)
-  : m_manager(manager)
-{}
+TraffSource::TraffSource(TraffSourceManager & manager) : m_manager(manager) {}
 
 void TraffSource::SubscribeOrChangeSubscription(std::set<MwmSet::MwmId> const & mwms)
 {
@@ -82,16 +81,14 @@ void MockTraffSource::Create(TraffSourceManager & manager)
   manager.RegisterSource(std::move(source));
 }
 
-MockTraffSource::MockTraffSource(TraffSourceManager & manager)
-  : TraffSource(manager)
-{}
+MockTraffSource::MockTraffSource(TraffSourceManager & manager) : TraffSource(manager) {}
 
 void MockTraffSource::Subscribe(std::set<MwmSet::MwmId> const & mwms)
 {
   std::string filterList = GetMwmFilters(mwms);
   LOG(LINFO, ("Would subscribe to:\n", filterList));
   m_subscriptionId = "placeholder_subscription_id";
-  m_nextRequestTime = std::chrono::steady_clock::now(); // would be in the future if we got a feed here
+  m_nextRequestTime = std::chrono::steady_clock::now();  // would be in the future if we got a feed here
 }
 
 void MockTraffSource::ChangeSubscription(std::set<MwmSet::MwmId> const & mwms)
@@ -100,7 +97,7 @@ void MockTraffSource::ChangeSubscription(std::set<MwmSet::MwmId> const & mwms)
     return;
   std::string filterList = GetMwmFilters(mwms);
   LOG(LINFO, ("Would change subscription", m_subscriptionId, "to:\n", filterList));
-  m_nextRequestTime = std::chrono::steady_clock::now(); // would be in the future if we got a feed here
+  m_nextRequestTime = std::chrono::steady_clock::now();  // would be in the future if we got a feed here
 }
 
 void MockTraffSource::Unsubscribe()
@@ -119,9 +116,9 @@ bool MockTraffSource::IsPollNeeded()
 
 void MockTraffSource::Poll()
 {
-  //std::string fileName("test_data/traff/PL-A18-Krzyzowa-Lipiany.xml");
+  // std::string fileName("test_data/traff/PL-A18-Krzyzowa-Lipiany.xml");
   std::string fileName("test_data/traff/PL-A18-Krzyzowa-Lipiany-bidir.xml");
-  //std::string fileName("test_data/traff/LT-A1-Vezaiciai-Endriejavas.xml");
+  // std::string fileName("test_data/traff/LT-A1-Vezaiciai-Endriejavas.xml");
   traffxml::LocalStorage storage(fileName);
   pugi::xml_document document;
   auto const load_result = storage.Load(document);
@@ -235,10 +232,8 @@ void HttpTraffSource::Close()
 
 void HttpTraffSource::Subscribe(std::set<MwmSet::MwmId> const & mwms)
 {
-  std::string data = "<request operation=\"SUBSCRIBE\">\n<filter_list>\n"
-      + GetMwmFilters(mwms)
-      + "</filter_list>\n"
-      + "</request>";
+  std::string data =
+      "<request operation=\"SUBSCRIBE\">\n<filter_list>\n" + GetMwmFilters(mwms) + "</filter_list>\n" + "</request>";
   // No polls while the subscription request is in flight; the response reschedules.
   m_isWaitingForResponse = true;
   m_nextRequestTime = std::chrono::steady_clock::now() + kMaxPollInterval;
@@ -257,8 +252,7 @@ void HttpTraffSource::OnSubscribeResponse(TraffResponse const & response)
 {
   m_isWaitingForResponse = false;
   bool subscribed = false;
-  if (response.m_status == ResponseStatus::Ok
-      || response.m_status == ResponseStatus::PartiallyCovered)
+  if (response.m_status == ResponseStatus::Ok || response.m_status == ResponseStatus::PartiallyCovered)
   {
     if (response.m_subscriptionId.empty())
       LOG(LWARNING, ("Server replied with", response.m_status, "but subscription ID is empty; ignoring"));
@@ -294,11 +288,8 @@ void HttpTraffSource::OnSubscribeResponse(TraffResponse const & response)
 void HttpTraffSource::ChangeSubscription(std::set<MwmSet::MwmId> const & mwms)
 {
   // Called with m_mutex held (see TraffSource::SubscribeOrChangeSubscription()).
-  std::string data = "<request operation=\"SUBSCRIPTION_CHANGE\" subscription_id=\"" + m_subscriptionId + "\">\n"
-      + "<filter_list>\n"
-      + GetMwmFilters(mwms)
-      + "</filter_list>\n"
-      + "</request>";
+  std::string data = "<request operation=\"SUBSCRIPTION_CHANGE\" subscription_id=\"" + m_subscriptionId + "\">\n" +
+                     "<filter_list>\n" + GetMwmFilters(mwms) + "</filter_list>\n" + "</request>";
   m_isWaitingForResponse = true;
   m_nextRequestTime = std::chrono::steady_clock::now() + kMaxPollInterval;
   PostRequest(std::move(data), &HttpTraffSource::OnChangeSubscriptionResponse);
@@ -307,8 +298,7 @@ void HttpTraffSource::ChangeSubscription(std::set<MwmSet::MwmId> const & mwms)
 void HttpTraffSource::OnChangeSubscriptionResponse(TraffResponse const & response)
 {
   m_isWaitingForResponse = false;
-  if (response.m_status == ResponseStatus::Ok
-      || response.m_status == ResponseStatus::PartiallyCovered)
+  if (response.m_status == ResponseStatus::Ok || response.m_status == ResponseStatus::PartiallyCovered)
   {
     if (response.m_feed && !response.m_feed.value().empty())
     {
@@ -351,11 +341,8 @@ void HttpTraffSource::Unsubscribe()
 
 void HttpTraffSource::OnUnsubscribeResponse(TraffResponse const & response)
 {
-  if (response.m_status != ResponseStatus::Ok
-      && response.m_status != ResponseStatus::SubscriptionUnknown)
-  {
+  if (response.m_status != ResponseStatus::Ok && response.m_status != ResponseStatus::SubscriptionUnknown)
     LOG(LWARNING, ("Unsubscribe returned", response.m_status, " – removing subscription"));
-  }
   {
     std::lock_guard<std::mutex> lock(m_mutex);
     m_subscriptionId.clear();

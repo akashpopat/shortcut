@@ -4,7 +4,7 @@
 
 #include <map>
 
-const std::string kRoleToColor[] = {
+std::string const kRoleToColor[] = {
     // From
     "BookmarkGreen",
 
@@ -18,8 +18,7 @@ const std::string kRoleToColor[] = {
     "BookmarkPurple",
 
     // To
-    "BookmarkRed"
-};
+    "BookmarkRed"};
 
 // TODO decide on UserMark::Type to use
 LocationMarkPoint::LocationMarkPoint(m2::PointD const & ptOrg) : UserMark(ptOrg, UserMark::Type::TRACK_INFO) {}

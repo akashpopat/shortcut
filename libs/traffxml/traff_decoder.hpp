@@ -84,7 +84,8 @@ protected:
   /**
    * @brief Applies traffic impact to a decoded TraFF location.
    *
-   * Applying impact sets the corresponding speed groups of the decoded segments. Existing speed groups will be overwritten.
+   * Applying impact sets the corresponding speed groups of the decoded segments. Existing speed groups will be
+   * overwritten.
    *
    * @param impact The traffic impact to apply.
    * @param decoded The decoded segments.
@@ -202,8 +203,9 @@ private:
 /**
  * @brief A `TraffDecoder` implementation which internally uses the routing engine.
  */
-class RoutingTraffDecoder : public TraffDecoder,
-                            public MwmSet::Observer
+class RoutingTraffDecoder
+  : public TraffDecoder
+  , public MwmSet::Observer
 {
 public:
   class DecoderRouter : public routing::IndexRouter
@@ -222,13 +224,13 @@ public:
      * @param decoder The `TraffDecoder` instance to which this router instance is coupled
      */
     DecoderRouter(CountryParentNameGetterFn const & countryParentNameGetterFn,
-                  routing::TCountryFileFn const & countryFileFn,
-                  routing::CountryRectFn const & countryRectFn,
+                  routing::TCountryFileFn const & countryFileFn, routing::CountryRectFn const & countryRectFn,
                   std::shared_ptr<routing::NumMwmIds> numMwmIds,
-                  std::unique_ptr<m4::Tree<routing::NumMwmId>> numMwmTree,
-                  DataSource & dataSource, RoutingTraffDecoder & decoder);
+                  std::unique_ptr<m4::Tree<routing::NumMwmId>> numMwmTree, DataSource & dataSource,
+                  RoutingTraffDecoder & decoder);
 
     void SetSnapToEnds(bool value) { m_snapToEnds = value; }
+
   protected:
     /**
      * @brief Returns the mode in which the router is operating.
@@ -308,8 +310,7 @@ public:
                       maxWeightSpeedKMpH /* distanceBiasCapSpeedKMpH, unused: the decoder uses Strategy::Normal */,
                       offroadSpeedKMpH, dataSourcePtr, numMwmIds)
       , m_decoder(decoder)
-    {
-    }
+    {}
 
     // EdgeEstimator overrides:
 
@@ -324,8 +325,8 @@ public:
      * @return Travel time in seconds.
      */
     double CalcOffroad(ms::LatLon const & from, ms::LatLon const & to, Purpose /* purpose */) const override;
-    double CalcSegmentWeight(routing::Segment const & segment, routing::RoadGeometry const & road, Purpose /* purpose */,
-                             std::optional<double> const & /* weightToSegment */) const override;
+    double CalcSegmentWeight(routing::Segment const & segment, routing::RoadGeometry const & road,
+                             Purpose /* purpose */, std::optional<double> const & /* weightToSegment */) const override;
 
     double GetUTurnPenalty(Purpose /* purpose */) const override;
 
@@ -393,9 +394,7 @@ public:
 
   struct JunctionCandidateInfo
   {
-    JunctionCandidateInfo(double weight)
-      : m_weight(weight)
-    {}
+    JunctionCandidateInfo(double weight) : m_weight(weight) {}
 
     double m_weight;
     size_t m_segmentsIn = 0;
@@ -502,8 +501,7 @@ public:
    * for a mismatch.
    */
   static double GetHighwayTypePenalty(std::optional<routing::HighwayType> highwayType,
-                                      std::optional<RoadClass> roadClass,
-                                      Ramps ramps);
+                                      std::optional<RoadClass> roadClass, Ramps ramps);
 
   /**
    * @brief Determines the penalty factor based on how two reference numbers match.
@@ -574,8 +572,8 @@ protected:
    * @param decoded Receives the decoded segments. The speed group will be `Unknown`.
    * @param backwards If true, decode the backward direction, else the forward direction.
    */
-  void DecodeLocationDirection(traffxml::TraffMessage const & message,
-                               traffxml::GlobalSimpleColoring & decoded, bool backwards);
+  void DecodeLocationDirection(traffxml::TraffMessage const & message, traffxml::GlobalSimpleColoring & decoded,
+                               bool backwards);
 
   /**
    * @brief Decodes a TraFF location.
@@ -592,7 +590,6 @@ protected:
    * @param last If true, retrieve the last point of the segment, else the first point
    */
   m2::PointD GetPointFromSegment(routing::Segment const & segment, bool last) const;
-
 
   /**
    * @brief Truncates the route for a non-fuzzy or medium-res location so its endpoints best match
@@ -627,7 +624,7 @@ protected:
    * @param backwards True when decoding the backward direction, false when decoding the forward direction.
    */
   void TruncateHiResRoute(std::vector<routing::RouteSegment> & rsegments,
-                     routing::Checkpoints const & checkpoints) const;
+                          routing::Checkpoints const & checkpoints) const;
 
   /**
    * @brief Truncates the route for a low-res location so its endpoints best match the reference points.
@@ -653,8 +650,8 @@ protected:
    * @param checkpoints The reference points (at least two)
    * @param backwards True when decoding the backward direction, false when decoding the forward direction.
    */
-  void TruncateLowResRoute(std::vector<routing::RouteSegment> & rsegments,
-                           routing::Checkpoints const & checkpoints, bool backwards) const;
+  void TruncateLowResRoute(std::vector<routing::RouteSegment> & rsegments, routing::Checkpoints const & checkpoints,
+                           bool backwards) const;
 
   /**
    * @brief Truncates the route to its ramp segments.
@@ -672,9 +669,8 @@ protected:
   void TruncateRouteToRamps(std::vector<routing::RouteSegment> & rsegments, Ramps ramps) const;
 
 private:
-  static void LogResult(routing::RouterResultCode code, std::string const & messageId,
-                        bool backwards, std::shared_ptr<routing::Route> route,
-                        double const elapsedSec);
+  static void LogResult(routing::RouterResultCode code, std::string const & messageId, bool backwards,
+                        std::shared_ptr<routing::Route> route, double const elapsedSec);
 
   /**
    * @brief Populates the list of candidates for junction points.
@@ -703,8 +699,7 @@ private:
    * @param point The reference point
    * @param junctions Receives a list of junction candidates with their weight
    */
-  void GetJunctionPointCandidates(Point const & point,
-                                  std::map<m2::PointD, double> & junctions);
+  void GetJunctionPointCandidates(Point const & point, std::map<m2::PointD, double> & junctions);
 
   /**
    * @brief Mutex for access to shared members.
@@ -764,7 +759,7 @@ private:
 /**
  * @brief The default TraFF decoder implementation, recommended for production use.
  */
-//using DefaultTraffDecoder = OpenLrV3TraffDecoder;
+// using DefaultTraffDecoder = OpenLrV3TraffDecoder;
 using DefaultTraffDecoder = RoutingTraffDecoder;
 
 traffxml::RoadClass GetRoadClass(routing::HighwayType highwayType);
@@ -815,10 +810,9 @@ void PruneUTurns(std::vector<routing::RouteSegment> & rsegments);
  * @param startWeight Weight of the fake segments up to the first real segment
  * @param junctions Junctions with the weight of their leap segment
  */
-void TruncateLowResStart(std::vector<routing::RouteSegment> & rsegments,
-                   routing::Checkpoints const & checkpoints,
-                   size_t & start, double & startSaving, double const startWeight,
-                   std::map<m2::PointD, double> const & junctions);
+void TruncateLowResStart(std::vector<routing::RouteSegment> & rsegments, routing::Checkpoints const & checkpoints,
+                         size_t & start, double & startSaving, double const startWeight,
+                         std::map<m2::PointD, double> const & junctions);
 
 /**
  * @brief Calculates the segments to truncate at the start of the route.
@@ -836,8 +830,7 @@ void TruncateLowResStart(std::vector<routing::RouteSegment> & rsegments,
  * @param endWeight Total weight of the route, including trailing fake segments
  * @param junctions Junctions with the weight of their leap segment
  */
-void TruncateLowResEnd(std::vector<routing::RouteSegment> & rsegments,
-                 routing::Checkpoints const & checkpoints,
-                 size_t & end, double & endSaving, double const endWeight,
-                 std::map<m2::PointD, double> const & junctions);
+void TruncateLowResEnd(std::vector<routing::RouteSegment> & rsegments, routing::Checkpoints const & checkpoints,
+                       size_t & end, double & endSaving, double const endWeight,
+                       std::map<m2::PointD, double> const & junctions);
 }  // namespace traffxml

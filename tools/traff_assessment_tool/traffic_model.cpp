@@ -48,14 +48,12 @@ namespace
 {
 void RemovePointFromPull(m2::PointD const & toBeRemoved, std::vector<m2::PointD> & pool)
 {
-  pool.erase(
-      remove_if(begin(pool), end(pool),
-                [&toBeRemoved](m2::PointD const & p) { return p.EqualDxDy(toBeRemoved, 1e-6); }),
-      end(pool));
+  pool.erase(remove_if(begin(pool), end(pool),
+                       [&toBeRemoved](m2::PointD const & p) { return p.EqualDxDy(toBeRemoved, 1e-6); }),
+             end(pool));
 }
 
-std::vector<m2::PointD> GetReachablePoints(m2::PointD const & srcPoint,
-                                           std::vector<m2::PointD> const path,
+std::vector<m2::PointD> GetReachablePoints(m2::PointD const & srcPoint, std::vector<m2::PointD> const path,
                                            PointsControllerDelegateBase const & pointsDelegate,
                                            size_t const lookbackIndex)
 {
@@ -78,8 +76,7 @@ size_t const RoadPointCandidate::kInvalidId = std::numeric_limits<size_t>::max()
 /// I.e. it is a set of all pairs <FeatureID, point index>
 /// located at a specified coordinate.
 /// Only one point at a time is considered active.
-RoadPointCandidate::RoadPointCandidate(std::vector<FeaturePoint> const & points,
-                                       m2::PointD const & coord)
+RoadPointCandidate::RoadPointCandidate(std::vector<FeaturePoint> const & points, m2::PointD const & coord)
   : m_coord(coord)
   , m_points(points)
 {
@@ -132,74 +129,38 @@ std::string GetFuzziness(const Fuzziness & fuzziness)
 {
   switch (fuzziness)
   {
-    case traffxml::Fuzziness::LowRes:
-      return "LowRes";
-      break;
-    case traffxml::Fuzziness::MediumRes:
-      return "MediumRes";
-      break;
-    case traffxml::Fuzziness::EndUnknown:
-      return "EndUnknown";
-      break;
-    case traffxml::Fuzziness::StartUnknown:
-      return "StartUnknown";
-      break;
-    case traffxml::Fuzziness::ExtentUnknown:
-      return "ExtentUnknown";
-      break;
-    default:
-      return "(invalid)";
-      break;
+  case traffxml::Fuzziness::LowRes: return "LowRes"; break;
+  case traffxml::Fuzziness::MediumRes: return "MediumRes"; break;
+  case traffxml::Fuzziness::EndUnknown: return "EndUnknown"; break;
+  case traffxml::Fuzziness::StartUnknown: return "StartUnknown"; break;
+  case traffxml::Fuzziness::ExtentUnknown: return "ExtentUnknown"; break;
+  default: return "(invalid)"; break;
   }
 }
 
-std::string GetRoadClass(const RoadClass & roadClass)
+std::string GetRoadClass(RoadClass const & roadClass)
 {
   switch (roadClass)
   {
-    case traffxml::RoadClass::Motorway:
-      return "Motorway";
-      break;
-    case traffxml::RoadClass::Trunk:
-      return "Trunk";
-      break;
-    case traffxml::RoadClass::Primary:
-      return "Primary";
-      break;
-    case traffxml::RoadClass::Secondary:
-      return "Secondary";
-      break;
-    case traffxml::RoadClass::Tertiary:
-      return "Tertiary";
-      break;
-    case traffxml::RoadClass::Other:
-      return "Other";
-      break;
-    default:
-      return "(invalid)";
-      break;
+  case traffxml::RoadClass::Motorway: return "Motorway"; break;
+  case traffxml::RoadClass::Trunk: return "Trunk"; break;
+  case traffxml::RoadClass::Primary: return "Primary"; break;
+  case traffxml::RoadClass::Secondary: return "Secondary"; break;
+  case traffxml::RoadClass::Tertiary: return "Tertiary"; break;
+  case traffxml::RoadClass::Other: return "Other"; break;
+  default: return "(invalid)"; break;
   }
 }
 
-std::string GetRamps(const Ramps & ramps)
+std::string GetRamps(Ramps const & ramps)
 {
   switch (ramps)
   {
-    case traffxml::Ramps::All:
-      return "All ramps";
-      break;
-    case traffxml::Ramps::Entry:
-      return "Entry ramps";
-      break;
-    case traffxml::Ramps::Exit:
-      return "Exit ramps";
-      break;
-    case traffxml::Ramps::None:
-      return "No ramps";
-      break;
-    default:
-      return "(invalid)";
-      break;
+  case traffxml::Ramps::All: return "All ramps"; break;
+  case traffxml::Ramps::Entry: return "Entry ramps"; break;
+  case traffxml::Ramps::Exit: return "Exit ramps"; break;
+  case traffxml::Ramps::None: return "No ramps"; break;
+  default: return "(invalid)"; break;
   }
 }
 
@@ -249,8 +210,9 @@ QVariant GetCountryAndRoadRef(TraffMessage const & message)
 std::string GetPointDetail(Point const & point)
 {
   std::string result = point.m_junctionName ? point.m_junctionName.value() : "";
-  std::string junctionRefOrKmp = point.m_junctionRef ? point.m_junctionRef.value() :
-                                                       point.m_distance ? std::format("km {0:.0f}", point.m_distance.value()) : "";
+  std::string junctionRefOrKmp = point.m_junctionRef ? point.m_junctionRef.value()
+                               : point.m_distance    ? std::format("km {0:.0f}", point.m_distance.value())
+                                                     : "";
   if (!junctionRefOrKmp.empty())
   {
     if (result.empty())
@@ -280,14 +242,10 @@ std::string GetLocationDetail(TraffLocation const & location)
   if (nameFrom == nameTo)
     return nameFrom;
   else if (!nameFrom.empty())
-  {
     if (nameTo.empty())
       return nameFrom + ((location.m_directionality == Directionality::OneDirection) ? " →" : " ↔");
     else
-      return nameFrom
-          + ((location.m_directionality == Directionality::OneDirection) ? " → " : " ↔ ")
-          + nameTo;
-  }
+      return nameFrom + ((location.m_directionality == Directionality::OneDirection) ? " → " : " ↔ ") + nameTo;
   else if (!nameTo.empty())
     return ((location.m_directionality == Directionality::OneDirection) ? "→ " : "↔ ") + nameTo;
   else if (location.m_via)
@@ -383,9 +341,9 @@ QVariant GetDescription(TraffMessage const & message)
       }
       else if (message.m_location.value().m_origin && message.m_location.value().m_destination)
         // origin–destination with arrow
-        result += message.m_location.value().m_origin.value()
-            + ((message.m_location.value().m_directionality == Directionality::BothDirections) ? " ↔ " : " → ")
-            + message.m_location.value().m_destination.value();
+        result += message.m_location.value().m_origin.value() +
+                  ((message.m_location.value().m_directionality == Directionality::BothDirections) ? " ↔ " : " → ") +
+                  message.m_location.value().m_destination.value();
       else if (!message.m_location.value().m_origin && !message.m_location.value().m_destination)
         // direction, if available
         result += direction;
@@ -426,7 +384,7 @@ QVariant GetDescription(TraffMessage const & message)
   }
   if (!result.empty())
     result += "\n";
-  //result += message.m_id.substr(0, message.m_id.find(':'));
+  // result += message.m_id.substr(0, message.m_id.find(':'));
   result += message.m_id;
   result += "\n" + DebugPrint(message.m_updateTime);
   // add an extra line to get bigger rows (default is too small)
@@ -437,17 +395,14 @@ QVariant GetDescription(TraffMessage const & message)
 /**
  * @brief Trims leading and trailing whitespace from a string.
  */
-std::string Trim(const std::string& s)
+std::string Trim(std::string const & s)
 {
   std::string res = s;
   auto is_space = [](unsigned char c) { return std::isspace(c); };
 
-  res.erase(res.begin(), std::find_if(res.begin(), res.end(),
-                                      [&](char c) { return !is_space(c); }));
+  res.erase(res.begin(), std::find_if(res.begin(), res.end(), [&](char c) { return !is_space(c); }));
 
-  res.erase(std::find_if(res.rbegin(), res.rend(),
-                         [&](char c) { return !is_space(c); }).base(),
-            res.end());
+  res.erase(std::find_if(res.rbegin(), res.rend(), [&](char c) { return !is_space(c); }).base(), res.end());
 
   return res;
 }
@@ -542,7 +497,7 @@ std::vector<StringOrInt> ParseRoadRef(std::string ref)
  *
  * @return a negative value if `a < b`, a positive value if `a > b`, 0 if `a == b`
  */
-int CompareRoadRefs(const std::string& a, const std::string& b)
+int CompareRoadRefs(std::string const & a, std::string const & b)
 {
   if (a == b)
     return 0;
@@ -583,7 +538,7 @@ int CompareRoadRefs(const std::string& a, const std::string& b)
  *
  * @return true if `a` is to be sorted before `b`, false otherwise
  */
-bool IsLessThan(const TraffMessage& a, const TraffMessage& b)
+bool IsLessThan(TraffMessage const & a, TraffMessage const & b)
 {
   if (a.m_location && b.m_location)
   {
@@ -634,8 +589,7 @@ bool IsLessThan(const TraffMessage& a, const TraffMessage& b)
 }
 
 // TrafficModel -------------------------------------------------------------------------------------
-TrafficModel::TrafficModel(Framework & framework,
-                           QObject * parent)
+TrafficModel::TrafficModel(Framework & framework, QObject * parent)
   : QAbstractTableModel(parent)
   , m_framework(framework)
   , m_dataSource(framework.GetDataSource())
@@ -643,7 +597,8 @@ TrafficModel::TrafficModel(Framework & framework,
   , m_drawerDelegate(std::make_unique<TrafficDrawerDelegate>(framework))
   , m_pointsDelegate(std::make_unique<PointsControllerDelegate>(framework))
 {
-  framework.GetTrafficManager().SetTrafficUpdateCallbackFn([this, &framework](bool final) {
+  framework.GetTrafficManager().SetTrafficUpdateCallbackFn([this, &framework](bool final)
+  {
     /*
      * If final is true, this indicates the queue has been emptied and no further updates are
      * imminent. Such updates should always be processed. If final is false, we can optimize by
@@ -663,9 +618,7 @@ TrafficModel::TrafficModel(Framework & framework,
             m_messages.push_back(std::move(entry.second));
 
         std::sort(m_messages.begin(), m_messages.end(),
-                  [](const TraffMessage& a, const TraffMessage& b) {
-          return IsLessThan(a, b);
-        });
+                  [](TraffMessage const & a, TraffMessage const & b) { return IsLessThan(a, b); });
 
         endResetModel();
 
@@ -699,9 +652,7 @@ bool TrafficModel::SaveSampleAs(std::string const & fileName) const
     segment.append_copy(sc.GetPartnerXMLSegment());
 
     if (sc.GetStatus() == SegmentCorrespondence::Status::Ignored)
-    {
       segment.append_child("Ignored").text() = true;
-    }
     if (sc.HasMatchedPath())
     {
       auto node = segment.append_child("Route");
@@ -724,14 +675,17 @@ bool TrafficModel::SaveSampleAs(std::string const & fileName) const
   return true;
 }
 
-int TrafficModel::rowCount(const QModelIndex & parent) const
+int TrafficModel::rowCount(QModelIndex const & parent) const
 {
   return static_cast<int>(m_messages.size());
 }
 
-int TrafficModel::columnCount(const QModelIndex & parent) const { return 2; }
+int TrafficModel::columnCount(QModelIndex const & parent) const
+{
+  return 2;
+}
 
-QVariant TrafficModel::data(const QModelIndex & index, int role) const
+QVariant TrafficModel::data(QModelIndex const & index, int role) const
 {
   if (!index.isValid())
     return QVariant();
@@ -757,19 +711,15 @@ QVariant TrafficModel::data(const QModelIndex & index, int role) const
 #endif
   switch (index.column())
   {
-  case 0:
-    return GetCountryAndRoadRef(m_messages[index.row()]);
-  case 1:
-    return GetDescription(m_messages[index.row()]);
-  default:
-    return QVariant();
+  case 0: return GetCountryAndRoadRef(m_messages[index.row()]);
+  case 1: return GetDescription(m_messages[index.row()]);
+  default: return QVariant();
   }
 
   UNREACHABLE();
 }
 
-QVariant TrafficModel::headerData(int section, Qt::Orientation orientation,
-                                 int role /* = Qt::DisplayRole */) const
+QVariant TrafficModel::headerData(int section, Qt::Orientation orientation, int role /* = Qt::DisplayRole */) const
 {
   /*
    * Qt seems buggy here. Initially, we seem to get called with Qt::Vertical for a horizontal
@@ -790,7 +740,7 @@ QVariant TrafficModel::headerData(int section, Qt::Orientation orientation,
   return QVariant();
 }
 
-void TrafficModel::DeleteRows(const QModelIndexList &rows)
+void TrafficModel::DeleteRows(QModelIndexList const & rows)
 {
   if (rows.isEmpty())
     return;
@@ -799,7 +749,7 @@ void TrafficModel::DeleteRows(const QModelIndexList &rows)
   m_framework.GetTrafficManager().DeleteMessage(m_messages[rows[0].row()].m_id);
 }
 
-void TrafficModel::SaveRows(const QModelIndexList &rows)
+void TrafficModel::SaveRows(QModelIndexList const & rows)
 {
   if (rows.isEmpty())
     return;
@@ -846,13 +796,11 @@ void TrafficModel::OnItemSelected(QItemSelection const & selected, QItemSelectio
 
   editSession.SetIsVisible(UserMark::Type::TRACK_INFO, true);
 
-  for (auto & [coords, role] : {
-       std::pair{message->m_location.value().m_from, LocationMarkPoint::Role::From},
-       std::pair{message->m_location.value().m_at, LocationMarkPoint::Role::At},
-       std::pair{message->m_location.value().m_via, LocationMarkPoint::Role::Via},
-       std::pair{message->m_location.value().m_notVia, LocationMarkPoint::Role::NotVia},
-       std::pair{message->m_location.value().m_to, LocationMarkPoint::Role::To}
-       })
+  for (auto & [coords, role] : {std::pair{message->m_location.value().m_from, LocationMarkPoint::Role::From},
+                                std::pair{message->m_location.value().m_at, LocationMarkPoint::Role::At},
+                                std::pair{message->m_location.value().m_via, LocationMarkPoint::Role::Via},
+                                std::pair{message->m_location.value().m_notVia, LocationMarkPoint::Role::NotVia},
+                                std::pair{message->m_location.value().m_to, LocationMarkPoint::Role::To}})
     if (coords)
     {
       auto point = mercator::FromLatLon(coords.value().m_coordinates);
@@ -861,9 +809,11 @@ void TrafficModel::OnItemSelected(QItemSelection const & selected, QItemSelectio
       mark->SetRole(role);
     }
 
-  for (auto & [mwmId, coloring] : message->m_decoded) {
+  for (auto & [mwmId, coloring] : message->m_decoded)
+  {
     FeaturesLoaderGuard g(m_dataSource, mwmId);
-    for (auto & [rsid, sg]: coloring) {
+    for (auto & [rsid, sg] : coloring)
+    {
       /*
        * Not the most efficient way: even if we get multiple segments of the same feature (which
        * is typically the case), we fetch the feature from scratch for each segment, parse its
@@ -876,13 +826,9 @@ void TrafficModel::OnItemSelected(QItemSelection const & selected, QItemSelectio
        */
       auto f = g.GetOriginalFeatureByIndex(rsid.m_fid);
       f->ParseGeometry(FeatureType::BEST_GEOMETRY);
-      std::vector<m2::PointD> points = {
-          f->GetPoint(rsid.m_idx),
-          f->GetPoint(rsid.m_idx + 1)
-      };
-      m_drapeApi.AddLine(
-          kDecodedLineId + ", " + DebugPrint(mwmId) + ", " + DebugPrint(rsid),
-          df::DrapeApiLineData(points, kColorDecoded).Width(3.0f));
+      std::vector<m2::PointD> points = {f->GetPoint(rsid.m_idx), f->GetPoint(rsid.m_idx + 1)};
+      m_drapeApi.AddLine(kDecodedLineId + ", " + DebugPrint(mwmId) + ", " + DebugPrint(rsid),
+                         df::DrapeApiLineData(points, kColorDecoded).Width(3.0f));
     }
   }
 
@@ -906,8 +852,7 @@ void TrafficModel::GoldifyMatchedPath()
 {
   if (!m_currentSegment->HasMatchedPath())
   {
-    QMessageBox::information(nullptr /* parent */, "Error",
-                             "The selected segment does not have a matched path");
+    QMessageBox::information(nullptr /* parent */, "Error", "The selected segment does not have a matched path");
     return;
   }
 
@@ -981,10 +926,10 @@ void TrafficModel::CommitPath()
     auto const & prevFt = prevPoint.GetPoint();
     auto const & ft = point.GetPoint();
 
-    path.push_back(Edge::MakeReal(
-        ft.first, prevFt.second < ft.second /* forward */, base::checked_cast<uint32_t>(prevFt.second),
-        geometry::PointWithAltitude(prevPoint.GetCoordinate(), 0 /* altitude */),
-        geometry::PointWithAltitude(point.GetCoordinate(), 0 /* altitude */)));
+    path.push_back(Edge::MakeReal(ft.first, prevFt.second < ft.second /* forward */,
+                                  base::checked_cast<uint32_t>(prevFt.second),
+                                  geometry::PointWithAltitude(prevPoint.GetCoordinate(), 0 /* altitude */),
+                                  geometry::PointWithAltitude(point.GetCoordinate(), 0 /* altitude */)));
   }
 
   m_currentSegment->SetGoldenPath(path);
@@ -1014,9 +959,8 @@ void TrafficModel::IgnorePath()
 
   if (m_currentSegment->HasGoldenPath())
   {
-    auto const btn =
-        QMessageBox::question(nullptr /* parent */, "Override warning",
-                              "The selected segment has a golden path. Do you want to discard it?");
+    auto const btn = QMessageBox::question(nullptr /* parent */, "Override warning",
+                                           "The selected segment has a golden path. Do you want to discard it?");
     if (btn == QMessageBox::No)
       return;
   }
@@ -1063,9 +1007,7 @@ void TrafficModel::HandlePoint(m2::PointD clickPoint, Qt::MouseButton const butt
     return;
 
   auto const currentPathLength = GetPointsCount();
-  auto const lastClickedPoint = currentPathLength != 0
-      ? GetLastPoint()
-      : m2::PointD::Zero();
+  auto const lastClickedPoint = currentPathLength != 0 ? GetLastPoint() : m2::PointD::Zero();
 
   auto const & p = m_pointsDelegate->GetCandidatePoints(clickPoint);
   auto const & candidatePoints = p.first;
@@ -1073,14 +1015,14 @@ void TrafficModel::HandlePoint(m2::PointD clickPoint, Qt::MouseButton const butt
   if (candidatePoints.empty())
     return;
 
-  auto reachablePoints = GetReachablePoints(clickPoint, GetGoldenPathPoints(), *m_pointsDelegate,
-                                            0 /* lookBackIndex */);
-  auto const & clickablePoints = currentPathLength != 0
-      ? GetReachablePoints(lastClickedPoint, GetGoldenPathPoints(), *m_pointsDelegate,
-                           1 /* lookbackIndex */)
-      // TODO(mgsergio): This is not quite correct since view port can change
-      // since first call to visualize points. But it's ok in general.
-      : m_pointsDelegate->GetAllJunctionPointsInViewport();
+  auto reachablePoints =
+      GetReachablePoints(clickPoint, GetGoldenPathPoints(), *m_pointsDelegate, 0 /* lookBackIndex */);
+  auto const & clickablePoints =
+      currentPathLength != 0
+          ? GetReachablePoints(lastClickedPoint, GetGoldenPathPoints(), *m_pointsDelegate, 1 /* lookbackIndex */)
+          // TODO(mgsergio): This is not quite correct since view port can change
+          // since first call to visualize points. But it's ok in general.
+          : m_pointsDelegate->GetAllJunctionPointsInViewport();
 
   using ClickType = PointsControllerDelegateBase::ClickType;
   switch (m_pointsDelegate->CheckClick(clickPoint, lastClickedPoint, clickablePoints))
@@ -1115,8 +1057,8 @@ void TrafficModel::HandlePoint(m2::PointD clickPoint, Qt::MouseButton const butt
       }
       else
       {
-        m_drawerDelegate->VisualizePoints(GetReachablePoints(
-            GetLastPoint(), GetGoldenPathPoints(), *m_pointsDelegate, 1 /* lookBackIndex */));
+        m_drawerDelegate->VisualizePoints(
+            GetReachablePoints(GetLastPoint(), GetGoldenPathPoints(), *m_pointsDelegate, 1 /* lookBackIndex */));
       }
 
       if (GetPointsCount() > 1)
@@ -1143,9 +1085,8 @@ bool TrafficModel::StartBuildingPathChecks() const
 
   if (m_currentSegment->HasGoldenPath())
   {
-    auto const btn = QMessageBox::question(
-        nullptr /* parent */, "Override warning",
-        "The selected segment already has a golden path. Do you want to override?");
+    auto const btn = QMessageBox::question(nullptr /* parent */, "Override warning",
+                                           "The selected segment already has a golden path. Do you want to override?");
     if (btn == QMessageBox::No)
       return false;
   }

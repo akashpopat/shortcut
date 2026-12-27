@@ -51,7 +51,7 @@ public class TrafficSettingsFragment extends BaseXmlSettingsFragment
   {
     final Preference pref = getPreference(getString(R.string.pref_traffic_http_enabled));
 
-    ((TwoStatePreference)pref).setChecked(Config.getTrafficHttpEnabled());
+    ((TwoStatePreference) pref).setChecked(Config.getTrafficHttpEnabled());
     pref.setOnPreferenceChangeListener((preference, newValue) -> {
       final boolean oldVal = Config.getTrafficHttpEnabled();
       final boolean newVal = (Boolean) newValue;
@@ -66,7 +66,7 @@ public class TrafficSettingsFragment extends BaseXmlSettingsFragment
   {
     final Preference pref = getPreference(getString(R.string.pref_traffic_http_url));
 
-    ((EditTextPreference)pref).setText(Config.getTrafficHttpUrl());
+    ((EditTextPreference) pref).setText(Config.getTrafficHttpUrl());
     pref.setOnPreferenceChangeListener((preference, newValue) -> {
       final String oldVal = Config.getTrafficHttpUrl();
       final String newVal = (String) newValue;
@@ -93,17 +93,18 @@ public class TrafficSettingsFragment extends BaseXmlSettingsFragment
   private void initTrafficAppsPrefs()
   {
     final MultiSelectListPreference pref = getPreference(getString(R.string.pref_traffic_apps));
-    
+
     PackageManager pm = getContext().getPackageManager();
-    List<ResolveInfo> receivers = pm.queryBroadcastReceivers(new Intent(AndroidTransport.ACTION_TRAFF_GET_CAPABILITIES), 0);
-    
+    List<ResolveInfo> receivers =
+        pm.queryBroadcastReceivers(new Intent(AndroidTransport.ACTION_TRAFF_GET_CAPABILITIES), 0);
+
     if (receivers == null || receivers.isEmpty())
     {
       pref.setSummary(R.string.traffic_apps_not_available);
       pref.setEnabled(false);
       return;
     }
-    
+
     pref.setEnabled(true);
 
     List<String> entryList = new ArrayList<>(receivers.size());
@@ -116,13 +117,13 @@ public class TrafficSettingsFragment extends BaseXmlSettingsFragment
       // actual value (we just need the package name, broadcasts are sent to any receiver in the package)
       valueList.add(receiver.activityInfo.applicationInfo.packageName);
     }
-    
+
     pref.setEntries(entryList.toArray(new CharSequence[0]));
     pref.setEntryValues(valueList.toArray(new CharSequence[0]));
-    
+
     pref.setOnPreferenceChangeListener((preference, newValue) -> {
       // newValue is a Set<String>, each item is a package ID
-      String[] apps = ((Set<String>)newValue).toArray(new String[0]);
+      String[] apps = ((Set<String>) newValue).toArray(new String[0]);
       Config.setTrafficApps(apps);
       updateTrafficAppsSummary();
 
@@ -134,7 +135,7 @@ public class TrafficSettingsFragment extends BaseXmlSettingsFragment
   {
     final Preference pref = getPreference(getString(R.string.pref_traffic_legacy_enabled));
 
-    ((TwoStatePreference)pref).setChecked(Config.getTrafficLegacyEnabled());
+    ((TwoStatePreference) pref).setChecked(Config.getTrafficLegacyEnabled());
     pref.setOnPreferenceChangeListener((preference, newValue) -> {
       final boolean oldVal = Config.getTrafficLegacyEnabled();
       final boolean newVal = (Boolean) newValue;
@@ -184,5 +185,4 @@ public class TrafficSettingsFragment extends BaseXmlSettingsFragment
       pref.setSummary(summary);
     }
   }
-
 }

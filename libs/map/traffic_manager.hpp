@@ -117,11 +117,9 @@ public:
   using TrafficStateChangedFn = std::function<void(TrafficState)>;
   using GetMwmsByRectFn = std::function<std::vector<MwmSet::MwmId>(m2::RectD const &)>;
 
-  TrafficManager(DataSource & dataSource,
-                 CountryInfoGetterFn const & countryInfoGetter,
-                 CountryParentNameGetterFn const & countryParentNameGetter,
-                 GetMwmsByRectFn const & getMwmsByRectFn, size_t maxCacheSizeBytes,
-                 routing::RoutingSession & routingSession);
+  TrafficManager(DataSource & dataSource, CountryInfoGetterFn const & countryInfoGetter,
+                 CountryParentNameGetterFn const & countryParentNameGetter, GetMwmsByRectFn const & getMwmsByRectFn,
+                 size_t maxCacheSizeBytes, routing::RoutingSession & routingSession);
   ~TrafficManager();
 
   void Teardown();
@@ -208,7 +206,7 @@ public:
    *
    * @param pred The predicate function, see description.
    */
-  void RemoveTraffSourceIf(const std::function<bool(traffxml::TraffSource*)>& pred);
+  void RemoveTraffSourceIf(std::function<bool(traffxml::TraffSource *)> const & pred);
 
   void UpdateViewport(ScreenBase const & screen);
   void UpdateMyPosition(MyPosition const & myPosition);
@@ -317,7 +315,7 @@ public:
    * This is intended for testing purposes and deletes the specified traffic message from the
    * message cache. The feed queue or subscriptions are not changed.
    */
-  void DeleteMessage(const std::string & id);
+  void DeleteMessage(std::string const & id);
 
   /**
    * @brief Registers a callback function which gets called on traffic updates.
@@ -342,7 +340,6 @@ public:
   }
 
 private:
-
   /**
    * @brief Recalculates the TraFF subscription area.
    *
@@ -569,8 +566,11 @@ private:
    * it to restart from scratch. Once the route has been calculated, updates will trigger a
    * recalculation, which is much faster (seconds or less).
    */
-  bool IsObserverInhibited() const { return (m_routingSessionState == routing::SessionState::RouteBuilding)
-      || (m_routingSessionState == routing::SessionState::RouteRebuilding); }
+  bool IsObserverInhibited() const
+  {
+    return (m_routingSessionState == routing::SessionState::RouteBuilding) ||
+           (m_routingSessionState == routing::SessionState::RouteRebuilding);
+  }
 
   /**
    * @brief Whether we are navigating along a route (a route which is planned but not started does not count).

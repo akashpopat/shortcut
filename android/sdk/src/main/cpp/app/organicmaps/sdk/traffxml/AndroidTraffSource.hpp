@@ -48,7 +48,7 @@ public:
    *
    * @param mwms The new set of MWMs for which data is needed.
    */
-  virtual void ChangeSubscription(std::set<MwmSet::MwmId> const & mwms) override {};
+  virtual void ChangeSubscription(std::set<MwmSet::MwmId> const & mwms) override {}
 
   /**
    * @brief Unsubscribes from a traffic service we are subscribed to.
@@ -68,14 +68,14 @@ public:
    *
    * @return true if the source should be polled, false if not.
    */
-  virtual bool IsPollNeeded() override { return false; };
+  virtual bool IsPollNeeded() override { return false; }
 
   /**
    * @brief Polls the traffic service for updates.
    *
    * This implementation does nothing, as message delivery on Android uses `FEED` (push).
    */
-  virtual void Poll() override {};
+  virtual void Poll() override {}
 
 protected:
   /**
@@ -160,14 +160,14 @@ public:
    *
    * @return true if the source should be polled, false if not.
    */
-  virtual bool IsPollNeeded() override { return false; };
+  virtual bool IsPollNeeded() override { return false; }
 
   /**
    * @brief Polls the traffic service for updates.
    *
    * This implementation does nothing, as message delivery on Android uses `FEED` (push).
    */
-  virtual void Poll() override {};
+  virtual void Poll() override {}
 
 protected:
   /**

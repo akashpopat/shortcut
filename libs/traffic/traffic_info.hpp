@@ -64,7 +64,7 @@ public:
    */
   bool IsTrueDuring(IsoTime const & start, IsoTime const & end) const;
 
-  bool operator< (const Condition & rhs) const;
+  bool operator<(Condition const & rhs) const;
 };
 
 /**

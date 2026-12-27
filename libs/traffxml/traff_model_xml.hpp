@@ -56,8 +56,7 @@ namespace traffxml
  * @return `true` on success, `false` on failure.
  */
 bool ParseTraff(pugi::xml_document const & document,
-                std::optional<std::reference_wrapper<const DataSource>> const & dataSource,
-                TraffFeed & feed);
+                std::optional<std::reference_wrapper<DataSource const>> const & dataSource, TraffFeed & feed);
 
 /**
  * @brief Generates XML from a TraFF feed.
@@ -89,8 +88,7 @@ void GenerateTraff(TraffFeed const & feed, pugi::xml_document & document);
  * @param messages A map whose values contain the TraFF messages to encode.
  * @param document The XML document in which to store the messages.
  */
-void GenerateTraff(std::map<std::string, traffxml::TraffMessage> const & messages,
-                   pugi::xml_document & document);
+void GenerateTraff(std::map<std::string, traffxml::TraffMessage> const & messages, pugi::xml_document & document);
 
 /**
  * @brief Generates a list of XML `filter` elements from a vector of rects representing bboxes.

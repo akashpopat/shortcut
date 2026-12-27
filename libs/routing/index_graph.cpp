@@ -443,8 +443,9 @@ RouteWeight IndexGraph::GetPenalties(EdgeEstimator::Purpose purpose, Segment con
   auto const & toPenaltyData = GetRoadPenaltyData(v);
   // Route crosses border of pass-through/non-pass-through area if |u| and |v| have different
   // pass through restrictions.
-  int8_t const passThroughPenalty = m_estimator->IsAccessIgnored() ? 0
-      : fromPenaltyData.m_passThroughAllowed == toPenaltyData.m_passThroughAllowed ? 0 : 1;
+  int8_t const passThroughPenalty = m_estimator->IsAccessIgnored()                                             ? 0
+                                  : fromPenaltyData.m_passThroughAllowed == toPenaltyData.m_passThroughAllowed ? 0
+                                                                                                               : 1;
 
   int8_t accessPenalty = 0;
   int8_t accessConditionalPenalties = 0;
@@ -490,17 +491,17 @@ RouteWeight IndexGraph::GetPenalties(EdgeEstimator::Purpose purpose, Segment con
         prevWeight ? m_roadAccess.GetAccess(rp, *prevWeight) : m_roadAccess.GetAccessWithoutConditional(rp);
     switch (rpConfidence)
     {
-      case RoadAccess::Confidence::Sure:
-      {
-        if (rpAccessType != RoadAccess::Type::Yes)
-          accessPenalty = 1;
-        break;
-      }
-      case RoadAccess::Confidence::Maybe:
-      {
-        accessConditionalPenalties = 1;
-        break;
-      }
+    case RoadAccess::Confidence::Sure:
+    {
+      if (rpAccessType != RoadAccess::Type::Yes)
+        accessPenalty = 1;
+      break;
+    }
+    case RoadAccess::Confidence::Maybe:
+    {
+      accessConditionalPenalties = 1;
+      break;
+    }
     }
   }
 

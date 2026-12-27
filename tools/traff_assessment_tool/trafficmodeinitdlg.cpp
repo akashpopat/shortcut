@@ -3,8 +3,8 @@
 
 #include "platform/settings.hpp"
 
-#include <QtWidgets/QFileDialog>
 #include <QFileInfo>
+#include <QtWidgets/QFileDialog>
 
 #include <string>
 
@@ -15,9 +15,7 @@ std::string const kDataFilePath = "LastTraffAssessmentDataFilePath";
 
 namespace traffxml
 {
-TrafficModeInitDlg::TrafficModeInitDlg(QWidget * parent) :
-  QDialog(parent),
-  m_ui(new Ui::TrafficModeInitDlg)
+TrafficModeInitDlg::TrafficModeInitDlg(QWidget * parent) : QDialog(parent), m_ui(new Ui::TrafficModeInitDlg)
 {
   m_ui->setupUi(this);
 
@@ -29,9 +27,8 @@ TrafficModeInitDlg::TrafficModeInitDlg(QWidget * parent) :
     directory = QFileInfo(QString::fromStdString(lastDataFilePath)).absolutePath();
   }
 
-  connect(m_ui->chooseDataFileButton, &QPushButton::clicked, [this, directory](bool) {
-      SetFilePathViaDialog(*m_ui->dataFileName, tr("Choose data file"), directory, "*.xml");
-  });
+  connect(m_ui->chooseDataFileButton, &QPushButton::clicked, [this, directory](bool)
+  { SetFilePathViaDialog(*m_ui->dataFileName, tr("Choose data file"), directory, "*.xml"); });
 }
 
 TrafficModeInitDlg::~TrafficModeInitDlg()
@@ -46,8 +43,8 @@ void TrafficModeInitDlg::accept()
   QDialog::accept();
 }
 
-void TrafficModeInitDlg::SetFilePathViaDialog(QLineEdit & dest, QString const & title,
-                                              QString const & directory, QString const & filter)
+void TrafficModeInitDlg::SetFilePathViaDialog(QLineEdit & dest, QString const & title, QString const & directory,
+                                              QString const & filter)
 {
   QFileDialog openFileDlg(nullptr, title, directory, filter);
   openFileDlg.exec();

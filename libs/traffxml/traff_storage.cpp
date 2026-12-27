@@ -10,7 +10,10 @@
 
 namespace
 {
-std::string GetFilePath(std::string const & fileName) { return GetPlatform().WritablePathForFile(fileName); }
+std::string GetFilePath(std::string const & fileName)
+{
+  return GetPlatform().WritablePathForFile(fileName);
+}
 }  // namespace
 
 namespace traffxml
@@ -22,9 +25,8 @@ bool LocalStorage::Save(pugi::xml_document const & doc)
 
   std::lock_guard<std::mutex> guard(m_mutex);
 
-  return base::WriteToTempAndRenameToFile(filePath, [&doc](std::string const & fileName) {
-    return doc.save_file(fileName.data(), "  " /* indent */);
-  });
+  return base::WriteToTempAndRenameToFile(
+      filePath, [&doc](std::string const & fileName) { return doc.save_file(fileName.data(), "  " /* indent */); });
 }
 
 bool LocalStorage::Load(pugi::xml_document & doc)

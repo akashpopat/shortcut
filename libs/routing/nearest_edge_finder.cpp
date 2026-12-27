@@ -9,8 +9,7 @@ namespace routing
 {
 using namespace std;
 
-NearestEdgeFinder::NearestEdgeFinder(m2::PointD const & point, IsEdgeProjGood const & isEdgeProjGood,
-                                     bool snapToEnds)
+NearestEdgeFinder::NearestEdgeFinder(m2::PointD const & point, IsEdgeProjGood const & isEdgeProjGood, bool snapToEnds)
   : m_point(point)
   , m_isEdgeProjGood(isEdgeProjGood)
   , m_snapToEnds(snapToEnds)

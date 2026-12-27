@@ -983,16 +983,15 @@ void MainWindow::OnCyclingMapModeOptionChange(int8_t const index)
 void MainWindow::OnDrivingMapModeOptionChange(int8_t const index)
 {
   // TODO `index` presumably is the option index (if there is more than one), document that somewhere
-  switch(index)
+  switch (index)
   {
-    case 0:
-    {
-      auto & frm = m_pDrawWidget->GetFramework();
-      frm.DrivingMapModeSetTraffic(m_drivingMapMode->isChecked(index));
-      break;
-    }
-    default:
-      UNREACHABLE();
+  case 0:
+  {
+    auto & frm = m_pDrawWidget->GetFramework();
+    frm.DrivingMapModeSetTraffic(m_drivingMapMode->isChecked(index));
+    break;
+  }
+  default: UNREACHABLE();
   }
 }
 

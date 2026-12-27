@@ -19,7 +19,7 @@
 #define DEFAULT_CONNECTION_CHECK_IP "151.101.195.52"  // For now the IP of comaps.app (Fastly CDN)
 // Shortcut: no default TraFF server. An empty URL means the HTTP traffic source is disabled
 // until the user enters a server URL in the traffic settings (live traffic is off by default).
-#define TRAFFIC_HTTP_URL_DEFAULT ""
+#define TRAFFIC_HTTP_URL_DEFAULT     ""
 #define USER_BINDING_PKCS12 ""
 #define USER_BINDING_PKCS12_PASSWORD ""
 #define COUNTRIES_TXT_SIGNATURE_HEX "91c0a9f6aa182371f047e256ab46489211acc2b51b13197fbe8c94eaa9749c7b"

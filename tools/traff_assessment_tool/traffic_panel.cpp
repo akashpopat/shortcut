@@ -12,10 +12,7 @@
 namespace traffxml
 {
 // ComboBoxDelegate --------------------------------------------------------------------------------
-ComboBoxDelegate::ComboBoxDelegate(QObject * parent)
-  : QStyledItemDelegate(parent)
-{
-}
+ComboBoxDelegate::ComboBoxDelegate(QObject * parent) : QStyledItemDelegate(parent) {}
 
 QWidget * ComboBoxDelegate::createEditor(QWidget * parent, QStyleOptionViewItem const & option,
                                          QModelIndex const & index) const
@@ -31,13 +28,12 @@ QWidget * ComboBoxDelegate::createEditor(QWidget * parent, QStyleOptionViewItem 
 void ComboBoxDelegate::setEditorData(QWidget * editor, QModelIndex const & index) const
 {
   auto const value = index.model()->data(index, Qt::EditRole).toString();
-  static_cast<QComboBox*>(editor)->setCurrentText(value);
+  static_cast<QComboBox *>(editor)->setCurrentText(value);
 }
 
-void ComboBoxDelegate::setModelData(QWidget * editor, QAbstractItemModel * model,
-                                    QModelIndex const & index) const
+void ComboBoxDelegate::setModelData(QWidget * editor, QAbstractItemModel * model, QModelIndex const & index) const
 {
-  model->setData(index, static_cast<QComboBox*>(editor)->currentText(), Qt::EditRole);
+  model->setData(index, static_cast<QComboBox *>(editor)->currentText(), Qt::EditRole);
 }
 
 void ComboBoxDelegate::updateEditorGeometry(QWidget * editor, QStyleOptionViewItem const & option,
@@ -47,8 +43,7 @@ void ComboBoxDelegate::updateEditorGeometry(QWidget * editor, QStyleOptionViewIt
 }
 
 // TrafficPanel ------------------------------------------------------------------------------------
-TrafficPanel::TrafficPanel(TrafficModel * trafficModel, QWidget * parent)
-  : QWidget(parent)
+TrafficPanel::TrafficPanel(TrafficModel * trafficModel, QWidget * parent) : QWidget(parent)
 {
   CreateTable(trafficModel);
 
@@ -79,7 +74,8 @@ void TrafficPanel::SetStatus(bool inProgress, std::optional<size_t> messageCount
   {
     GetTimer().Pause();
     if (messageCount)
-      m_status->setText(QString("Messages: %1\tDecoded in %2 s").arg(messageCount.value()).arg(GetTimer().ElapsedSeconds()));
+      m_status->setText(
+          QString("Messages: %1\tDecoded in %2 s").arg(messageCount.value()).arg(GetTimer().ElapsedSeconds()));
     m_progressBar->hide();
     m_status->show();
   }
@@ -99,34 +95,29 @@ void TrafficPanel::CreateTable(TrafficModel * trafficModel)
   // the model must be set before we can set dimensions and headers
   m_table->verticalHeader()->setVisible(false);
   m_table->horizontalHeader()->setVisible(true);
-  //m_table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+  // m_table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
   m_table->setColumnWidth(0, 80);
   m_table->setColumnWidth(1, 300);
 
-  connect(m_table->selectionModel(),
-          SIGNAL(selectionChanged(QItemSelection const &, QItemSelection const &)),
+  connect(m_table->selectionModel(), SIGNAL(selectionChanged(QItemSelection const &, QItemSelection const &)),
           trafficModel, SLOT(OnItemSelected(QItemSelection const &, QItemSelection const &)));
-  connect(trafficModel, &QAbstractItemModel::modelReset,
-          m_table, [this]() {
-            m_table->resizeRowsToContents();
-            //m_table->resizeColumnsToContents();
+  connect(trafficModel, &QAbstractItemModel::modelReset, m_table, [this]()
+  {
+    m_table->resizeRowsToContents();
+    // m_table->resizeColumnsToContents();
   });
 
-  auto *saveAction = new QAction(tr("Save message"), this);
+  auto * saveAction = new QAction(tr("Save message"), this);
 
-  connect(saveAction, &QAction::triggered,
-          this, [trafficModel, this]() {
-              trafficModel->SaveRows(m_table->selectionModel()->selectedRows());
-          });
+  connect(saveAction, &QAction::triggered, this,
+          [trafficModel, this]() { trafficModel->SaveRows(m_table->selectionModel()->selectedRows()); });
 
-  auto *deleteAction = new QAction(tr("Delete message"), this);
+  auto * deleteAction = new QAction(tr("Delete message"), this);
   deleteAction->setShortcut(QKeySequence(Qt::Key_Delete));
   deleteAction->setShortcutContext(Qt::WidgetShortcut);
 
-  connect(deleteAction, &QAction::triggered,
-          this, [trafficModel, this]() {
-              trafficModel->DeleteRows(m_table->selectionModel()->selectedRows());
-          });
+  connect(deleteAction, &QAction::triggered, this,
+          [trafficModel, this]() { trafficModel->DeleteRows(m_table->selectionModel()->selectedRows()); });
 
   m_table->addAction(saveAction);
   m_table->addAction(deleteAction);

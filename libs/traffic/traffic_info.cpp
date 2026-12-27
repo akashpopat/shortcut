@@ -55,7 +55,7 @@ bool Condition::IsTrueDuring(IsoTime const & start, IsoTime const & end) const
   return !((m_startTime && end < *m_startTime) || (m_endTime && start > *m_endTime));
 }
 
-bool Condition::operator< (const Condition & rhs) const
+bool Condition::operator<(Condition const & rhs) const
 {
   if (m_startTime)
   {
@@ -67,7 +67,7 @@ bool Condition::operator< (const Condition & rhs) const
       return false;
   }
   else if (rhs.m_startTime.has_value())
-      return true;
+    return true;
 
   // start times are equal (or both empty), compare end times
   if (m_endTime)
@@ -80,7 +80,7 @@ bool Condition::operator< (const Condition & rhs) const
       return false;
   }
   else if (rhs.m_endTime.has_value())
-      return false;
+    return false;
 
   // end times are equal (or both empty), both conditions are equal
   return false;

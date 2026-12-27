@@ -51,6 +51,7 @@ public:
    * will set its value to zero and keep it there until resumed.
    */
   void Reset();
+
 private:
   /**
    * @brief The time at which the timer was last started.

@@ -11,10 +11,7 @@
 
 namespace traffxml
 {
-MapWidget::MapWidget(Framework & framework, QWidget * parent)
-  : Base(framework, false /* screenshotMode */, parent)
-{
-}
+MapWidget::MapWidget(Framework & framework, QWidget * parent) : Base(framework, false /* screenshotMode */, parent) {}
 
 void MapWidget::mouseMoveEvent(QMouseEvent * e)
 {
@@ -22,8 +19,7 @@ void MapWidget::mouseMoveEvent(QMouseEvent * e)
 
   if (qt::common::IsLeftButton(e))
   {
-    if (!m_isDragging
-        && (e->pos() - m_mousePressPosition).manhattanLength() >= QApplication::startDragDistance())
+    if (!m_isDragging && (e->pos() - m_mousePressPosition).manhattanLength() >= QApplication::startDragDistance())
       m_isDragging = true;
     e->accept();
   }
@@ -68,22 +64,18 @@ void MapWidget::ShowPlaceMenu(QMouseEvent * e, m2::PointD const & pt)
   m2::PointD mercator = m_framework.PtoG(pt);
   QMenu menu;
 
-  auto *routeFromAction = new QAction(tr("Route From"), this);
-  connect(routeFromAction, &QAction::triggered,
-          this, [this, mercator]() {
-    SubmitRoutingPoint(mercator, RouteMarkType::Start);
-  });
+  auto * routeFromAction = new QAction(tr("Route From"), this);
+  connect(routeFromAction, &QAction::triggered, this,
+          [this, mercator]() { SubmitRoutingPoint(mercator, RouteMarkType::Start); });
   menu.addAction(routeFromAction);
 
-  auto *routeToAction = new QAction(tr("Route To"), this);
-  connect(routeToAction, &QAction::triggered,
-          this, [this, mercator]() {
-    SubmitRoutingPoint(mercator, RouteMarkType::Finish);
-  });
+  auto * routeToAction = new QAction(tr("Route To"), this);
+  connect(routeToAction, &QAction::triggered, this,
+          [this, mercator]() { SubmitRoutingPoint(mercator, RouteMarkType::Finish); });
   menu.addAction(routeToAction);
 
   // TODO
-  //place_page::Info const & info = m_framework.GetCurrentPlacePageInfo();
+  // place_page::Info const & info = m_framework.GetCurrentPlacePageInfo();
   menu.exec(e->globalPosition().toPoint());
 }
 

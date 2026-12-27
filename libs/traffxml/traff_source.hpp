@@ -588,6 +588,6 @@ private:
   /**
    * @brief The URL for the TraFF service.
    */
-  const std::string m_url;
+  std::string const m_url;
 };
 }  // namespace traffxml

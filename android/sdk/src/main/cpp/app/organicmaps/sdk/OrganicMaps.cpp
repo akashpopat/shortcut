@@ -42,14 +42,14 @@ JNIEXPORT void JNICALL Java_app_organicmaps_sdk_OrganicMaps_nativeInitFramework(
        * Add traffic sources for Android.
        */
       jclass configClass = env->FindClass("app/organicmaps/sdk/util/Config");
-      jmethodID const getTrafficLegacyEnabledId = jni::GetStaticMethodID(env, configClass,
-                                                                         "getTrafficLegacyEnabled", "()Z");
-      jmethodID const applyTrafficLegacyEnabledId = jni::GetStaticMethodID(env, configClass,
-                                                                           "applyTrafficLegacyEnabled", "(Z)V");
-      jmethodID const getTrafficAppsId = jni::GetStaticMethodID(env, configClass,
-                                                                "getTrafficApps", "()[Ljava/lang/String;");
-      jmethodID const applyTrafficAppsId = jni::GetStaticMethodID(env, configClass,
-                                                                  "applyTrafficApps", "([Ljava/lang/String;)V");
+      jmethodID const getTrafficLegacyEnabledId =
+          jni::GetStaticMethodID(env, configClass, "getTrafficLegacyEnabled", "()Z");
+      jmethodID const applyTrafficLegacyEnabledId =
+          jni::GetStaticMethodID(env, configClass, "applyTrafficLegacyEnabled", "(Z)V");
+      jmethodID const getTrafficAppsId =
+          jni::GetStaticMethodID(env, configClass, "getTrafficApps", "()[Ljava/lang/String;");
+      jmethodID const applyTrafficAppsId =
+          jni::GetStaticMethodID(env, configClass, "applyTrafficApps", "([Ljava/lang/String;)V");
 
       env->CallStaticVoidMethod(configClass, applyTrafficLegacyEnabledId,
                                 env->CallStaticBooleanMethod(configClass, getTrafficLegacyEnabledId));

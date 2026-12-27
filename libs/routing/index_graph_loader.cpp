@@ -160,8 +160,8 @@ IndexGraphLoaderImpl::GraphPtrT IndexGraphLoaderImpl::CreateIndexGraph(NumMwmId 
     DeserializeIndexGraph(*value, m_vehicleType, *graph);
 
     if (m_estimator->GetMode() == EdgeEstimator::Mode::Navigation)
-      LOG(LINFO,
-          (ROUTING_FILE_TAG, "section for", value->GetCountryFileName(), "loaded in", timer.ElapsedSeconds(), "seconds"));
+      LOG(LINFO, (ROUTING_FILE_TAG, "section for", value->GetCountryFileName(), "loaded in", timer.ElapsedSeconds(),
+                  "seconds"));
     return graph;
   }
   catch (RootException const & ex)

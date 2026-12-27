@@ -1,8 +1,5 @@
 package app.organicmaps.sdk.traffxml;
 
-import java.util.ArrayList;
-import java.util.List;
-
 import android.Manifest;
 import android.content.ComponentName;
 import android.content.Context;
@@ -11,6 +8,8 @@ import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import app.organicmaps.sdk.util.log.Logger;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Implementation for a TraFF 0.7 source.
@@ -21,7 +20,7 @@ public class SourceImplV0_7 extends SourceImpl
 
   /**
    * Creates a new instance.
-   * 
+   *
    * @param context The application context
    */
   public SourceImplV0_7(Context context, long nativeManager)
@@ -32,7 +31,7 @@ public class SourceImplV0_7 extends SourceImpl
 
   /**
    * Subscribes to a traffic source.
-   * 
+   *
    * @param filterList The filter list in XML format
    */
   @Override
@@ -47,7 +46,8 @@ public class SourceImplV0_7 extends SourceImpl
     Intent outIntent = new Intent(AndroidTransport.ACTION_TRAFF_POLL);
     pm = this.context.getPackageManager();
     List<ResolveInfo> receivers07 = pm.queryBroadcastReceivers(outIntent, 0);
-    List<ResolveInfo> receivers08 = pm.queryBroadcastReceivers(new Intent(AndroidTransport.ACTION_TRAFF_GET_CAPABILITIES), 0);
+    List<ResolveInfo> receivers08 =
+        pm.queryBroadcastReceivers(new Intent(AndroidTransport.ACTION_TRAFF_GET_CAPABILITIES), 0);
     if (receivers07 != null)
     {
       /*
@@ -59,8 +59,8 @@ public class SourceImplV0_7 extends SourceImpl
         receivers07.removeAll(receivers08);
       for (ResolveInfo receiver : receivers07)
       {
-        ComponentName cn = new ComponentName(receiver.activityInfo.applicationInfo.packageName,
-            receiver.activityInfo.name);
+        ComponentName cn =
+            new ComponentName(receiver.activityInfo.applicationInfo.packageName, receiver.activityInfo.name);
         outIntent = new Intent(AndroidTransport.ACTION_TRAFF_POLL);
         outIntent.setComponent(cn);
         this.context.sendBroadcast(outIntent, Manifest.permission.ACCESS_COARSE_LOCATION);
@@ -70,7 +70,7 @@ public class SourceImplV0_7 extends SourceImpl
 
   /**
    * Changes an existing traffic subscription.
-   * 
+   *
    * This implementation does nothing, as TraFF 0.7 does not support subscriptions.
    *
    * @param filterList The filter list in XML format
@@ -104,11 +104,12 @@ public class SourceImplV0_7 extends SourceImpl
        * If the feed comes from a TraFF 0.8+ source, skip it (this may happen with “bilingual”
        * TraFF 0.7/0.8 sources). That ensures the only way to get information from such sources is
        * through a TraFF 0.8 subscription. Fetching the list from scratch each time ensures that
-       * apps installed during runtime get considered.)  
+       * apps installed during runtime get considered.)
        */
       if (packageName != null)
       {
-        for (ResolveInfo info : pm.queryBroadcastReceivers(new Intent(AndroidTransport.ACTION_TRAFF_GET_CAPABILITIES), 0))
+        for (ResolveInfo info :
+             pm.queryBroadcastReceivers(new Intent(AndroidTransport.ACTION_TRAFF_GET_CAPABILITIES), 0))
           if (packageName.equals(info.resolvePackageName))
             return;
       }
@@ -123,5 +124,4 @@ public class SourceImplV0_7 extends SourceImpl
       }
     }
   }
-
 }

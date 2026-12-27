@@ -36,7 +36,7 @@ NSString * const kUDFileLoggingEnabledKey = @"FileLoggingEnabledKey";
 
 + (void)setLiveTrafficEnabled:(BOOL)liveTrafficEnabled;
 {
-  auto &f = GetFramework();
+  auto & f = GetFramework();
   f.SaveTrafficHttpEnabled(liveTrafficEnabled);
   f.SetTrafficHttpEnabled(liveTrafficEnabled);
 }
@@ -44,20 +44,22 @@ NSString * const kUDFileLoggingEnabledKey = @"FileLoggingEnabledKey";
 + (NSURL *)liveTrafficUrl;
 {
   NSString * link = @(GetFramework().LoadTrafficHttpUrl().c_str());
-  if ([link length] == 0) {
+  if ([link length] == 0)
     return nil;
-  } else {
+  else
     return [NSURL URLWithString:link];
-  }
 }
 
 + (void)setLiveTrafficUrl:(NSURL *)liveTrafficUrl;
 {
-  auto &f = GetFramework();
-  if (liveTrafficUrl == nil) {
+  auto & f = GetFramework();
+  if (liveTrafficUrl == nil)
+  {
     f.SaveTrafficHttpUrl(@"".UTF8String);
     f.SetTrafficHttpUrl(@"".UTF8String);
-  } else {
+  }
+  else
+  {
     // Only https:// URLs are accepted.
     if (f.SaveTrafficHttpUrl(liveTrafficUrl.absoluteString.UTF8String))
       f.SetTrafficHttpUrl(liveTrafficUrl.absoluteString.UTF8String);

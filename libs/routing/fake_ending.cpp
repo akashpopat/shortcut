@@ -46,8 +46,8 @@ bool Projection::operator==(Projection const & other) const
          tie(other.m_segment, other.m_isOneWay, other.m_segmentFront, other.m_segmentBack, other.m_junction);
 }
 
-FakeEnding MakeFakeEnding(vector<Segment> const & segments, m2::PointD const & point,
-                          WorldGraph & graph, bool snapToEnds)
+FakeEnding MakeFakeEnding(vector<Segment> const & segments, m2::PointD const & point, WorldGraph & graph,
+                          bool snapToEnds)
 {
   FakeEnding ending;
   double averageAltitude = 0.0;
@@ -71,8 +71,7 @@ FakeEnding MakeFakeEnding(vector<Segment> const & segments, m2::PointD const & p
   return ending;
 }
 
-FakeEnding MakeFakeEnding(Segment const & segment, m2::PointD const & point, IndexGraph & graph,
-                          bool snapToEnds)
+FakeEnding MakeFakeEnding(Segment const & segment, m2::PointD const & point, IndexGraph & graph, bool snapToEnds)
 {
   auto const & road = graph.GetRoadGeometry(segment.GetFeatureId());
   bool const oneWay = road.IsOneWay();

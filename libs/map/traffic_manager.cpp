@@ -46,7 +46,6 @@ auto constexpr kUnsubscribeAfterPause = minutes(10);
  */
 auto constexpr kPurgeInterval = minutes(1);
 
-
 auto constexpr kOutdatedDataTimeout = minutes(5) + kUpdateInterval;
 auto constexpr kNetworkErrorTimeout = minutes(20);
 
@@ -95,10 +94,10 @@ TrafficManager::TrafficManager(DataSource & dataSource, CountryInfoGetterFn cons
   , m_thread(&TrafficManager::ThreadRoutine, this)
 {
   CHECK(m_getMwmsByRectFn != nullptr, ());
-  GetPlatform().RunTask(Platform::Thread::Gui, [this]() {
-    m_routingSession.SetChangeSessionStateCallback([this](routing::SessionState previous, routing::SessionState current) {
-      OnChangeRoutingSessionState(previous, current);
-    });
+  GetPlatform().RunTask(Platform::Thread::Gui, [this]()
+  {
+    m_routingSession.SetChangeSessionStateCallback([this](routing::SessionState previous, routing::SessionState current)
+    { OnChangeRoutingSessionState(previous, current); });
   });
 }
 
@@ -164,7 +163,7 @@ void TrafficManager::SetEnabled(bool enabled)
   {
     std::lock_guard<std::mutex> lock(m_mutex);
     if (enabled == IsEnabled())
-       return;
+      return;
     // Shortcut: tell the routing session first, so updates already queued for it are dropped when disabling.
     m_routingSession.SetTrafficEnabled(enabled);
     if (enabled)
@@ -228,7 +227,7 @@ void TrafficManager::DeleteStoredMessages()
     OnTrafficDataUpdate();
 }
 
-void TrafficManager::DeleteMessage(const std::string & id)
+void TrafficManager::DeleteMessage(std::string const & id)
 {
   {
     std::lock_guard<std::mutex> lock(m_mutex);
@@ -290,9 +289,8 @@ void TrafficManager::OnChangeRoutingSessionState(routing::SessionState previous,
    * then get notified about a traffic problem on the route, requiring us to recalculate.
    */
   routing::AbsentRegionsFinder::RegionsSetT mwmNames;
-  if (current == routing::SessionState::RouteNotStarted
-      || current == routing::SessionState::OnRoute
-      || current == routing::SessionState::RouteNoFollowing)
+  if (current == routing::SessionState::RouteNotStarted || current == routing::SessionState::OnRoute ||
+      current == routing::SessionState::RouteNoFollowing)
     /*
      * GetAllRegions() may block when run for the first time. This should happen during routing, so
      * the call here would always return cached results without blocking, causing no problems on the
@@ -361,8 +359,8 @@ void TrafficManager::RecalculateSubscription(bool forceRenewal)
       MarkActiveMwmsChanged();
     if (m_activeMwmsChanged)
     {
-      if ((m_activeDrapeMwms.empty() && m_activePositionMwms.empty() && m_activeRoutingMwms.empty())
-          || IsInvalidState())
+      if ((m_activeDrapeMwms.empty() && m_activePositionMwms.empty() && m_activeRoutingMwms.empty()) ||
+          IsInvalidState())
         return;
 
       m_condition.notify_one();
@@ -372,10 +370,10 @@ void TrafficManager::RecalculateSubscription(bool forceRenewal)
 
 void TrafficManager::Invalidate(MwmSet::MwmId const & mwmId)
 {
-  auto const mwmRect = mwmId.GetInfo()->m_bordersRect; // m2::RectD
+  auto const mwmRect = mwmId.GetInfo()->m_bordersRect;  // m2::RectD
   traffxml::TraffFeed invalidated;
 
-  for (auto it = m_messageCache.begin(); it != m_messageCache.end(); )
+  for (auto it = m_messageCache.begin(); it != m_messageCache.end();)
   {
     if (!it->second.m_location)
     {
@@ -394,10 +392,8 @@ void TrafficManager::Invalidate(MwmSet::MwmId const & mwmId)
     if (!isInvalid)
     {
       m2::RectD locationRect;
-      for (auto const & point : {it->second.m_location.value().m_from,
-           it->second.m_location.value().m_via,
-           it->second.m_location.value().m_at,
-           it->second.m_location.value().m_to})
+      for (auto const & point : {it->second.m_location.value().m_from, it->second.m_location.value().m_via,
+                                 it->second.m_location.value().m_at, it->second.m_location.value().m_to})
         if (point)
           locationRect.Add(mercator::FromLatLon(point.value().m_coordinates));
       isInvalid = locationRect.IsIntersect(mwmRect);
@@ -452,8 +448,8 @@ void TrafficManager::UpdateMyPosition(MyPosition const & myPosition)
   double constexpr kSquareSideM = 5000.0;
   m_currentPosition = {myPosition, true /* initialized */};
 
-  if (!m_currentPositionLazy.second
-      || (mercator::DistanceOnEarth(m_currentPositionLazy.first.m_position, myPosition.m_position) > kPositionThreshold))
+  if (!m_currentPositionLazy.second ||
+      (mercator::DistanceOnEarth(m_currentPositionLazy.first.m_position, myPosition.m_position) > kPositionThreshold))
   {
     m_isFeedQueueSortInvalid = true;
     m_currentPositionLazy = m_currentPosition;
@@ -471,8 +467,8 @@ void TrafficManager::UpdateViewport(ScreenBase const & screen)
 {
   m_currentModelView = {screen, true /* initialized */};
 
-  if (!m_currentModelViewLazy.second
-      || (mercator::DistanceOnEarth(m_currentModelViewLazy.first.ClipRect().Center(), screen.ClipRect().Center()) > kPositionThreshold))
+  if (!m_currentModelViewLazy.second || (mercator::DistanceOnEarth(m_currentModelViewLazy.first.ClipRect().Center(),
+                                                                   screen.ClipRect().Center()) > kPositionThreshold))
   {
     m_isFeedQueueSortInvalid = true;
     m_currentModelViewLazy = m_currentModelView;
@@ -627,8 +623,7 @@ bool TrafficManager::PurgeExpiredMessagesImpl()
   bool result = false;
   LOG(LDEBUG, ("before:", m_messageCache.size(), "message(s)"));
   traffic::IsoTime now = traffic::IsoTime::Now();
-  for (auto it = m_messageCache.begin(); it != m_messageCache.end(); )
-  {
+  for (auto it = m_messageCache.begin(); it != m_messageCache.end();)
     if (it->second.IsExpired(now))
     {
       it = m_messageCache.erase(it);
@@ -636,7 +631,6 @@ bool TrafficManager::PurgeExpiredMessagesImpl()
     }
     else
       ++it;
-  }
   LOG(LDEBUG, ("after:", m_messageCache.size(), "message(s)"));
   return result;
 }
@@ -651,8 +645,8 @@ void TrafficManager::ConsolidateFeedQueue()
     {
       if (i == j)
         continue;
-      for (auto it_i = m_feedQueue[i].begin(); it_i != m_feedQueue[i].end(); )
-        for (auto it_j = m_feedQueue[j].end(); it_j != m_feedQueue[j].end(); )
+      for (auto it_i = m_feedQueue[i].begin(); it_i != m_feedQueue[i].end();)
+        for (auto it_j = m_feedQueue[j].end(); it_j != m_feedQueue[j].end();)
           if (it_i->m_id == it_j->m_id)
           {
             // dupe, remove older
@@ -691,9 +685,8 @@ void TrafficManager::ConsolidateFeedQueue()
   {
     if (m_feedQueue[i].empty())
       continue;
-    m_feedQueue[0].insert(m_feedQueue[0].end(),
-              std::make_move_iterator(m_feedQueue[i].begin()),
-              std::make_move_iterator(m_feedQueue[i].end()));
+    m_feedQueue[0].insert(m_feedQueue[0].end(), std::make_move_iterator(m_feedQueue[i].begin()),
+                          std::make_move_iterator(m_feedQueue[i].end()));
     m_feedQueue[i].clear();
   }
   // remove empty feeds (any feeds after the first one are empty at this point)
@@ -718,11 +711,11 @@ void TrafficManager::DecodeFirstMessage()
     // if we have no more feeds, return (nothing to do)
     if (m_feedQueue.empty())
       return;
-    if (m_isFeedQueueSortInvalid
-        && (m_currentPositionLazy.second || m_currentModelViewLazy.second))
+    if (m_isFeedQueueSortInvalid && (m_currentPositionLazy.second || m_currentModelViewLazy.second))
     {
       std::sort(m_feedQueue.front().begin(), m_feedQueue.front().end(),
-                [this](const traffxml::TraffMessage & a, const traffxml::TraffMessage & b){
+                [this](traffxml::TraffMessage const & a, traffxml::TraffMessage const & b)
+      {
         // return a < b
         // put messages first which decode quickly: cancellations, and updates with same location
         if (a.m_cancellation)
@@ -743,7 +736,7 @@ void TrafficManager::DecodeFirstMessage()
           locations.push_back(mercator::ToLatLon(m_currentModelViewLazy.first.ClipRect().Center()));
         double aDist = 4.5e+7;
         double bDist = 4.5e+7;
-        for (auto const & [message, dist] : { std::pair{a, std::ref(aDist)}, {b, std::ref(bDist)} })
+        for (auto const & [message, dist] : {std::pair{a, std::ref(aDist)}, {b, std::ref(bDist)}})
         {
           // messages without location first
           if (!message.m_location)
@@ -752,9 +745,8 @@ void TrafficManager::DecodeFirstMessage()
             continue;
           }
           // for simplification, we are skipping the via point
-          for (auto const & point : { message.m_location.value().m_from,
-              message.m_location.value().m_at,
-              message.m_location.value().m_to })
+          for (auto const & point :
+               {message.m_location.value().m_from, message.m_location.value().m_at, message.m_location.value().m_to})
           {
             if (!point)
               continue;
@@ -1071,7 +1063,7 @@ void TrafficManager::OnTrafficDataUpdate()
     std::lock_guard<std::mutex> lock(m_mutex);
 
     m_allMwmColoring.clear();
-    for (const auto & [id, message] : m_messageCache)
+    for (auto const & [id, message] : m_messageCache)
       traffxml::MergeGlobalSimpleColoring(message.m_decoded, message.GetCondition(), m_allMwmColoring);
   }
 
@@ -1086,7 +1078,8 @@ void TrafficManager::OnTrafficDataUpdate()
    * (removed CacheEntry logic; deciding whether to notify a component and managing timestamps is original code).
    * Existing coloring deletion (if there is no new coloring) is original code.
    */
-  ForEachMwm([this, notifyDrape, notifyObserver](std::shared_ptr<MwmInfo> info) {
+  ForEachMwm([this, notifyDrape, notifyObserver](std::shared_ptr<MwmInfo> info)
+  {
     std::lock_guard<std::mutex> lock(m_mutex);
 
     if (info->GetCountryName().starts_with(WORLD_FILE_NAME))
@@ -1105,8 +1098,8 @@ void TrafficManager::OnTrafficDataUpdate()
     if (tcit != m_allMwmColoring.end())
     {
       traffic::TrafficInfo::Coloring coloring = tcit->second;
-      LOG(LINFO, ("Setting new coloring for", mwmId, "with", coloring.m_unconditional.size(),
-          "unconditional entries,", coloring.m_conditional.size(), "conditions"));
+      LOG(LINFO, ("Setting new coloring for", mwmId, "with", coloring.m_unconditional.size(), "unconditional entries,",
+                  coloring.m_conditional.size(), "conditions"));
       traffic::TrafficInfo info(mwmId, std::move(coloring));
 
       if (notifyDrape)
@@ -1120,10 +1113,8 @@ void TrafficManager::OnTrafficDataUpdate()
          * be fixed.
          * See https://codeberg.org/comaps/comaps/issues/5515
          */
-        m_drapeEngine.SafeCall(&df::DrapeEngine::ClearTrafficCache,
-                               static_cast<MwmSet::MwmId const &>(mwmId));
-        m_drapeEngine.SafeCall(&df::DrapeEngine::UpdateTraffic,
-                               static_cast<traffic::TrafficInfo const &>(info));
+        m_drapeEngine.SafeCall(&df::DrapeEngine::ClearTrafficCache, static_cast<MwmSet::MwmId const &>(mwmId));
+        m_drapeEngine.SafeCall(&df::DrapeEngine::UpdateTraffic, static_cast<traffic::TrafficInfo const &>(info));
         m_lastDrapeUpdate = steady_clock::now();
       }
 
@@ -1138,8 +1129,7 @@ void TrafficManager::OnTrafficDataUpdate()
     {
       if (notifyDrape)
       {
-        m_drapeEngine.SafeCall(&df::DrapeEngine::ClearTrafficCache,
-                               static_cast<MwmSet::MwmId const &>(mwmId));
+        m_drapeEngine.SafeCall(&df::DrapeEngine::ClearTrafficCache, static_cast<MwmSet::MwmId const &>(mwmId));
         m_lastDrapeUpdate = steady_clock::now();
       }
 
@@ -1179,8 +1169,8 @@ void TrafficManager::SetHttpTraffSource(bool enabled, std::string const & url)
   {
     std::lock_guard<std::mutex> lock(m_trafficSourceMutex);
 
-    for (auto it = m_trafficSources.begin(); it != m_trafficSources.end(); )
-      if (traffxml::HttpTraffSource* httpSource = dynamic_cast<traffxml::HttpTraffSource*>(it->get()))
+    for (auto it = m_trafficSources.begin(); it != m_trafficSources.end();)
+      if (traffxml::HttpTraffSource * httpSource = dynamic_cast<traffxml::HttpTraffSource *>(it->get()))
       {
         httpSource->Close();
         httpSource->Shutdown();
@@ -1200,11 +1190,11 @@ void TrafficManager::SetHttpTraffSource(bool enabled, std::string const & url)
   traffxml::HttpTraffSource::Create(*this, url);
 }
 
-void TrafficManager::RemoveTraffSourceIf(const std::function<bool(traffxml::TraffSource *)> &pred)
+void TrafficManager::RemoveTraffSourceIf(std::function<bool(traffxml::TraffSource *)> const & pred)
 {
   std::lock_guard<std::mutex> lock(m_trafficSourceMutex);
 
-  for (auto it = m_trafficSources.begin(); it != m_trafficSources.end(); )
+  for (auto it = m_trafficSources.begin(); it != m_trafficSources.end();)
     if (pred(it->get()))
     {
       (*it)->Shutdown();

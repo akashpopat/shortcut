@@ -194,8 +194,7 @@ void TrafficGenerator::GenerateSegmentsGeometry(ref_ptr<dp::GraphicsContext> con
     ref_ptr<dp::Batcher> batcher = m_batchersPool->GetBatcher(TrafficBatcherKey(mwmId, tileKey, g.m_roadClass));
     batcher->SetBatcherHash(tileKey.GetHashValue(BatcherBucket::Traffic));
 
-    auto const finalDepth =
-        kRoadClassDepths[static_cast<size_t>(g.m_roadClass)] + static_cast<float>(speedGroup);
+    auto const finalDepth = kRoadClassDepths[static_cast<size_t>(g.m_roadClass)] + static_cast<float>(speedGroup);
 
     int width = 0;
     if (TrafficRenderer::CanBeRenderedAsLine(g.m_roadClass, tileKey.m_zoomLevel, width))

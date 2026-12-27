@@ -64,7 +64,7 @@ traffic::SpeedGroup TrafficStash::GetSpeedGroup(Segment const & segment, std::op
      * Until then, we replicate the logic used for conditional access restrictions, which suffer from
      * the same issue, so at least we get consistent behavior between these two.
      */
-    auto minWeight = weight.value() -3600;
+    auto minWeight = weight.value() - 3600;
     auto maxWeight = weight.value() + 3600;
 #endif
     auto minTime = traffic::IsoTime::SecondsFromNow(minWeight);
@@ -76,7 +76,7 @@ traffic::SpeedGroup TrafficStash::GetSpeedGroup(Segment const & segment, std::op
         auto const itCondSeg = conditionalColoring.find(traffic::TrafficInfo::RoadSegmentId(
             segment.GetFeatureId(), base::asserted_cast<uint16_t>(segment.GetSegmentIdx()),
             segment.IsForward() ? traffic::TrafficInfo::RoadSegmentId::kForwardDirection
-                : traffic::TrafficInfo::RoadSegmentId::kReverseDirection));
+                                : traffic::TrafficInfo::RoadSegmentId::kReverseDirection));
         if (itCondSeg != conditionalColoring.cend())
           res = traffic::MergeSpeedGroups(res, itCondSeg->second);
       }

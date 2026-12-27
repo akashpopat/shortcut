@@ -26,7 +26,6 @@
 
 #include <QAbstractTableModel>
 
-
 class QItemSelection;
 class Selection;
 
@@ -44,8 +43,7 @@ namespace impl
 class RoadPointCandidate
 {
 public:
-  RoadPointCandidate(std::vector<openlr::FeaturePoint> const & points,
-                     m2::PointD const & coord);
+  RoadPointCandidate(std::vector<openlr::FeaturePoint> const & points, m2::PointD const & coord);
 
   void ActivateCommonPoint(RoadPointCandidate const & rpc);
   openlr::FeaturePoint const & GetPoint() const;
@@ -72,18 +70,16 @@ class TrafficModel : public QAbstractTableModel
 
 public:
   // TODO(mgsergio): Check we are on the right mwm. I.e. right mwm version and everything.
-  TrafficModel(Framework & framework,
-               QObject * parent = Q_NULLPTR);
+  TrafficModel(Framework & framework, QObject * parent = Q_NULLPTR);
 
   bool SaveSampleAs(std::string const & fileName) const;
   void SetTrafficPanel(TrafficPanel * panel) { m_trafficPanel = panel; }
 
-  int rowCount(const QModelIndex & parent = QModelIndex()) const Q_DECL_OVERRIDE;
-  int columnCount(const QModelIndex & parent = QModelIndex()) const Q_DECL_OVERRIDE;
-  QVariant headerData(int section, Qt::Orientation orientation,
-                      int role = Qt::DisplayRole) const Q_DECL_OVERRIDE;
+  int rowCount(QModelIndex const & parent = QModelIndex()) const Q_DECL_OVERRIDE;
+  int columnCount(QModelIndex const & parent = QModelIndex()) const Q_DECL_OVERRIDE;
+  QVariant headerData(int section, Qt::Orientation orientation, int role = Qt::DisplayRole) const Q_DECL_OVERRIDE;
 
-  QVariant data(const QModelIndex & index, int role) const Q_DECL_OVERRIDE;
+  QVariant data(QModelIndex const & index, int role) const Q_DECL_OVERRIDE;
 
   Qt::ItemFlags flags(QModelIndex const & index) const Q_DECL_OVERRIDE;
 
@@ -91,8 +87,7 @@ public:
 #ifdef openlr_obsolete
   void GoldifyMatchedPath();
   void StartBuildingPath();
-  void PushPoint(m2::PointD const & coord,
-                 std::vector<FeaturePoint> const & points);
+  void PushPoint(m2::PointD const & coord, std::vector<FeaturePoint> const & points);
   void PopPoint();
   void CommitPath();
   void RollBackPath();
@@ -103,8 +98,8 @@ public:
   m2::PointD const & GetLastPoint() const;
   std::vector<m2::PointD> GetGoldenPathPoints() const;
 #endif
-  void DeleteRows(const QModelIndexList &rows);
-  void SaveRows(const QModelIndexList &rows);
+  void DeleteRows(const QModelIndexList & rows);
+  void SaveRows(QModelIndexList const & rows);
 
 public slots:
   void OnItemSelected(QItemSelection const & selected, QItemSelection const &);
