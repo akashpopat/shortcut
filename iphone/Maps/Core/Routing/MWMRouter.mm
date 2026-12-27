@@ -154,8 +154,32 @@ char const *kRenderAltitudeImagesQueueLabel = "mapsme.mwmrouter.renderAltitudeIm
     [NSNotificationCenter.defaultCenter addObserverForName:@"RoutingOptionsChanged" object:nil queue:nil usingBlock:^(NSNotification * _Nonnull notification) {
       [MWMRouter updateRoute];
     }];
+
+    // A stop added or removed while navigating couldn't be: the route and the stops stay as they were.
+    GetFramework().GetRoutingManager().SetStopEditFailedCallback([](bool isAdd, routing::RouterResultCode code)
+    { [MWMRouter showStopEditFailedToast:isAdd busy:code == routing::RouterResultCode::Cancelled]; });
   }
   return self;
+}
+
++ (void)showStopEditFailedToast:(BOOL)isAdd busy:(BOOL)busy
+{
+  // English fallbacks: these strings are not translated yet.
+  NSBundle * bundle = NSBundle.mainBundle;
+  NSString * text;
+  if (busy)
+    text = [bundle localizedStringForKey:@"navigation_stop_edit_busy"
+                                   value:@"The route is still being updated. Try again in a moment."
+                                   table:nil];
+  else if (isAdd)
+    text = [bundle localizedStringForKey:@"navigation_add_stop_failed"
+                                   value:@"Couldn't add the stop. The route wasn't changed."
+                                   table:nil];
+  else
+    text = [bundle localizedStringForKey:@"navigation_remove_stop_failed"
+                                   value:@"Couldn't remove the stop. The route wasn't changed."
+                                   table:nil];
+  [Toast showWithText:text];
 }
 
 + (void)subscribeToEvents {
@@ -267,6 +291,22 @@ char const *kRenderAltitudeImagesQueueLabel = "mapsme.mwmrouter.renderAltitudeIm
     return;
   [self addPoint:point];
   [self rebuildWithBestRouter:NO];
+}
+
++ (BOOL)addStopWhileNavigating:(MWMRoutePoint *)point
+{
+  if (!point)
+    return NO;
+  RouteMarkData pt = point.routeMarkData;
+  return GetFramework().GetRoutingManager().AddStopWhileNavigating(std::move(pt));
+}
+
++ (BOOL)removeStopWhileNavigating:(MWMRoutePoint *)point
+{
+  if (!point)
+    return NO;
+  RouteMarkData const pt = point.routeMarkData;
+  return GetFramework().GetRoutingManager().RemoveStopWhileNavigating(pt.m_pointType, pt.m_intermediateIndex);
 }
 
 + (void)buildFromPoint:(MWMRoutePoint *)startPoint bestRouter:(BOOL)bestRouter {

@@ -629,6 +629,9 @@
 "placepage_remove_stop" = "Remove Stop";
 "planning_route_remove_title" = "Drag here to remove";
 "placepage_add_stop" = "Add Stop";
+"navigation_add_stop_failed" = "Couldn't add the stop. The route wasn't changed.";
+"navigation_remove_stop_failed" = "Couldn't remove the stop. The route wasn't changed.";
+"navigation_stop_edit_busy" = "The route is still being updated. Try again in a moment.";
 "start_from_my_position" = "Start from";
 /* Title for button when a route was saved. */
 "saved" = "Saved";

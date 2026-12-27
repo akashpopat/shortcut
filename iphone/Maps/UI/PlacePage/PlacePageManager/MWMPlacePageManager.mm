@@ -54,10 +54,17 @@ using namespace storage;
   [self closePlacePage];
 }
 
-- (void)routeAddStop:(PlacePageData *)data {
-  [self setRouterByMode];
-  
+- (void)routeAddStop:(PlacePageData *)data
+{
   MWMRoutePoint *point = [self routePoint:data withType:MWMRoutePointTypeIntermediate intermediateIndex:0];
+  // Keep navigating: the stop goes in by distance along the route and the route is rebuilt like a reroute.
+  if ([MWMRouter isOnRoute] && [MWMRouter addStopWhileNavigating:point])
+  {
+    [self closePlacePage];
+    return;
+  }
+
+  [self setRouterByMode];
   [MWMRouter addPointAndRebuild:point];
   [self closePlacePage];
 }
@@ -77,6 +84,11 @@ using namespace storage;
   case RouteMarkType::Intermediate:
     point = [self routePoint:data withType:MWMRoutePointTypeIntermediate intermediateIndex:intermediateIndex];
     break;
+  }
+  if ([MWMRouter isOnRoute] && [MWMRouter removeStopWhileNavigating:point])
+  {
+    [self closePlacePage];
+    return;
   }
   [MWMRouter removePointAndRebuild:point];
   [self closePlacePage];

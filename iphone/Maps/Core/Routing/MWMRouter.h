@@ -57,6 +57,12 @@ typedef void (^MWMImageHeightBlock)(UIImage *, NSString *, NSString *);
 + (void)removePoint:(MWMRoutePoint *)point;
 + (void)addPointAndRebuild:(MWMRoutePoint *)point;
 + (void)removePointAndRebuild:(MWMRoutePoint *)point;
+/// Adds an intermediate stop to the route being followed without leaving navigation. Returns NO if the
+/// route can't be changed while navigating now: then add the point and rebuild as in route planning.
++ (BOOL)addStopWhileNavigating:(MWMRoutePoint *)point;
+/// Removes an intermediate stop from the route being followed without leaving navigation. Returns NO if
+/// the route can't be changed while navigating now.
++ (BOOL)removeStopWhileNavigating:(MWMRoutePoint *)point;
 + (void)removePoints;
 
 + (void)buildFromPoint:(MWMRoutePoint *)start bestRouter:(BOOL)bestRouter;
