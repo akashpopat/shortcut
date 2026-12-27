@@ -220,7 +220,9 @@ void AsyncRouter::ClearState()
 void AsyncRouter::SwapAltRouteToActive()
 {
   lock_guard ul(m_guard);
-  if (m_router)
+  // Called on the GUI thread. A running calculation uses the router's adjust cache on the routing
+  // thread without holding |m_guard| and replaces it with its own result, so leave it alone.
+  if (m_router && !m_isCalculating)
     m_router->SwapAltRouteToActive();
 }
 

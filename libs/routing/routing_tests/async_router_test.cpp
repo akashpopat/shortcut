@@ -62,6 +62,7 @@ struct BlockingRouterState
   bool m_calculationStarted = false;
   bool m_calculationReleased = false;
   size_t m_projectionCalls = 0;
+  size_t m_swapAltCalls = 0;
 
   void WaitCalculationStarted()
   {
@@ -82,6 +83,12 @@ struct BlockingRouterState
   {
     lock_guard<mutex> lk(m_lock);
     return m_projectionCalls;
+  }
+
+  size_t GetSwapAltCalls()
+  {
+    lock_guard<mutex> lk(m_lock);
+    return m_swapAltCalls;
   }
 };
 
@@ -119,6 +126,12 @@ public:
     lock_guard<mutex> lk(m_state.m_lock);
     ++m_state.m_projectionCalls;
     return true;
+  }
+
+  void SwapAltRouteToActive() override
+  {
+    lock_guard<mutex> lk(m_state.m_lock);
+    ++m_state.m_swapAltCalls;
   }
 };
 
@@ -231,6 +244,36 @@ UNIT_CLASS_TEST(AsyncGuiThreadTest, NoRoadGraphProjectionWhileCalculating)
   // The ready callback is posted after the routing thread has released the router.
   TEST(async.FindClosestProjectionToRoad(point, direction, radius, proj), ());
   TEST_EQUAL(state.GetProjectionCalls(), 2, ());
+}
+
+UNIT_CLASS_TEST(AsyncGuiThreadTest, NoAltRouteSwapWhileCalculating)
+{
+  BlockingRouterState state;
+  DummyRoutingCallbacks callbacks(1 /* expectedCalls */);
+  AsyncRouter async(nullptr /* pointCheckCallback */);
+  // Don't leave the routing thread blocked (~AsyncRouter joins it) if a check below fails.
+  SCOPE_GUARD(releaseCalculation, [&state] { state.ReleaseCalculation(); });
+
+  async.SetRouter(make_unique<BlockingRouter>(state), nullptr /* absentRegionsFinder */);
+
+  // The router is idle: the call is forwarded.
+  async.SwapAltRouteToActive();
+  TEST_EQUAL(state.GetSwapAltCalls(), 1, ());
+
+  async.CalculateRoute(Checkpoints({1, 2} /* start */, {5, 6} /* finish */), {3, 4} /* direction */,
+                       false /* adjustToPrevRoute */, bind(ref(callbacks), _1, _2), nullptr /* needMoreMapsCallback */,
+                       nullptr /* removeRouteCallback */, nullptr /* progressCallback */);
+  state.WaitCalculationStarted();
+
+  // The routing thread owns the router's adjust cache now.
+  async.SwapAltRouteToActive();
+  TEST_EQUAL(state.GetSwapAltCalls(), 1, ());
+
+  state.ReleaseCalculation();
+  callbacks.WaitFinish();
+
+  async.SwapAltRouteToActive();
+  TEST_EQUAL(state.GetSwapAltCalls(), 2, ());
 }
 
 // TODO(o.khlopkova) Uncomment and update these tests.
