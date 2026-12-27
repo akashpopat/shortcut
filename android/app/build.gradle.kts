@@ -228,6 +228,7 @@ android {
             signingConfig = signingConfigs["debug"]
             resValue("string", "app_name", "$appName Debug")
             buildConfigField("String", "GIT_HASH", "\"${rootProject.ext["gitHash"]}\"")
+            isPseudoLocalesEnabled = true
         }
         release {
             if (taskName.contains("release")) {
@@ -266,6 +267,7 @@ android {
             matchingFallbacks += "release" // Use dependencies of "release" build type.
             resValue("string", "app_name", "$appName Test")
             buildConfigField("String", "GIT_HASH", "\"${rootProject.ext["gitHash"]}\"")
+            isPseudoLocalesEnabled = true
         }
     }
 
