@@ -1,6 +1,12 @@
 NS_SWIFT_NAME(SettingsBridge)
 @interface MWMSettings : NSObject
 
++ (BOOL)liveTrafficEnabled;
++ (void)setLiveTrafficEnabled:(BOOL)liveTrafficEnabled;
+
++ (NSURL *)liveTrafficUrl;
++ (void)setLiveTrafficUrl:(NSURL *)liveTrafficUrl;
+
 + (BOOL)perspectiveViewEnabled;
 + (void)setPerspectiveViewEnabled:(BOOL)perspectiveViewEnabled;
 

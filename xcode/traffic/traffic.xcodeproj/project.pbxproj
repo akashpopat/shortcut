@@ -9,6 +9,8 @@
 /* Begin PBXBuildFile section */
 		34222E871DF68BB30038B646 /* traffic_cache.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 34222E851DF68BB30038B646 /* traffic_cache.cpp */; };
 		34222E881DF68BB30038B646 /* traffic_cache.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 34222E861DF68BB30038B646 /* traffic_cache.hpp */; };
+		5C1A0F0A2F00AA0100D1F001 /* iso_time.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5C1A0F0C2F00AA0100D1F001 /* iso_time.cpp */; };
+		5C1A0F0B2F00AA0100D1F001 /* iso_time.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 5C1A0F0D2F00AA0100D1F001 /* iso_time.hpp */; };
 		67BECB5F1DDA44FD00FC4E99 /* speed_groups.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 67BECB5B1DDA44FD00FC4E99 /* speed_groups.cpp */; };
 		67BECB601DDA44FD00FC4E99 /* speed_groups.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 67BECB5C1DDA44FD00FC4E99 /* speed_groups.hpp */; };
 		67BECB611DDA44FD00FC4E99 /* traffic_info.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 67BECB5D1DDA44FD00FC4E99 /* traffic_info.cpp */; };
@@ -32,6 +34,8 @@
 /* Begin PBXFileReference section */
 		34222E851DF68BB30038B646 /* traffic_cache.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = traffic_cache.cpp; sourceTree = "<group>"; };
 		34222E861DF68BB30038B646 /* traffic_cache.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = traffic_cache.hpp; sourceTree = "<group>"; };
+		5C1A0F0C2F00AA0100D1F001 /* iso_time.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = iso_time.cpp; sourceTree = "<group>"; };
+		5C1A0F0D2F00AA0100D1F001 /* iso_time.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = iso_time.hpp; sourceTree = "<group>"; };
 		67BECB4A1DDA43AF00FC4E99 /* libtraffic.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libtraffic.a; sourceTree = BUILT_PRODUCTS_DIR; };
 		67BECB581DDA43FB00FC4E99 /* common-debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = "common-debug.xcconfig"; path = "../common-debug.xcconfig"; sourceTree = "<group>"; };
 		67BECB591DDA440100FC4E99 /* common-release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = "common-release.xcconfig"; path = "../common-release.xcconfig"; sourceTree = "<group>"; };
@@ -113,6 +117,8 @@
 		67BECB5A1DDA449C00FC4E99 /* traffic */ = {
 			isa = PBXGroup;
 			children = (
+				5C1A0F0C2F00AA0100D1F001 /* iso_time.cpp */,
+				5C1A0F0D2F00AA0100D1F001 /* iso_time.hpp */,
 				67BECB5B1DDA44FD00FC4E99 /* speed_groups.cpp */,
 				67BECB5C1DDA44FD00FC4E99 /* speed_groups.hpp */,
 				34222E851DF68BB30038B646 /* traffic_cache.cpp */,
@@ -171,6 +177,7 @@
 				67BECB621DDA44FD00FC4E99 /* traffic_info.hpp in Headers */,
 				67BECB601DDA44FD00FC4E99 /* speed_groups.hpp in Headers */,
 				34222E881DF68BB30038B646 /* traffic_cache.hpp in Headers */,
+				5C1A0F0B2F00AA0100D1F001 /* iso_time.hpp in Headers */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -268,6 +275,7 @@
 				67BECB5F1DDA44FD00FC4E99 /* speed_groups.cpp in Sources */,
 				67BECB611DDA44FD00FC4E99 /* traffic_info.cpp in Sources */,
 				34222E871DF68BB30038B646 /* traffic_cache.cpp in Sources */,
+				5C1A0F0A2F00AA0100D1F001 /* iso_time.cpp in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

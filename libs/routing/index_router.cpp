@@ -164,10 +164,10 @@ unique_ptr<DirectionsEngine> CreateDirectionsEngine(VehicleType vehicleType, sha
   UNREACHABLE();
 }
 
-shared_ptr<TrafficStash> CreateTrafficStash(VehicleType, shared_ptr<NumMwmIds>, traffic::TrafficCache const &)
+shared_ptr<TrafficStash> CreateTrafficStash(VehicleType vehicleType, shared_ptr<NumMwmIds> numMwmIds,
+                                            traffic::TrafficCache const & trafficCache)
 {
-  return nullptr;
-  // return (vehicleType == VehicleType::Car ? make_shared<TrafficStash>(trafficCache, numMwmIds) : nullptr);
+  return (vehicleType == VehicleType::Car ? make_shared<TrafficStash>(trafficCache, numMwmIds) : nullptr);
 }
 
 void PushPassedSubroutes(Checkpoints const & checkpoints, vector<Route::SubrouteAttrs> & subroutes)
@@ -303,6 +303,37 @@ IndexRouter::IndexRouter(VehicleType vehicleType, bool loadAltitudes,
   CHECK(m_directionsEngine, ());
 }
 
+IndexRouter::IndexRouter(VehicleType vehicleType, bool loadAltitudes,
+                         CountryParentNameGetterFn const & countryParentNameGetterFn,
+                         TCountryFileFn const & countryFileFn, CountryRectFn const & countryRectFn,
+                         shared_ptr<NumMwmIds> numMwmIds, unique_ptr<m4::Tree<NumMwmId>> numMwmTree,
+                         std::shared_ptr<EdgeEstimator> estimator, DataSource & dataSource)
+  : m_vehicleType(vehicleType)
+  , m_loadAltitudes(loadAltitudes)
+  , m_name("astar-bidirectional-" + ToString(m_vehicleType))
+  , m_dataSource(dataSource, numMwmIds)
+  , m_vehicleModelFactory(CreateVehicleModelFactory(m_vehicleType, countryParentNameGetterFn))
+  , m_countryFileFn(countryFileFn)
+  , m_countryRectFn(countryRectFn)
+  , m_numMwmIds(std::move(numMwmIds))
+  , m_numMwmTree(std::move(numMwmTree))
+  , m_trafficStash(nullptr)
+  , m_roadGraph(m_dataSource,
+                vehicleType == VehicleType::Pedestrian || vehicleType == VehicleType::Transit
+                    ? IRoadGraph::Mode::IgnoreOnewayTag
+                    : IRoadGraph::Mode::ObeyOnewayTag,
+                m_vehicleModelFactory)
+  , m_estimator(estimator)
+  , m_directionsEngine(CreateDirectionsEngine(m_vehicleType, m_numMwmIds, m_dataSource))
+  , m_countryParentNameGetterFn(countryParentNameGetterFn)
+{
+  CHECK(!m_name.empty(), ());
+  CHECK(m_numMwmIds, ());
+  CHECK(m_numMwmTree, ());
+  CHECK(m_estimator, ());
+  CHECK(m_directionsEngine, ());
+}
+
 IndexRouter::~IndexRouter() = default;
 
 unique_ptr<WorldGraph> IndexRouter::MakeSingleMwmWorldGraph()
@@ -354,8 +385,9 @@ bool IndexRouter::FindClosestProjectionToRoad(m2::PointD const & point, m2::Poin
     auto const rect = mercator::RectByCenterXYAndSizeInMeters(point, radius);
     std::vector<EdgeProjectionT> candidates;
 
+    // TODO should we increase the count in decoding mode?
     uint32_t const count = direction.IsAlmostZero() ? 1 : 4;
-    m_roadGraph.FindClosestEdges(rect, count, candidates);
+    m_roadGraph.FindClosestEdges(rect, count, candidates, IsSnapToEndsActive());
 
     if (candidates.empty())
       return false;
@@ -773,7 +805,8 @@ RouterResultCode IndexRouter::DoCalculateRoute(Checkpoints const & checkpoints, 
   if (redressResult != RouterResultCode::NoError)
     return redressResult;
 
-  LOG(LINFO, ("Route length:", route.GetTotalDistanceMeters(), "meters. ETA:", route.GetTotalTimeSec(), "seconds."));
+  if (GetMode() == Mode::Navigation)
+    LOG(LINFO, ("Route length:", route.GetTotalDistanceMeters(), "meters. ETA:", route.GetTotalTimeSec(), "seconds."));
 
   m_lastRoute = make_unique<SegmentedRoute>(checkpoints.GetStart(), checkpoints.GetFinish(), route.GetSubroutes());
   for (Segment const & segment : segments)
@@ -821,9 +854,11 @@ RouterResultCode IndexRouter::CalculateSubroute(Checkpoints const & checkpoints,
   SetupAlgorithmMode(starter, guidesActive);
 
   WorldGraphMode const mode = starter.GetGraph().GetMode();
-  LOG(LINFO, ("Routing in mode:", mode));
+  if (GetMode() == Mode::Navigation)
+    LOG(LINFO, ("Routing in mode:", mode));
 
-  base::ScopedTimerWithLog timer("Route build");
+  base::ScopedTimerWithLog timer("Route build", base::ScopedTimerWithLog::Measure::MilliSeconds,
+                                 ((GetMode() == Mode::Navigation) ? base::LogLevel::LINFO : base::LogLevel::LDEBUG));
   switch (mode)
   {
   case WorldGraphMode::Joints: return CalculateSubrouteJointsMode(starter, delegate, progress, subroute);
@@ -1218,7 +1253,8 @@ unique_ptr<WorldGraph> IndexRouter::MakeWorldGraph()
   /// @DebugNote
   // Add avoid roads here for debug purpose.
   // routingOptions.Add(RoutingOptions::Option::Motorway);
-  LOG(LINFO, ("Avoid next roads:", routingOptions));
+  if (GetMode() == Mode::Navigation)
+    LOG(LINFO, ("Avoid next roads:", routingOptions));
 
   auto crossMwmGraph = make_unique<CrossMwmGraph>(
       m_numMwmIds, m_numMwmTree, m_vehicleType == VehicleType::Transit ? VehicleType::Pedestrian : m_vehicleType,
@@ -1261,10 +1297,10 @@ int IndexRouter::PointsOnEdgesSnapping::Snap(m2::PointD const & start, m2::Point
 
   // One of startEnding or finishEnding will be empty here.
   if (startEnding.m_projections.empty())
-    startEnding = MakeFakeEnding(m_startSegments, start, m_graph);
+    startEnding = MakeFakeEnding(m_startSegments, start, m_graph, m_router.IsSnapToEndsActive());
 
   if (finishEnding.m_projections.empty())
-    finishEnding = MakeFakeEnding(finishSegments, finish, m_graph);
+    finishEnding = MakeFakeEnding(finishSegments, finish, m_graph, m_router.IsSnapToEndsActive());
 
   return 0;
 }
@@ -1349,12 +1385,11 @@ bool IndexRouter::PointsOnEdgesSnapping::IsFencedOff(m2::PointD const & point, E
   return false;
 }
 
-// static
 void IndexRouter::PointsOnEdgesSnapping::RoadsToNearestEdges(m2::PointD const & point, vector<RoadInfoT> const & roads,
                                                              IsEdgeProjGood const & isGood,
                                                              vector<EdgeProjectionT> & edgeProj)
 {
-  NearestEdgeFinder finder(point, isGood);
+  NearestEdgeFinder finder(point, isGood, m_router.IsSnapToEndsActive());
   for (auto const & road : roads)
     finder.AddInformationSource(road);
 
@@ -1469,7 +1504,7 @@ bool IndexRouter::PointsOnEdgesSnapping::FindBestEdges(m2::PointD const & checkp
     }
 
     // Removing all candidates which are fenced off by the road graph (|closestRoads|) from |checkpoint|.
-    return !IsFencedOff(checkpoint, edgeProj, closestRoads);
+    return (m_router.GetMode() == Mode::Decoding) || !IsFencedOff(checkpoint, edgeProj, closestRoads);
   };
 
   // Getting closest edges from |closestRoads| if they are correct according to isGood() function.
@@ -1834,7 +1869,7 @@ RouterResultCode IndexRouter::RedressRoute(vector<Segment> const & segments, bas
           routeSegment.SetSpeedCameraInfo(worldGraph.GetSpeedCamInfo(segment));
 
         if (m_trafficStash)
-          routeSegment.SetTraffic(m_trafficStash->GetSpeedGroup(segment));
+          routeSegment.SetTraffic(m_trafficStash->GetSpeedGroup(segment, routeSegment.GetTimeFromBeginningSec()));
 
         routeSegment.SetSpeedLimit(worldGraph.GetSpeedLimit(segment));
       }

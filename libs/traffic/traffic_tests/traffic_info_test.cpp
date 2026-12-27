@@ -79,7 +79,7 @@ UNIT_TEST(TrafficInfo_RemoteFile)
  * This tests serialization of traffic data to files and reading it back, results should be
  * identical and satisfy whatever constraints there are in the app.
  */
-#if 0
+/*
 UNIT_TEST(TrafficInfo_Serialization)
 {
   TrafficInfo::Coloring coloring = {
@@ -125,14 +125,14 @@ UNIT_TEST(TrafficInfo_Serialization)
     TEST_EQUAL(values, deserializedValues, ());
   }
 }
-#endif
+*/
 
 /*
  * TODO Inherited from MWM/OM, no longer works with TraFF logic (API logic changed).
  * Leaving it here for now, maybe we can derive some TraFF tests from it.
  * This tests processing of updated traffic data.
  */
-#if 0
+/*
 UNIT_TEST(TrafficInfo_UpdateTrafficData)
 {
   vector<TrafficInfo::RoadSegmentId> const keys = {
@@ -165,5 +165,5 @@ UNIT_TEST(TrafficInfo_UpdateTrafficData)
   for (size_t i = 0; i < keys.size(); ++i)
     TEST_EQUAL(info.GetSpeedGroup(keys[i]), values2[i], ());
 }
-#endif
+*/
 }  // namespace traffic

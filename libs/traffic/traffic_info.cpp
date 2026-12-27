@@ -37,11 +37,76 @@ namespace traffic
 {
 using namespace std;
 
+Condition::Condition(std::optional<IsoTime> startTime, std::optional<IsoTime> endTime)
+  : m_startTime(startTime)
+  , m_endTime(endTime)
+{}
+
+bool Condition::IsTrueAt(IsoTime const & time) const
+{
+  return ((time >= m_startTime) && (time <= m_endTime));
+}
+
+bool Condition::IsTrueDuring(IsoTime const & start, IsoTime const & end) const
+{
+  ASSERT(start <= end, ("start time cannot be greater then end time"));
+  return !((end < m_startTime) || (start > m_endTime));
+}
+
+bool Condition::operator< (const Condition & rhs) const
+{
+  if (m_startTime)
+  {
+    if (!rhs.m_startTime)
+      return false;
+    if (m_startTime.value() < rhs.m_startTime.value())
+      return true;
+    if (m_startTime.value() > rhs.m_startTime.value())
+      return false;
+  }
+  else if (rhs.m_startTime.has_value())
+      return true;
+
+  // start times are equal (or both empty), compare end times
+  if (m_endTime)
+  {
+    if (!rhs.m_endTime)
+      return true;
+    if (m_endTime.value() < rhs.m_endTime.value())
+      return true;
+    if (m_endTime.value() > rhs.m_endTime.value())
+      return false;
+  }
+  else if (rhs.m_endTime.has_value())
+      return false;
+
+  // end times are equal (or both empty), both conditions are equal
+  return false;
+}
+
 // TrafficInfo::RoadSegmentId -----------------------------------------------------------------
 TrafficInfo::RoadSegmentId::RoadSegmentId() : m_fid(0), m_idx(0), m_dir(0) {}
 
 TrafficInfo::RoadSegmentId::RoadSegmentId(uint32_t fid, uint16_t idx, uint8_t dir) : m_fid(fid), m_idx(idx), m_dir(dir)
 {}
+
+// TrafficInfo::Coloring
+std::optional<traffic::IsoTime> TrafficInfo::Coloring::GetNextConditionChange() const
+{
+  std::optional<traffic::IsoTime> res = std::nullopt;
+  for (auto const & [condition, coloring] : m_conditional)
+    if (condition.m_startTime && (condition.m_startTime.value() > traffic::IsoTime::Now()))
+    {
+      if (!res || (res.value() > condition.m_startTime.value()))
+        res = condition.m_startTime;
+    }
+    else if (condition.m_endTime && (condition.m_endTime.value() > traffic::IsoTime::Now()))
+    {
+      if (!res || (res.value() > condition.m_endTime.value()))
+        res = condition.m_endTime;
+    }
+  return res;
+}
 
 // TrafficInfo --------------------------------------------------------------------------------
 
@@ -49,8 +114,9 @@ TrafficInfo::RoadSegmentId::RoadSegmentId(uint32_t fid, uint16_t idx, uint8_t di
 uint8_t const TrafficInfo::kLatestKeysVersion = 0;
 uint8_t const TrafficInfo::kLatestValuesVersion = 0;
 
-TrafficInfo::TrafficInfo(MwmSet::MwmId const & mwmId, int64_t currentDataVersion)
+TrafficInfo::TrafficInfo(MwmSet::MwmId const & mwmId, Coloring && coloring)
   : m_mwmId(mwmId)
+  , m_coloring(std::move(coloring))
 {
   m_availability = Availability::IsAvailable;
 }
@@ -71,8 +137,8 @@ void TrafficInfo::SetTrafficKeysForTesting(vector<RoadSegmentId> const & keys)
 
 SpeedGroup TrafficInfo::GetSpeedGroup(RoadSegmentId const & id) const
 {
-  auto const it = m_coloring.find(id);
-  if (it == m_coloring.cend())
+  auto const it = m_coloring.m_unconditional.find(id);
+  if (it == m_coloring.m_unconditional.cend())
     return SpeedGroup::Unknown;
   return it->second;
 }

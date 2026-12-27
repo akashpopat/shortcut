@@ -1,5 +1,6 @@
 #pragma once
 
+#include "routing/route_weight.hpp"
 #include "routing/vehicle_mask.hpp"
 
 #include "routing_common/num_mwm_id.hpp"
@@ -57,6 +58,24 @@ public:
   {
     Normal,
     DistanceBiased
+  };
+
+  /**
+   * @brief Indicates the mode in which the router is operating.
+   *
+   * The mode controls some aspects of router behavior, such as asking for additional maps or how
+   * checkpoints are matched to nearby segments.
+   */
+  enum Mode
+  {
+    /**
+     * Router mode for navigation, i.e. user-initiated route guidance.
+     */
+    Navigation,
+    /**
+     * Router mode for location decoding.
+     */
+    Decoding
   };
 
   /**
@@ -202,6 +221,28 @@ public:
    */
   virtual double GetTransitionPenalty(EdgeEstimator::Purpose purpose, Segment const & u, Segment const & v,
                                       double weight) const { return 0.0; }
+
+  /**
+   * @brief Returns the mode in which the router is operating.
+   *
+   * The default implementation always returns `Mode::Navigation`; subclasses may override this
+   * method and return different values.
+   *
+   * The return value is used to control certain router behavior, such as which penalties to apply.
+   */
+  virtual Mode GetMode() const { return Mode::Navigation; }
+
+  /**
+   * @brief Whether access restrictions are ignored.
+   *
+   * A return value of false indicates that access restrictions should be observed, which is the
+   * default behavior for a routing use case. If true, it indicates that routing should ignore
+   * access restrictions. This is needed to resolve traffic message locations; it could also be
+   * used e.g. for emergency vehicle use cases.
+   *
+   * This implementation always returns false.
+   */
+  virtual bool IsAccessIgnored() const { return false; }
 
   /**
    * @brief Creates an `EdgeEstimator` based on maximum speeds.

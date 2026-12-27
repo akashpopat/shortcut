@@ -68,3 +68,8 @@ Unlike the other commands, search commands are implemented in the search engine 
 
 - `?wiki`: Search results for all elements with Wikipedia links
 - `?reviews`: Search for all elements/places that have Mangrove Reviews
+
+## Others
+
+- `?check-updates`: Triggers a manual check for map updates.
+- `?clear-traffic`: Clears all traffic messages from the cache. This has effects beyond the next restart; messages will not reappear until they are reloaded from the source.

@@ -84,6 +84,7 @@ AbsentRegionsFinder::RegionsSetT AbsentRegionsFinder::GetAbsentRegions()
 AbsentRegionsFinder::RegionsSetT AbsentRegionsFinder::GetAllRegions()
 {
   std::lock_guard<std::mutex> lock(m_mutex);
+  // Note: if called from `RoutingSession` callback, m_state will still have its pre-update value.
   if (m_routerThread)
   {
     m_routerThread->Join();

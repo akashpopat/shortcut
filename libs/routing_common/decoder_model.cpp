@@ -171,6 +171,13 @@ VehicleModel::LimitsInitList NoPassThroughTrack()
   return res;
 }
 
+/*
+ * TODO are these entries meaningful in TraFF decoder context?
+ * They are stored in the vehicle model and retrieved with VehicleModel::GetSurfaceFactor(), which
+ * is called by VehicleModel::GetTypeSpeedImpl(). The latter is also called by
+ * `DecoderModel::GetSpeed()`, which seems to have the same callers as its `CarModel` counterpart,
+ * excluding tests.
+ */
 /// @todo Should make some compare constrains (like in CarModel_TrackVsGravelTertiary test)
 /// to better fit these factors with reality. I have no idea, how they were set.
 VehicleModel::SurfaceInitList const kDecoderSurface = {
@@ -201,8 +208,14 @@ DecoderModel::DecoderModel(VehicleModel::LimitsInitList const & roadLimits)
   // Set small track speed if highway is not in kDefaultSpeeds (path, pedestrian), but marked as yescar.
   AddAdditionalRoadTypes(cl, {{std::move(hwtagYesCar), decoder_model::kDefaultSpeeds.at(HighwayType::HighwayTrack)}});
 
-  // Set max possible (reasonable) car speed. See EdgeEstimator::CalcHeuristic.
-  SpeedKMpH constexpr kMaxCarSpeedKMpH(200.0);
+  /*
+   * Set max possible (reasonable) car speed. See EdgeEstimator::CalcHeuristic.
+   * Segment weight is distance-based, optionally with a penalty factor (>= 1). Thus maximum speed
+   * is 1 m/s, or 3.6 km/h. Rounding up as the assertion requires `kMaxCarSpeedKMpH` to be truly
+   * greater than the speed assumed for any road (cannot be equal).
+   * However, tests do not show a significant performance improvement over 200 km/h.
+   */
+  SpeedKMpH constexpr kMaxCarSpeedKMpH(4.0);
   CHECK_LESS(m_maxModelSpeed, kMaxCarSpeedKMpH, ());
   m_maxModelSpeed = kMaxCarSpeedKMpH;
 }

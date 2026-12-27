@@ -840,7 +840,7 @@ double CarEstimator::CalcSegmentWeight(Segment const & segment, RoadGeometry con
 
   if (m_trafficStash)
   {
-    SpeedGroup const speedGroup = m_trafficStash->GetSpeedGroup(segment);
+    SpeedGroup const speedGroup = m_trafficStash->GetSpeedGroup(segment, weightToSegment);
     ASSERT_LESS(speedGroup, SpeedGroup::Count, ());
     double const trafficFactor = CalcTrafficFactor(speedGroup);
     result *= trafficFactor;

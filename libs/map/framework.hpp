@@ -125,6 +125,11 @@ struct FrameworkParams
   bool m_enableDiffs = true;
   size_t m_numSearchAPIThreads = 1;
 
+  /**
+   * @brief Whether the traffic manager should start in test mode.
+   */
+  bool m_trafficTestMode = false;
+
   FrameworkParams() = default;
   FrameworkParams(bool enableDiffs) : m_enableDiffs(enableDiffs) {}
 };
@@ -522,6 +527,16 @@ private:
 private:
   std::vector<m2::TriangleD> GetSelectedFeatureTriangles() const;
 
+  /**
+   * @brief Initializes the traffic manager.
+   *
+   * This enables the traffic manager if defined in settings. If the traffic manager is not in test
+   * mode, all configured sources are also added here.
+   *
+   * Maps must be loaded prior to calling this method.
+   */
+  void InitializeTraffic();
+
 public:
   /// @name GPS location updates routine.
   void OnLocationError(location::TLocationError error);
@@ -885,6 +900,14 @@ public:
   IsolinesManager & GetIsolinesManager();
   IsolinesManager const & GetIsolinesManager() const;
   IndoorManager & GetIndoorManager();
+
+  void SetTrafficHttpEnabled(bool enabled);
+  bool LoadTrafficHttpEnabled();
+  void SaveTrafficHttpEnabled(bool trafficHttpEnabled);
+
+  void SetTrafficHttpUrl(std::string url);
+  std::string LoadTrafficHttpUrl();
+  void SaveTrafficHttpUrl(std::string trafficHttpUrl);
 
   bool LoadTrafficSimplifiedColors();
   void SaveTrafficSimplifiedColors(bool simplified);
