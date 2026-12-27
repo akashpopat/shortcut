@@ -335,9 +335,9 @@ UNIT_CLASS_TEST(AsyncGuiThreadTestWithRoutingSession, AlternativesDiscardedDurin
       TEST_EQUAL(result.GetActive().GetRouteSegments().size(), 2,
                  ("Failure retains the selected route without choices."));
     });
-    m_session->RebuildRoute({1, 2}, [this, recovered](RoutesResult const &, RouterResultCode) {
-      recovered->set_value(m_session->SwapActiveAlternative(1));
-    }, nullptr, nullptr, RouterDelegate::kNoTimeout, SessionState::RouteRebuilding, true);
+    m_session->RebuildRoute({1, 2}, [this, recovered](RoutesResult const &, RouterResultCode)
+    { recovered->set_value(m_session->SwapActiveAlternative(1)); }, nullptr, nullptr, RouterDelegate::kNoTimeout,
+                            SessionState::RouteRebuilding, true);
   });
   TEST(recoveredFuture.wait_for(30s) == future_status::ready, ());
   TEST(recoveredFuture.get(), ("A successful result restores alternatives."));
@@ -672,7 +672,8 @@ UNIT_CLASS_TEST(AsyncGuiThreadTestWithRoutingSession, NoAlternativeSwapWhileCalc
 
   raw->Release();
   TEST(rebuiltFuture.wait_for(30s) == future_status::ready, ());
-  RunOnGui([this, raw] {
+  RunOnGui([this, raw]
+  {
     TEST(m_session->SwapActiveAlternative(1), ("The new result can be picked."));
     TEST_EQUAL(raw->m_swaps, 1, ());
   });
