@@ -265,6 +265,22 @@ public:
   void GenerateNotifications(std::vector<std::string> & notifications, bool announceStreets);
 
   void AddRoutePoint(RouteMarkData && markData, bool reorderIntermediatePoints = true);
+  /// \brief Adds an intermediate stop while following the route, without leaving navigation.
+  /// The stop goes among the stops ahead by distance along the current route. The route is rebuilt
+  /// from the current position like a reroute, and the stop mark is added when the new route is
+  /// ready. If the rebuild fails, the current route and stops stay as they were.
+  /// \returns false if the route can't be changed while following now; the caller should then add
+  /// the point and build the route as in route planning.
+  bool AddStopWhileNavigating(RouteMarkData && markData);
+  /// \brief Removes an intermediate stop while following the route, the same way as
+  /// AddStopWhileNavigating() adds one.
+  /// \returns false if the route can't be changed while following now.
+  bool RemoveStopWhileNavigating(RouteMarkType type, size_t intermediateIndex);
+  /// \brief Called when a stop added or removed while navigating can't be: the route and the stops
+  /// stay as they were. |code| is RouterResultCode::Cancelled if another stop edit was still building
+  /// (then try again), NeedMoreMaps if maps are missing.
+  using StopEditFailedCallback = std::function<void(bool isAdd, routing::RouterResultCode code)>;
+  void SetStopEditFailedCallback(StopEditFailedCallback const & callback) { m_stopEditFailedCallback = callback; }
   void ContinueRouteToPoint(RouteMarkData && markData);
   std::vector<RouteMarkData> GetRoutePoints() const;
   size_t GetRoutePointsCount() const;
@@ -431,6 +447,16 @@ private:
 
   void ReorderIntermediatePoints();
 
+  bool CanEditStopsWhileNavigating() const;
+  /// \returns true if a stop edit is still building. Then reports the new edit as failed with
+  /// RouterResultCode::Cancelled.
+  bool IsStopEditBusy(bool isAdd);
+  routing::ReadyCallback GetStopEditReadyCallback();
+  /// Marks the route points before the checkpoints ahead as passed.
+  void SyncPassedMarks();
+  void ApplyPendingStopEdit();
+  void OnStopEditRebuildFailed(routing::RouterResultCode code);
+
   m2::RectD ShowPreviewSegments(std::vector<RouteMarkData> const & routePoints);
   void HidePreviewSegments();
 
@@ -457,6 +483,19 @@ private:
   /// the segment index of the currently previewed turn, or no value if no turn
   /// is being previewd
   std::optional<uint32_t> m_currentPreviewedTurnIndex;
+
+  /// A stop added or removed while navigating. The route marks change when the route through the new
+  /// checkpoints is ready.
+  struct PendingStopEdit
+  {
+    /// The added stop, or nothing if a stop is removed.
+    std::optional<RouteMarkData> m_addedStop;
+    /// Number of route points after the added or removed stop. It doesn't change when the user
+    /// passes points before the stop.
+    size_t m_pointsAfter = 0;
+  };
+  std::optional<PendingStopEdit> m_pendingStopEdit;
+  StopEditFailedCallback m_stopEditFailedCallback;
   PreviewedTurnChangedCallback m_previewedTurnChangedCallback;
 
   struct RoadSpeedLimitState;

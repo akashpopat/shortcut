@@ -435,6 +435,63 @@ std::vector<RouteMarkPoint *> RoutePointsLayout::GetRoutePoints()
   return points;
 }
 
+RouteMarkPoint * RoutePointsLayout::GetRoutePointFromEnd(size_t pointsAfter)
+{
+  auto const points = GetRoutePoints();
+  if (pointsAfter >= points.size())
+    return nullptr;
+  return points[points.size() - 1 - pointsAfter];
+}
+
+std::optional<size_t> RoutePointsLayout::GetPointsAfter(RouteMarkType type, size_t intermediateIndex)
+{
+  auto const points = GetRoutePoints();
+  for (size_t i = 0; i < points.size(); ++i)
+    if (points[i]->IsEqualFullType(type, intermediateIndex))
+      return points.size() - 1 - i;
+  return {};
+}
+
+bool RoutePointsLayout::InsertIntermediatePoint(RouteMarkData && data, size_t pointsAfter)
+{
+  auto const points = GetRoutePoints();
+  // The new point goes between the start and the finish.
+  if (pointsAfter == 0 || pointsAfter >= points.size() || points.size() >= kMaxIntermediatePointsCount + 2)
+    return false;
+
+  RouteMarkPoint const * next = points[points.size() - pointsAfter];
+  size_t intermediateIndex = 0;
+  if (next->GetRoutePointType() == RouteMarkType::Intermediate)
+  {
+    // AddRoutePoint() shifts |next| and the points after it.
+    intermediateIndex = next->GetIntermediateIndex();
+  }
+  else
+  {
+    // Before the finish. Intermediate indexes may have gaps where passed points were removed.
+    RouteMarkPoint const * prev = points[points.size() - 1 - pointsAfter];
+    if (prev->GetRoutePointType() == RouteMarkType::Intermediate)
+      intermediateIndex = prev->GetIntermediateIndex() + 1;
+  }
+
+  data.m_pointType = RouteMarkType::Intermediate;
+  data.m_intermediateIndex = intermediateIndex;
+  data.m_isPassed = false;
+  data.m_isVisible = !data.m_isMyPosition;
+  AddRoutePoint(std::move(data));
+  return true;
+}
+
+std::vector<std::pair<RouteMarkType, size_t>> RoutePointsLayout::GetPointsToPass(size_t pointsAhead)
+{
+  std::vector<std::pair<RouteMarkType, size_t>> result;
+  auto const points = GetRoutePoints();
+  for (size_t i = 1; i + pointsAhead < points.size(); ++i)
+    if (!points[i]->IsPassed())
+      result.emplace_back(points[i]->GetRoutePointType(), points[i]->GetIntermediateIndex());
+  return result;
+}
+
 size_t RoutePointsLayout::GetRoutePointsCount() const
 {
   return m_manager.GetUserMarkIds(UserMark::Type::ROUTING).size();

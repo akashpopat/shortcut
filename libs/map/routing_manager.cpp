@@ -454,27 +454,11 @@ RoutingManager::RoutingManager(Callbacks && callbacks, Delegate & delegate)
       ClearAlternativeRoutes();
   });
 
-  m_routingSession.SetCheckpointCallback([this](size_t passedCheckpointIdx)
-  {
-    GetPlatform().RunTask(Platform::Thread::Gui, [this, passedCheckpointIdx]()
-    {
-      size_t const pointsCount = GetRoutePointsCount();
+  m_routingSession.SetCheckpointCallback([this](size_t /* passedCheckpointIdx */)
+  { GetPlatform().RunTask(Platform::Thread::Gui, [this]() { SyncPassedMarks(); }); });
 
-      // TODO(@bykoianko). Since routing system may invoke callbacks from different threads and here
-      // we have to use gui thread, ASSERT is not correct. Uncomment it and delete condition after
-      // refactoring of threads usage in routing system.
-      // ASSERT_LESS(passedCheckpointIdx, pointsCount, ());
-      if (passedCheckpointIdx >= pointsCount)
-        return;
-
-      if (passedCheckpointIdx == 0)
-        OnRoutePointPassed(RouteMarkType::Start, 0);
-      else if (passedCheckpointIdx + 1 == pointsCount)
-        OnRoutePointPassed(RouteMarkType::Finish, 0);
-      else
-        OnRoutePointPassed(RouteMarkType::Intermediate, passedCheckpointIdx - 1);
-    });
-  });
+  m_routingSession.SetPendingCheckpointsFailedCallback([this](RouterResultCode code)
+  { OnStopEditRebuildFailed(code); });
 
   m_routingSession.SetSpeedCamShowCallback([this](m2::PointD const & point, double cameraSpeedKmPH)
   {
@@ -549,8 +533,13 @@ void RoutingManager::OnRebuildRouteReady(RoutesResult const & result, RouterResu
 {
   HidePreviewSegments();
 
+  // A failed rebuild of a stop edit is reported by OnStopEditRebuildFailed().
   if (code != RouterResultCode::NoError)
     return;
+
+  // The new route goes through the checkpoints of a stop edit: update the route marks to match.
+  if (m_pendingStopEdit && !m_routingSession.HasPendingCheckpoints())
+    ApplyPendingStopEdit();
 
   auto const hasWarnings = InsertRoute(result);
   CallRouteBuilded(hasWarnings ? RouterResultCode::HasWarnings : code, storage::CountriesSet());
@@ -626,6 +615,8 @@ void RoutingManager::Init(std::shared_ptr<routing::NumMwmIds> ptr)
 
 void RoutingManager::SetRouterImpl(RouterType type)
 {
+  // Setting the router resets the session and drops its changed checkpoints.
+  m_pendingStopEdit.reset();
   VehicleType const vehicleType = GetVehicleType(type);
 
   m_loadAltitudes = (vehicleType != VehicleType::Car) && (vehicleType != VehicleType::Decoder);
@@ -1224,6 +1215,7 @@ void RoutingManager::CloseRouting(bool removeRoutePoints)
 {
   // Hide preview.
   HidePreviewSegments();
+  m_pendingStopEdit.reset();
 
   if (m_routingSession.IsBuilt())
     m_routingSession.EmitCloseRoutingEvent();
@@ -1302,6 +1294,153 @@ void RoutingManager::AddRoutePoint(RouteMarkData && markData, bool reorderInterm
 
   if (reorderIntermediatePoints)
     ReorderIntermediatePoints();
+}
+
+bool RoutingManager::CanEditStopsWhileNavigating() const
+{
+  return IsRoutingActive() && IsRoutingFollowing() && m_routingSession.IsRouteValid() && !IsRouteFinished() &&
+         m_currentRouterType != RouterType::Transit && m_currentRouterType != RouterType::Ruler;
+}
+
+bool RoutingManager::IsStopEditBusy(bool isAdd)
+{
+  // The session drops its changed checkpoints on a reset, without a callback.
+  if (m_pendingStopEdit && !m_routingSession.HasPendingCheckpoints())
+    m_pendingStopEdit.reset();
+  if (!m_pendingStopEdit && !m_routingSession.HasPendingCheckpoints())
+    return false;
+
+  // One edit at a time: a second one would need the route of the first. Report it rather than make
+  // the caller rebuild the route as in planning, which would drop the first edit and navigation.
+  LOG(LINFO, ("A stop edit is still building, try again"));
+  if (m_stopEditFailedCallback)
+    m_stopEditFailedCallback(isAdd, RouterResultCode::Cancelled);
+  return true;
+}
+
+bool RoutingManager::AddStopWhileNavigating(RouteMarkData && markData)
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ("AddStopWhileNavigating"));
+  ASSERT(m_bmManager != nullptr, ());
+  if (!CanEditStopsWhileNavigating() || markData.m_isMyPosition)
+    return false;
+  if (IsStopEditBusy(true /* isAdd */))
+    return true;
+
+  RoutePointsLayout const routePoints(*m_bmManager);
+  auto const & checkpoints = m_routingSession.GetCheckpoints();
+  auto const & points = checkpoints.GetPoints();
+  size_t const pointsAhead = points.size() - 1 - checkpoints.GetPassedIdx();
+  size_t const marksCount = routePoints.GetRoutePointsCount();
+  // Every checkpoint ahead must have its mark, and there must be room for another one.
+  if (marksCount < pointsAhead + 1 || marksCount >= RoutePointsLayout::kMaxIntermediatePointsCount + 2)
+    return false;
+
+  // A stop at a point the route already goes to adds nothing.
+  for (size_t i = checkpoints.GetPassedIdx() + 1; i < points.size(); ++i)
+    if (points[i].EqualDxDy(markData.m_position, mercator::kPointEqualityEps))
+      return true;
+
+  size_t const stopIdx = m_routingSession.PredictStopPositionAlongRoute(markData.m_position);
+  LOG(LINFO, ("Adding a stop while navigating before checkpoint", stopIdx, "of", points.size()));
+  m2::PointD const position = markData.m_position;
+  m_pendingStopEdit = PendingStopEdit{std::move(markData), points.size() - stopIdx};
+  // The same path as a reroute after leaving the route: following, voice and the dashboard stay.
+  // A failure is reported through the callback of SetPendingCheckpointsFailedCallback().
+  m_routingSession.InsertCheckpointAndRebuild(stopIdx, position, GetStopEditReadyCallback(),
+                                              nullptr /* needMoreMapsCallback */, nullptr /* removeRouteCallback */);
+  return true;
+}
+
+bool RoutingManager::RemoveStopWhileNavigating(RouteMarkType type, size_t intermediateIndex)
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ("RemoveStopWhileNavigating"));
+  ASSERT(m_bmManager != nullptr, ());
+  if (type != RouteMarkType::Intermediate || !CanEditStopsWhileNavigating())
+    return false;
+  if (IsStopEditBusy(false /* isAdd */))
+    return true;
+
+  RoutePointsLayout routePoints(*m_bmManager);
+  auto const pointsAfter = routePoints.GetPointsAfter(type, intermediateIndex);
+  if (!pointsAfter)
+    return false;
+
+  auto const & checkpoints = m_routingSession.GetCheckpoints();
+  size_t const pointsCount = checkpoints.GetPoints().size();
+  size_t const pointsAhead = pointsCount - 1 - checkpoints.GetPassedIdx();
+  if (*pointsAfter >= pointsAhead)
+  {
+    // The stop is passed: the route doesn't go there any more.
+    routePoints.RemoveRoutePoint(type, intermediateIndex);
+    SaveRoutePoints();
+    return true;
+  }
+
+  size_t const stopIdx = pointsCount - 1 - *pointsAfter;
+  LOG(LINFO, ("Removing a stop while navigating, checkpoint", stopIdx, "of", pointsCount));
+  m_pendingStopEdit = PendingStopEdit{std::nullopt, *pointsAfter};
+  m_routingSession.RemoveCheckpointAndRebuild(stopIdx, GetStopEditReadyCallback(), nullptr /* needMoreMapsCallback */,
+                                              nullptr /* removeRouteCallback */);
+  return true;
+}
+
+ReadyCallback RoutingManager::GetStopEditReadyCallback()
+{
+  return [this](RoutesResult const & result, RouterResultCode code) { OnRebuildRouteReady(result, code); };
+}
+
+void RoutingManager::ApplyPendingStopEdit()
+{
+  CHECK(m_pendingStopEdit, ());
+  PendingStopEdit edit = std::move(*m_pendingStopEdit);
+  m_pendingStopEdit.reset();
+
+  {
+    RoutePointsLayout routePoints(*m_bmManager);
+    if (edit.m_addedStop)
+    {
+      if (!routePoints.InsertIntermediatePoint(std::move(*edit.m_addedStop), edit.m_pointsAfter))
+        LOG(LWARNING, ("Can't add the stop mark with", edit.m_pointsAfter, "points after it"));
+    }
+    else
+    {
+      RouteMarkPoint const * mark = routePoints.GetRoutePointFromEnd(edit.m_pointsAfter);
+      if (mark != nullptr && mark->GetRoutePointType() == RouteMarkType::Intermediate)
+        routePoints.RemoveRoutePoint(RouteMarkType::Intermediate, mark->GetIntermediateIndex());
+    }
+    routePoints.SetFollowingMode(true /* enabled */);
+  }
+  // The user may have passed checkpoints while the route was built: don't save their marks as ahead.
+  SyncPassedMarks();
+  SaveRoutePoints();
+}
+
+void RoutingManager::SyncPassedMarks()
+{
+  if (!IsRoutingActive())
+    return;
+
+  // The route marks of the checkpoints ahead match them from the end. Passed intermediate marks may
+  // already be removed (see RemoveRoute()) and the checkpoints may have changed since a checkpoint was
+  // passed (see AddStopWhileNavigating()), so pass every mark before the checkpoints ahead.
+  auto const & checkpoints = m_routingSession.GetCheckpoints();
+  size_t const pointsAhead = checkpoints.GetPoints().size() - 1 - checkpoints.GetPassedIdx();
+  auto const passed = RoutePointsLayout(*m_bmManager).GetPointsToPass(pointsAhead);
+  for (auto const & [type, intermediateIndex] : passed)
+    OnRoutePointPassed(type, intermediateIndex);
+}
+
+void RoutingManager::OnStopEditRebuildFailed(RouterResultCode code)
+{
+  // The session has dropped the changed checkpoints and goes on along the current route.
+  if (!m_pendingStopEdit)
+    return;
+  bool const isAdd = m_pendingStopEdit->m_addedStop.has_value();
+  m_pendingStopEdit.reset();
+  LOG(LWARNING, ("Can't rebuild the route with the changed stops:", code, ". Following the current route."));
+  if (m_stopEditFailedCallback)
+    m_stopEditFailedCallback(isAdd, code);
 }
 
 void RoutingManager::ContinueRouteToPoint(RouteMarkData && markData)

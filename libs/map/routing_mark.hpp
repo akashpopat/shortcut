@@ -14,7 +14,10 @@
 #include "geometry/point2d.hpp"
 
 #include <functional>
+#include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 
 enum class RouteMarkType : uint8_t
 {
@@ -109,6 +112,22 @@ public:
   void PassRoutePoint(RouteMarkType type, size_t intermediateIndex = 0);
   void SetFollowingMode(bool enabled);
   void RemovePassedPoints();
+
+  // While navigating, the route points ahead of the user match the checkpoints ahead of the user one to
+  // one, from the end. Passed points before them may already be removed (see RemovePassedPoints()), so
+  // a point is addressed by the number of route points after it.
+
+  /// \returns the route point with |pointsAfter| route points after it, or nullptr.
+  RouteMarkPoint * GetRoutePointFromEnd(size_t pointsAfter);
+  /// \returns the number of route points after the point of |type| and |intermediateIndex|.
+  std::optional<size_t> GetPointsAfter(RouteMarkType type, size_t intermediateIndex);
+  /// \brief Adds |data| as an intermediate point with |pointsAfter| route points after it.
+  /// The order of the other points doesn't change.
+  /// \returns false if there is no such place for an intermediate point or no room for another point.
+  bool InsertIntermediatePoint(RouteMarkData && data, size_t pointsAfter);
+  /// \returns the type and intermediate index of the points before the last |pointsAhead| points that
+  /// are not passed yet, except the start.
+  std::vector<std::pair<RouteMarkType, size_t>> GetPointsToPass(size_t pointsAhead);
 
 private:
   using TRoutePointCallback = std::function<void(RouteMarkPoint * mark)>;
