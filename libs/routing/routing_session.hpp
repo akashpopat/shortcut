@@ -11,6 +11,8 @@
 #include "routing/speed_camera_manager.hpp"
 #include "routing/turns_notification_manager.hpp"
 
+#include "routing_common/num_mwm_id.hpp"
+
 #include "traffic/speed_groups.hpp"
 #include "traffic/traffic_cache.hpp"
 #include "traffic/traffic_info.hpp"
@@ -22,6 +24,8 @@
 
 #include "base/thread_checker.hpp"
 
+#include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <limits>
@@ -271,6 +275,8 @@ public:
   // RoutingObserver overrides:
   void OnTrafficInfoClear() override;
   /// \note. This method may be called from any thread because it touches class data on gui thread.
+  /// Updates for several MWMs posted in a row are applied to the route once (see ScheduleTrafficChanged()).
+  /// Ignored while traffic is disabled (see SetTrafficEnabled()).
   void OnTrafficInfoAdded(traffic::TrafficInfo && info) override;
   /// \note. This method may be called from any thread because it touches class data on gui thread.
   void OnTrafficInfoRemoved(MwmSet::MwmId const & mwmId) override;
@@ -287,6 +293,28 @@ public:
   /// already active, or the router refuses the swap (it is calculating, or the result is stale).
   /// The follow state (m_route) is rebuilt from the newly-promoted RouteBase.
   bool SwapActiveAlternative(size_t idx);
+
+  /**
+   * @brief Sets the MWM ids which the router uses for segments.
+   *
+   * They are needed to look up the traffic of route segments when traffic data changes. Without them,
+   * traffic updates neither refresh the ETA nor reroute around closures. Set once, before routing starts.
+   */
+  void SetNumMwmIds(std::shared_ptr<NumMwmIds> numMwmIds);
+
+  /// \returns the number of route rebuilds caused by closures on the route since the session was created.
+  uint32_t GetTrafficRerouteCountForTesting() const { return m_trafficRerouteCount; }
+  uint32_t GetTrafficChangeCountForTesting() const { return m_trafficChangeCount; }
+  int GetRoutingRebuildCountForTesting() const { return m_routingRebuildCount; }
+  SessionState GetStateForTesting() const { return m_state; }
+
+  /**
+   * @brief Sets whether live traffic is enabled. May be called from any thread.
+   *
+   * While disabled, traffic updates which were queued before traffic was disabled are dropped when they
+   * reach the GUI thread, so a disabled traffic source can't change the route. Disabled by default.
+   */
+  void SetTrafficEnabled(bool enabled);
 
   bool IsSpeedCamLimitExceeded() const { return m_speedCameraManager.IsSpeedLimitExceeded(); }
   SpeedCameraManager & GetSpeedCamManager() { return m_speedCameraManager; }
@@ -314,7 +342,44 @@ private:
   void AssignRoute(std::shared_ptr<RoutesResult> const & result, RouterResultCode e);
   /// RemoveRoute() removes m_route and resets route attributes (m_lastDistance, m_moveAwayCounter).
   void RemoveRoute();
-  void RebuildRouteOnTrafficUpdate();
+  /**
+   * @brief Applies a change of traffic data to the current route.
+   *
+   * Called on the GUI thread whenever traffic data is added, removed or cleared. This used to rebuild
+   * (and silently replace) the route on every update. Instead:
+   * - a route build in progress is restarted, since it copied the traffic data when it started;
+   * - otherwise, the travel times of the rest of the route are recalculated in place (no rebuild);
+   * - the route is rebuilt only if a segment ahead has become closed (`SpeedGroup::TempBlock`).
+   */
+  void OnTrafficChanged();
+
+  /// Starts a route build; RebuildRoute() without counting a rebuild or resetting a pending traffic reroute.
+  struct BuildRequest;
+  void StartBuild(BuildRequest const & request);
+
+  /// Posts one OnTrafficChanged() for any number of traffic updates posted before it runs. GUI thread only.
+  void ScheduleTrafficChanged();
+
+  /// Restarts the route build in progress with the same parameters, so it uses the current traffic.
+  void RestartBuildOnTrafficUpdate();
+
+  /// Rebuilds the route from the current position (from the start when not navigating) to avoid a closure.
+  void RerouteAroundClosure();
+
+  /// Handles a failed reroute around a closure. \returns false if no such reroute was in progress.
+  bool OnTrafficRerouteFailed(RouterResultCode code);
+
+  /// Parameters of the last call to RebuildRoute(), to restart a build in progress unchanged.
+  struct BuildRequest
+  {
+    m2::PointD m_startPoint;
+    ReadyCallback m_readyCallback;
+    NeedMoreMapsCallback m_needMoreMapsCallback;
+    RemoveRouteCallback m_removeRouteCallback;
+    uint32_t m_timeoutSec = 0;
+    SessionState m_state = SessionState::RouteBuilding;
+    bool m_adjustToPrevRoute = false;
+  };
 
   void PassCheckpoints();
   void OnPendingCheckpointsFailed(RouterResultCode code);
@@ -334,6 +399,20 @@ private:
   // Id of the followed route (FollowingInfo::m_routeId, RoutePlan::m_routeId). Changes on every new
   // route and on every switch to another variant, so cached route steps are refreshed.
   uint64_t m_followedRouteIdCounter = 0;
+  std::shared_ptr<NumMwmIds> m_numMwmIds;
+  uint32_t m_trafficRerouteCount = 0;
+  uint32_t m_trafficChangeCount = 0;
+  std::atomic<bool> m_trafficEnabled = false;
+  // Incremented whenever traffic is enabled or disabled: updates queued before that are dropped.
+  std::atomic<uint64_t> m_trafficGeneration = 0;
+  // GUI thread only:
+  bool m_trafficChangeScheduled = false;
+  std::optional<BuildRequest> m_lastBuildRequest;
+  // Set while a reroute around a closure is being built: the state to return to if it fails.
+  std::optional<SessionState> m_stateBeforeTrafficReroute;
+  // Consecutive failed reroutes around closures, and the time before which no new one is started.
+  uint32_t m_failedTrafficReroutes = 0;
+  std::chrono::steady_clock::time_point m_nextTrafficRerouteTime;
   SessionState m_state;
   bool m_isFollowing;
   Checkpoints m_checkpoints;

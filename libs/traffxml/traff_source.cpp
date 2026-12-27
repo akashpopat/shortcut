@@ -7,11 +7,36 @@
 
 #include "platform/platform.hpp"
 
+#include <cctype>
 #include <functional>
+#include <string_view>
 #include <thread>
 #include <vector>
 
 namespace traffxml {
+bool IsValidTraffServerUrl(std::string const & url)
+{
+  std::string_view constexpr kScheme = "https://";
+  if (url.size() <= kScheme.size())
+    return false;
+  for (size_t i = 0; i < kScheme.size(); ++i)
+    if (std::tolower(static_cast<unsigned char>(url[i])) != kScheme[i])
+      return false;
+  // A host must follow. Only a conservative set of URL characters is allowed: no whitespace or control
+  // characters, and none of the shell metacharacters (" ' ` $ & % ^ | < > ; ! ( ) * \) which a command line
+  // (e.g. cmd.exe in the desktop curl client) could interpret. Keep in sync with TrafficSettingsFragment.java.
+  if (url[kScheme.size()] == '/')
+    return false;
+  std::string_view constexpr kAllowedPunctuation = "-._~:/?#[]@+,=";
+  for (char const c : url)
+  {
+    auto const uc = static_cast<unsigned char>(c);
+    if (!std::isalnum(uc) && kAllowedPunctuation.find(c) == std::string_view::npos)
+      return false;
+  }
+  return true;
+}
+
 TraffSource::TraffSource(TraffSourceManager & manager)
   : m_manager(manager)
 {}
@@ -23,6 +48,24 @@ void TraffSource::SubscribeOrChangeSubscription(std::set<MwmSet::MwmId> const & 
     Subscribe(mwms);
   else
     ChangeSubscription(mwms);
+}
+
+void TraffSource::Shutdown()
+{
+  std::lock_guard<std::mutex> lock(m_callbackMutex);
+  m_closed = true;
+}
+
+void TraffSource::SetPollInterval(std::chrono::seconds interval)
+{
+  m_pollInterval = interval;
+  // Bring the next poll forward if it is now due sooner, unless a request is in flight (it reschedules).
+  if (m_isWaitingForResponse)
+    return;
+  auto const next = std::chrono::steady_clock::now() + interval;
+  auto current = m_nextRequestTime.load();
+  while (next < current && !m_nextRequestTime.compare_exchange_weak(current, next))
+  {}
 }
 
 std::string TraffSource::GetMwmFilters(std::set<MwmSet::MwmId> const & mwms)
@@ -136,6 +179,44 @@ HttpTraffSource::HttpTraffSource(TraffSourceManager & manager, std::string const
   , m_url(url)
 {}
 
+void HttpTraffSource::PostRequest(std::string data, void (HttpTraffSource::*onResponse)(TraffResponse const &))
+{
+  LOG(LDEBUG, ("Sending request:\n", data));
+
+  // Shortcut: the thread must not use |this| unless the source still exists and has not been shut down. The source
+  // can be removed (URL edited, traffic disabled) or the manager destroyed while a request waits for its response.
+  std::weak_ptr<TraffSource> weakSelf = weak_from_this();
+  threads::SimpleThread thread([weakSelf = std::move(weakSelf), url = m_url, data = std::move(data), onResponse]()
+  {
+    TraffResponse const response = HttpPost(url, data);
+    if (!onResponse)
+      return;
+    auto const self = std::static_pointer_cast<HttpTraffSource>(weakSelf.lock());
+    if (!self)
+      return;
+    std::lock_guard<std::mutex> lock(self->m_callbackMutex);
+    if (self->m_closed)
+      return;
+    ((*self).*onResponse)(response);
+  });
+  thread.detach();
+}
+
+void HttpTraffSource::ScheduleNextPoll(bool success)
+{
+  if (success)
+  {
+    m_retriesCount = 0;
+    m_nextRequestTime = std::chrono::steady_clock::now() + m_pollInterval.load();
+    return;
+  }
+  // Exponential backoff: 2, 4, 8, ... times the poll interval, at most kMaxPollInterval.
+  int const retries = std::min(++m_retriesCount, 5);
+  auto const interval =
+      std::min<std::chrono::steady_clock::duration>(m_pollInterval.load() * (1 << retries), kMaxPollInterval);
+  m_nextRequestTime = std::chrono::steady_clock::now() + interval;
+}
+
 void HttpTraffSource::Close()
 {
   std::string data;
@@ -148,13 +229,8 @@ void HttpTraffSource::Close()
     m_subscriptionId.clear();
   }
 
-  LOG(LDEBUG, ("Sending request:\n", data));
-
-  threads::SimpleThread thread([this, data]() {
-    TraffResponse response = HttpPost(m_url, data);
-    return;
-  });
-  thread.detach();
+  // No response handler: the source is removed right after Close().
+  PostRequest(std::move(data), nullptr);
 }
 
 void HttpTraffSource::Subscribe(std::set<MwmSet::MwmId> const & mwms)
@@ -163,27 +239,24 @@ void HttpTraffSource::Subscribe(std::set<MwmSet::MwmId> const & mwms)
       + GetMwmFilters(mwms)
       + "</filter_list>\n"
       + "</request>";
-  LOG(LDEBUG, ("Sending request:\n", data));
-
-  threads::SimpleThread thread([this, data]() {
-    // TODO sometimes the request gets sent (and processed) twice
-    TraffResponse response = HttpPost(m_url, data);
-    OnSubscribeResponse(response);
-    return;
-  });
-  thread.detach();
+  // No polls while the subscription request is in flight; the response reschedules.
+  m_isWaitingForResponse = true;
+  m_nextRequestTime = std::chrono::steady_clock::now() + kMaxPollInterval;
+  // TODO sometimes the request gets sent (and processed) twice
+  PostRequest(std::move(data), &HttpTraffSource::OnSubscribeResponse);
 }
 
 void HttpTraffSource::OnFeedReceived(TraffFeed const & feed)
 {
   m_lastResponseTime = std::chrono::steady_clock::now();
-  m_nextRequestTime = std::chrono::steady_clock::now() + m_updateInterval;
   m_lastAvailability = Availability::IsAvailable;
   m_manager.ReceiveFeed(feed);
 }
 
 void HttpTraffSource::OnSubscribeResponse(TraffResponse const & response)
 {
+  m_isWaitingForResponse = false;
+  bool subscribed = false;
   if (response.m_status == ResponseStatus::Ok
       || response.m_status == ResponseStatus::PartiallyCovered)
   {
@@ -191,58 +264,75 @@ void HttpTraffSource::OnSubscribeResponse(TraffResponse const & response)
       LOG(LWARNING, ("Server replied with", response.m_status, "but subscription ID is empty; ignoring"));
     else
     {
+      subscribed = true;
+      m_resubscribeNeeded = false;
       {
         std::lock_guard<std::mutex> lock(m_mutex);
         m_subscriptionId = response.m_subscriptionId;
         // TODO timeout
       }
       if (response.m_feed && !response.m_feed.value().empty())
+      {
+        ScheduleNextPoll(true /* success */);
         OnFeedReceived(response.m_feed.value());
+      }
       else
         Poll();
     }
   }
   else
     LOG(LWARNING, ("Subscribe request failed:", response.m_status));
+
+  if (!subscribed)
+  {
+    // Shortcut: try again later (with backoff), see Poll().
+    m_resubscribeNeeded = true;
+    ScheduleNextPoll(false /* success */);
+  }
 }
 
 void HttpTraffSource::ChangeSubscription(std::set<MwmSet::MwmId> const & mwms)
 {
+  // Called with m_mutex held (see TraffSource::SubscribeOrChangeSubscription()).
   std::string data = "<request operation=\"SUBSCRIPTION_CHANGE\" subscription_id=\"" + m_subscriptionId + "\">\n"
       + "<filter_list>\n"
       + GetMwmFilters(mwms)
       + "</filter_list>\n"
       + "</request>";
-  LOG(LDEBUG, ("Sending request:\n", data));
-
-  threads::SimpleThread thread([this, data]() {
-    TraffResponse response = HttpPost(m_url, data);
-    OnChangeSubscriptionResponse(response);
-    return;
-  });
-  thread.detach();
+  m_isWaitingForResponse = true;
+  m_nextRequestTime = std::chrono::steady_clock::now() + kMaxPollInterval;
+  PostRequest(std::move(data), &HttpTraffSource::OnChangeSubscriptionResponse);
 }
 
 void HttpTraffSource::OnChangeSubscriptionResponse(TraffResponse const & response)
 {
+  m_isWaitingForResponse = false;
   if (response.m_status == ResponseStatus::Ok
       || response.m_status == ResponseStatus::PartiallyCovered)
   {
     if (response.m_feed && !response.m_feed.value().empty())
+    {
+      ScheduleNextPoll(true /* success */);
       OnFeedReceived(response.m_feed.value());
+    }
     else
       Poll();
   }
   else if (response.m_status == ResponseStatus::SubscriptionUnknown)
   {
-    LOG(LWARNING, ("Change Subscription returned", response.m_status, " – removing subscription", m_subscriptionId));
     {
       std::lock_guard<std::mutex> lock(m_mutex);
+      LOG(LWARNING, ("Change Subscription returned", response.m_status, " – removing subscription", m_subscriptionId));
       m_subscriptionId.clear();
     }
+    m_resubscribeNeeded = true;
+    ScheduleNextPoll(false /* success */);
   }
   else
+  {
     LOG(LWARNING, ("Change Subscription request failed:", response.m_status));
+    ScheduleNextPoll(false /* success */);
+  }
 }
 
 void HttpTraffSource::Unsubscribe()
@@ -256,14 +346,7 @@ void HttpTraffSource::Unsubscribe()
     data = "<request operation=\"UNSUBSCRIBE\" subscription_id=\"" + m_subscriptionId + "\"/>";
   }
 
-  LOG(LDEBUG, ("Sending request:\n", data));
-
-  threads::SimpleThread thread([this, data]() {
-    TraffResponse response = HttpPost(m_url, data);
-    OnUnsubscribeResponse(response);
-    return;
-  });
-  thread.detach();
+  PostRequest(std::move(data), &HttpTraffSource::OnUnsubscribeResponse);
 }
 
 void HttpTraffSource::OnUnsubscribeResponse(TraffResponse const & response)
@@ -281,7 +364,6 @@ void HttpTraffSource::OnUnsubscribeResponse(TraffResponse const & response)
 
 bool HttpTraffSource::IsPollNeeded()
 {
-  // TODO revisit logic
   return m_nextRequestTime.load() <= std::chrono::steady_clock::now();
 }
 
@@ -292,37 +374,55 @@ void HttpTraffSource::Poll()
     std::lock_guard<std::mutex> lock(m_mutex);
 
     if (m_subscriptionId.empty())
+    {
+      // Shortcut: renew a failed or lost subscription. Without this, nothing subscribed again until the active
+      // MWMs changed or the app was resumed.
+      if (!m_resubscribeNeeded)
+        return;
+      std::set<MwmSet::MwmId> mwms;
+      m_manager.GetActiveMwms(mwms);
+      if (mwms.empty())
+      {
+        ScheduleNextPoll(true /* success */);
+        return;
+      }
+      LOG(LINFO, ("Renewing the traffic subscription"));
+      Subscribe(mwms);
       return;
+    }
     data = "<request operation=\"POLL\" subscription_id=\"" + m_subscriptionId + "\"/>";
   }
 
-  LOG(LDEBUG, ("Sending request:\n", data));
-
-  threads::SimpleThread thread([this, data]() {
-    // TODO sometimes the request gets sent (and processed) twice
-    TraffResponse response = HttpPost(m_url, data);
-    OnPollResponse(response);
-    return;
-  });
-  thread.detach();
+  // Don't poll again while this request is in flight (the HTTP timeout is 30 s); the response reschedules.
+  m_isWaitingForResponse = true;
+  m_lastRequestTime = std::chrono::steady_clock::now();
+  m_nextRequestTime = std::chrono::steady_clock::now() + kMaxPollInterval;
+  // TODO sometimes the request gets sent (and processed) twice
+  PostRequest(std::move(data), &HttpTraffSource::OnPollResponse);
 }
 
 void HttpTraffSource::OnPollResponse(TraffResponse const & response)
 {
+  m_isWaitingForResponse = false;
   if (response.m_status == ResponseStatus::Ok)
   {
+    // An empty feed is a success too: poll again after the normal interval, not after every wake-up.
+    ScheduleNextPoll(true /* success */);
     if (response.m_feed && !response.m_feed.value().empty())
       OnFeedReceived(response.m_feed.value());
   }
   else if (response.m_status == ResponseStatus::SubscriptionUnknown)
   {
+    m_resubscribeNeeded = true;
+    ScheduleNextPoll(false /* success */);
+    std::lock_guard<std::mutex> lock(m_mutex);
     LOG(LWARNING, ("Poll returned", response.m_status, " – removing subscription", m_subscriptionId));
-    {
-      std::lock_guard<std::mutex> lock(m_mutex);
-      m_subscriptionId.clear();
-    }
+    m_subscriptionId.clear();
   }
   else
+  {
+    ScheduleNextPoll(false /* success */);
     LOG(LWARNING, ("Poll returned", response.m_status));
+  }
 }
 }  // namespace traffxml

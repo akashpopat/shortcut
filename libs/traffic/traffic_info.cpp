@@ -42,15 +42,17 @@ Condition::Condition(std::optional<IsoTime> startTime, std::optional<IsoTime> en
   , m_endTime(endTime)
 {}
 
+// Shortcut: an empty start or end time means the condition is unbounded on that side. Comparing an
+// IsoTime with an empty std::optional made a condition with only a start or only an end time never true.
 bool Condition::IsTrueAt(IsoTime const & time) const
 {
-  return ((time >= m_startTime) && (time <= m_endTime));
+  return (!m_startTime || time >= *m_startTime) && (!m_endTime || time <= *m_endTime);
 }
 
 bool Condition::IsTrueDuring(IsoTime const & start, IsoTime const & end) const
 {
   ASSERT(start <= end, ("start time cannot be greater then end time"));
-  return !((end < m_startTime) || (start > m_endTime));
+  return !((m_startTime && end < *m_startTime) || (m_endTime && start > *m_endTime));
 }
 
 bool Condition::operator< (const Condition & rhs) const

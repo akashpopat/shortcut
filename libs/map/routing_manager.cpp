@@ -609,6 +609,7 @@ void RoutingManager::Init(std::shared_ptr<routing::NumMwmIds> ptr)
 {
   m_numMwmIDs = std::move(ptr);
   m_numMwmTree = MakeNumMwmTree(*m_numMwmIDs, m_callbacks.m_countryInfoGetter());
+  m_routingSession.SetNumMwmIds(m_numMwmIDs);
 
   SetRouterImpl(GetLastUsedRouter());
 }

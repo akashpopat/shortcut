@@ -49,7 +49,14 @@
 #define popen  _popen
 #define pclose _pclose
 #else
-#include <unistd.h>  // close
+#include <fcntl.h>     // O_CLOEXEC, fcntl
+#include <spawn.h>     // posix_spawnp
+#include <sys/wait.h>  // waitpid
+#include <unistd.h>    // close, pipe
+
+#include <cerrno>
+
+extern char ** environ;
 #endif
 
 using namespace coding;
@@ -81,8 +88,24 @@ static std::string ReadFileAsString(std::string const & filePath)
   return {std::istreambuf_iterator<char>(ifs), std::istreambuf_iterator<char>()};
 }
 
-std::string RunCurl(std::string const & cmd)
+// Shortcut: runs curl with |args| (without the program name) and returns its standard output. Except on Windows,
+// curl is started directly, without a shell, so a URL, header or cookie can't be interpreted by a shell.
+std::string RunCurl(std::vector<std::string> const & args)
 {
+#ifdef _MSC_VER
+  std::string cmd = "curl";
+  for (auto const & arg : args)
+  {
+    cmd += " \"";
+    for (char const c : arg)
+    {
+      if (c == '"')
+        cmd += '\\';
+      cmd += c;
+    }
+    cmd += '"';
+  }
+
   FILE * pipe = ::popen(cmd.c_str(), "r");
   ASSERT(pipe, ());
   std::array<char, 8 * 1024> arr;
@@ -102,6 +125,69 @@ std::string RunCurl(std::string const & cmd)
     throw PipeCallError("", "Error " + strings::to_string(err) + " while calling " + cmd);
 
   return result;
+#else
+  std::vector<char *> argv;
+  argv.reserve(args.size() + 2);
+  argv.push_back(const_cast<char *>("curl"));
+  for (auto const & arg : args)
+    argv.push_back(const_cast<char *>(arg.c_str()));
+  argv.push_back(nullptr);
+
+  // Close-on-exec, so curl processes started concurrently from other threads don't inherit this pipe's write end
+  // (which would keep it open, and our read() blocked, until they exit). The child's stdout is a dup2() copy.
+  int fds[2];
+#ifdef __linux__
+  if (::pipe2(fds, O_CLOEXEC) != 0)
+    throw PipeCallError("", "Can't create a pipe for curl");
+#else
+  if (::pipe(fds) != 0)
+    throw PipeCallError("", "Can't create a pipe for curl");
+  ::fcntl(fds[0], F_SETFD, FD_CLOEXEC);
+  ::fcntl(fds[1], F_SETFD, FD_CLOEXEC);
+#endif
+
+  posix_spawn_file_actions_t actions;
+  posix_spawn_file_actions_init(&actions);
+  posix_spawn_file_actions_adddup2(&actions, fds[1], STDOUT_FILENO);
+  posix_spawn_file_actions_addclose(&actions, fds[0]);
+  posix_spawn_file_actions_addclose(&actions, fds[1]);
+
+  pid_t pid;
+  int const spawnErr = ::posix_spawnp(&pid, "curl", &actions, nullptr, argv.data(), environ);
+  posix_spawn_file_actions_destroy(&actions);
+  ::close(fds[1]);
+  if (spawnErr != 0)
+  {
+    ::close(fds[0]);
+    throw PipeCallError("", "Error " + strings::to_string(spawnErr) + " while starting curl");
+  }
+
+  std::array<char, 8 * 1024> arr;
+  std::string result;
+  while (true)
+  {
+    ssize_t const read = ::read(fds[0], arr.data(), arr.size());
+    if (read == 0)
+      break;
+    if (read < 0)
+    {
+      if (errno == EINTR)
+        continue;
+      break;
+    }
+    result.append(arr.data(), static_cast<size_t>(read));
+  }
+  ::close(fds[0]);
+
+  int status = 0;
+  while (::waitpid(pid, &status, 0) < 0 && errno == EINTR)
+  {}
+  // Exception will be cought in RunHTTPRequest
+  if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
+    throw PipeCallError("", "Error " + strings::to_string(status) + " while calling curl for " + args.back());
+
+  return result;
+#endif
 }
 
 std::string GetTmpFileName()
@@ -187,23 +273,23 @@ bool HttpClient::RunHttpRequest()
   ScopedRemoveFile body_deleter;
   ScopedRemoveFile received_file_deleter;
 
-  std::string cmd = "curl -s -w \"%{http_code}\" -D \"" + headers_deleter.m_fileName + "\" ";
+  std::vector<std::string> args = {"-s", "-w", "%{http_code}", "-D", headers_deleter.m_fileName};
   // From curl manual:
   // This  option [-X] only changes the actual word used in the HTTP request, it does not alter
   // the way curl behaves. So for example if you want to make a proper
   // HEAD request, using -X HEAD will not suffice. You need to use the -I, --head option.
   if (m_httpMethod == "HEAD")
-    cmd += "-I ";
+    args.emplace_back("-I");
   else
-    cmd += "-X " + m_httpMethod + " ";
+    args.insert(args.end(), {"-X", m_httpMethod});
 
   for (auto const & header : m_headers)
-    cmd += "-H \"" + header.first + ": " + header.second + "\" ";
+    args.insert(args.end(), {"-H", header.first + ": " + header.second});
 
   if (!m_cookies.empty())
-    cmd += "-b \"" + m_cookies + "\" ";
+    args.insert(args.end(), {"-b", m_cookies});
 
-  cmd += "-m \"" + strings::to_string(m_timeoutSec) + "\" ";
+  args.insert(args.end(), {"-m", strings::to_string(m_timeoutSec)});
 
   if (!m_bodyData.empty())
   {
@@ -217,7 +303,7 @@ bool HttpClient::RunHttpRequest()
   }
   // Content-Length is added automatically by curl.
   if (!m_inputFile.empty())
-    cmd += "--data-binary \"@" + m_inputFile + "\" ";
+    args.insert(args.end(), {"--data-binary", "@" + m_inputFile});
 
   // Use temporary file to receive data from server.
   // If user has specified file name to save data, it is not temporary and is not deleted automatically.
@@ -228,13 +314,14 @@ bool HttpClient::RunHttpRequest()
     received_file_deleter.m_fileName = rfile;
   }
 
-  cmd += "-o " + rfile + strings::to_string(" ") + "\"" + m_urlRequested + "\"";
+  // "--" ends the options, so a URL starting with "-" can't be taken for one.
+  args.insert(args.end(), {"-o", rfile, "--", m_urlRequested});
 
-  LOG(LDEBUG, ("Executing", cmd));
+  LOG(LDEBUG, ("Executing curl", args));
 
   try
   {
-    m_errorCode = stoi(RunCurl(cmd));
+    m_errorCode = stoi(RunCurl(args));
   }
   catch (RootException const & ex)
   {

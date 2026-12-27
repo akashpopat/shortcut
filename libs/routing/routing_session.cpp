@@ -6,6 +6,7 @@
 #include "routing/following_info.hpp"
 #include "routing/route.hpp"
 #include "routing/router_delegate.hpp"
+#include "routing/traffic_stash.hpp"
 #include "routing/turns.hpp"
 #include "routing/vehicle_mask.hpp"
 
@@ -100,6 +101,16 @@ void RoutingSession::RebuildRoute(m2::PointD const & startPoint, ReadyCallback c
                                   SessionState routeRebuildingState, bool adjustToPrevRoute)
 {
   CHECK_THREAD_CHECKER(m_threadChecker, ());
+  // A build which is not a reroute around a closure: a failure is not a failed traffic reroute.
+  m_stateBeforeTrafficReroute.reset();
+  ++m_routingRebuildCount;
+  StartBuild(BuildRequest{startPoint, readyCallback, needMoreMapsCallback, removeRouteCallback, timeoutSec,
+                          routeRebuildingState, adjustToPrevRoute});
+}
+
+void RoutingSession::StartBuild(BuildRequest const & request)
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ());
   CHECK(m_router, ());
   // Rebuilds replace adjustment caches, so the retained result must expose only the followed
   // variant until a new result supplies usable alternatives.
@@ -110,28 +121,31 @@ void RoutingSession::RebuildRoute(m2::PointD const & startPoint, ReadyCallback c
     m_lastResult->m_routes.resize(1);
     m_lastResult->m_activeIdx = 0;
   }
-  SetState(routeRebuildingState);
+  SetState(request.m_state);
+  // Recorded with the callbacks as passed, before the wrapping for changed checkpoints below: a restart wraps
+  // them once again, never twice.
+  m_lastBuildRequest = request;
 
-  ++m_routingRebuildCount;
   auto const & direction =
       m_routingSettings.m_useDirectionForRouteBuilding ? m_positionAccumulator.GetDirection() : m2::PointD::Zero();
 
   bool const hasPendingCheckpoints = m_pendingCheckpoints.has_value();
   Checkpoints checkpoints(hasPendingCheckpoints ? *m_pendingCheckpoints : m_checkpoints);
-  checkpoints.SetPointFrom(startPoint);
+  checkpoints.SetPointFrom(request.m_startPoint);
 
-  NeedMoreMapsCallback onNeedMoreMaps = needMoreMapsCallback;
-  RemoveRouteCallback onRemoveRoute = removeRouteCallback;
+  NeedMoreMapsCallback onNeedMoreMaps = request.m_needMoreMapsCallback;
+  RemoveRouteCallback onRemoveRoute = request.m_removeRouteCallback;
   if (hasPendingCheckpoints)
   {
     // Whichever rebuild builds the changed checkpoints, drop them if it fails.
-    onNeedMoreMaps = [this, needMoreMapsCallback](uint64_t routeId, std::set<std::string> const & absentCountries)
+    onNeedMoreMaps = [this, needMoreMapsCallback = request.m_needMoreMapsCallback](
+                         uint64_t routeId, std::set<std::string> const & absentCountries)
     {
       OnPendingCheckpointsFailed(RouterResultCode::NeedMoreMaps);
       if (needMoreMapsCallback)
         needMoreMapsCallback(routeId, absentCountries);
     };
-    onRemoveRoute = [this, removeRouteCallback](RouterResultCode code)
+    onRemoveRoute = [this, removeRouteCallback = request.m_removeRouteCallback](RouterResultCode code)
     {
       OnPendingCheckpointsFailed(code);
       if (removeRouteCallback)
@@ -141,14 +155,16 @@ void RoutingSession::RebuildRoute(m2::PointD const & startPoint, ReadyCallback c
 
   // The previous route has the subroutes of the current checkpoints: don't adjust a route through the
   // changed ones to it.
-  // RoutingManager::InsertRoute draws alternatives only outside navigation, don't pay for them.
-  m_router->CalculateRoute(checkpoints, direction, adjustToPrevRoute && !hasPendingCheckpoints,
+  // RoutingManager::InsertRoute draws alternatives only outside navigation, don't pay for them (this also keeps
+  // reroutes around closures while following to a single route).
+  ReadyCallback const readyCallback = request.m_readyCallback;
+  m_router->CalculateRoute(checkpoints, direction, request.m_adjustToPrevRoute && !hasPendingCheckpoints,
                            !m_isFollowing /* needAlternatives */,
                            [this, readyCallback](std::shared_ptr<RoutesResult> const & result, RouterResultCode code)
   {
     AssignRoute(result, code);
     readyCallback(result ? *result : RoutesResult{}, code);
-  }, onNeedMoreMaps, onRemoveRoute, m_progressCallback, timeoutSec);
+  }, onNeedMoreMaps, onRemoveRoute, m_progressCallback, request.m_timeoutSec);
 }
 
 void RoutingSession::InsertCheckpointAndRebuild(size_t pointIdx, m2::PointD const & point,
@@ -265,36 +281,136 @@ void RoutingSession::RemoveRoute()
   m_speedCameraManager.SetRoute(m_route);
 }
 
-void RoutingSession::RebuildRouteOnTrafficUpdate()
+void RoutingSession::RestartBuildOnTrafficUpdate()
 {
   CHECK_THREAD_CHECKER(m_threadChecker, ());
-  m2::PointD startPoint;
+  ASSERT(IsBuilding(), (m_state));
+  if (!m_lastBuildRequest)
+    return;
 
+  // Restart with the parameters the build was launched with: a reroute from the current position must not
+  // turn into a build from the start of the old route.
+  // Not a new rebuild: neither m_routingRebuildCount (the "Recalculating" prompt) nor a pending traffic reroute
+  // (m_stateBeforeTrafficReroute) change.
+  BuildRequest const request = *m_lastBuildRequest;
+  m_router->ClearState();
+  StartBuild(request);
+}
+
+void RoutingSession::RerouteAroundClosure()
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ());
+  bool const navigating = (m_state == SessionState::OnRoute || m_state == SessionState::OffRoute);
+  m2::PointD const startPoint = navigating ? m_lastGoodPosition : m_checkpoints.GetPointFrom();
+
+  m_stateBeforeTrafficReroute = m_state;
+  ++m_trafficRerouteCount;
+  // Announce "Recalculating" for the first attempt only, not for retries after failures.
+  if (m_failedTrafficReroutes == 0)
+    ++m_routingRebuildCount;
+  m_router->ClearState();
+  // AsyncRouter reports most failures through the remove-route callback, not the ready callback.
+  StartBuild(BuildRequest{startPoint, m_rebuildReadyCallback, nullptr /* needMoreMapsCallback */,
+                          [this](RouterResultCode code) { OnTrafficRerouteFailed(code); }, RouterDelegate::kNoTimeout,
+                          SessionState::RouteRebuilding, false /* adjustToPrevRoute */});
+}
+
+bool RoutingSession::OnTrafficRerouteFailed(RouterResultCode code)
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ());
+  std::optional<SessionState> const stateBefore = m_stateBeforeTrafficReroute;
+  m_stateBeforeTrafficReroute.reset();
+  if (!stateBefore || !IsRouteValid())
+    return false;
+
+  // Keep the route, and the state the session was in (a route which was not started yet must not switch to
+  // OnRoute). Back off before trying again: 1, 2, 4, ... up to 16 min.
+  ++m_failedTrafficReroutes;
+  auto const backoff = std::chrono::minutes(1u << std::min<uint32_t>(m_failedTrafficReroutes - 1, 4));
+  m_nextTrafficRerouteTime = std::chrono::steady_clock::now() + backoff;
+  LOG(LWARNING, ("Reroute around a closure failed:", code, ". Next attempt in", backoff));
+  SetState(*stateBefore);
+  return true;
+}
+
+void RoutingSession::SetTrafficEnabled(bool enabled)
+{
+  if (m_trafficEnabled.exchange(enabled) != enabled)
+    ++m_trafficGeneration;
+}
+
+void RoutingSession::ScheduleTrafficChanged()
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ());
+  if (m_trafficChangeScheduled)
+    return;
+  m_trafficChangeScheduled = true;
+  GetPlatform().RunTask(Platform::Thread::Gui, [this]()
   {
-    startPoint = m_lastGoodPosition;
+    m_trafficChangeScheduled = false;
+    OnTrafficChanged();
+  });
+}
 
-    switch (m_state)
-    {
-    case SessionState::NoValidRoute:
-    case SessionState::RouteFinished: return;
+void RoutingSession::SetNumMwmIds(std::shared_ptr<NumMwmIds> numMwmIds)
+{
+  m_numMwmIds = std::move(numMwmIds);
+}
 
-    case SessionState::RouteBuilding:
-    case SessionState::RouteNotStarted:
-    case SessionState::RouteNoFollowing:
-    case SessionState::RouteRebuilding: startPoint = m_checkpoints.GetPointFrom(); break;
+void RoutingSession::OnTrafficChanged()
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ());
+  ++m_trafficChangeCount;
 
-    case SessionState::OnRoute:
-    case SessionState::OffRoute:
-    case SessionState::RouteNeedsRebuild: break;
-    }
+  switch (m_state)
+  {
+  case SessionState::NoValidRoute:
+  case SessionState::RouteFinished:
+  // The location handler rebuilds the route, with the current traffic data.
+  case SessionState::RouteNeedsRebuild: return;
 
-    // Cancel current route building.
-    m_router->ClearState();
+  case SessionState::RouteBuilding:
+  case SessionState::RouteRebuilding: RestartBuildOnTrafficUpdate(); return;
+
+  case SessionState::RouteNotStarted:
+  case SessionState::RouteNoFollowing:
+  case SessionState::OnRoute:
+  case SessionState::OffRoute: break;
   }
 
-  RebuildRoute(startPoint, m_rebuildReadyCallback, nullptr /* needMoreMapsCallback */,
-               nullptr /* removeRouteCallback */, RouterDelegate::kNoTimeout, SessionState::RouteRebuilding,
-               false /* adjustToPrevRoute */);
+  if (!m_route || !m_route->IsValid() || !m_route->IsTrafficAware() || !m_numMwmIds)
+    return;
+
+  auto const stash = std::make_shared<TrafficStash>(*this, m_numMwmIds);
+  TrafficStash::Guard const guard(stash);  // Copies the traffic data.
+  auto const result = m_route->UpdateTraffic([&stash](Segment const & segment, std::optional<double> etaFromNowSec)
+  { return stash->GetSpeedGroup(segment, etaFromNowSec); });
+
+  // Alternative routes: keep the active variant of the last result in step with the followed route, which was
+  // promoted from it (RouteCall() hands the result to the drape engine).
+  if (m_lastResult && m_lastResult->IsValid())
+    m_lastResult->GetActive().GetRouteSegments() = m_route->GetRouteSegments();
+
+  if (result.m_newClosureSegIdx)
+  {
+    if (std::chrono::steady_clock::now() < m_nextTrafficRerouteTime)
+    {
+      LOG(LINFO, ("Road closed ahead on the route, segment", *result.m_newClosureSegIdx,
+                  ". Not rerouting yet: the last", m_failedTrafficReroutes, "reroutes failed."));
+      return;
+    }
+    LOG(LINFO, ("Road closed ahead on the route, segment", *result.m_newClosureSegIdx, ". Rerouting."));
+    RerouteAroundClosure();
+    return;
+  }
+
+  LOG(LDEBUG,
+      ("Traffic update: time to the end of the route", result.m_oldTimeToEndSec, "->", result.m_newTimeToEndSec, "s"));
+
+  // TODO(#362): offer a faster route here. At most every few minutes while navigating, search for an
+  // alternative from the current position with the same traffic snapshot (needs the alternative routes
+  // port, #102) and offer it if it saves at least max(5 min, 10 %) of |result.m_newTimeToEndSec|, with
+  // hysteresis against flapping. Until then, a slowdown only changes the ETA.
 }
 
 bool RoutingSession::IsActive() const
@@ -780,18 +896,26 @@ void RoutingSession::AssignRoute(std::shared_ptr<RoutesResult> const & result, R
 
   if (e != RouterResultCode::NoError || !result || !result->IsValid())
   {
-    // Route building was not success. If the former route is valid let's continue moving along it.
-    // If not, let's set corresponding state.
+    // Drop changed checkpoints which failed to get a route first, also when a reroute around a closure failed.
     bool const hadPendingCheckpoints = m_pendingCheckpoints.has_value();
     m_pendingCheckpoints.reset();
-    if (IsRouteValid())
-      SetState(SessionState::OnRoute);
-    else
-      SetState(SessionState::NoValidRoute);
+    // A failed reroute around a closure keeps the state the session was in (see OnTrafficRerouteFailed()).
+    // Otherwise: if the former route is valid let's continue moving along it, if not, set the corresponding state.
+    if (!OnTrafficRerouteFailed(e))
+    {
+      if (IsRouteValid())
+        SetState(SessionState::OnRoute);
+      else
+        SetState(SessionState::NoValidRoute);
+    }
     if (hadPendingCheckpoints && m_pendingCheckpointsFailedCallback)
       m_pendingCheckpointsFailedCallback(e);
     return;
   }
+
+  m_stateBeforeTrafficReroute.reset();
+  m_failedTrafficReroutes = 0;
+  m_nextTrafficRerouteTime = {};
 
   RemoveRoute();
   SetState(SessionState::RouteNotStarted);
@@ -1158,7 +1282,7 @@ void RoutingSession::OnTrafficInfoClear()
 {
   CHECK_THREAD_CHECKER(m_threadChecker, ());
   Clear();
-  RebuildRouteOnTrafficUpdate();
+  ScheduleTrafficChanged();
 }
 
 void RoutingSession::OnTrafficInfoAdded(TrafficInfo && info)
@@ -1184,20 +1308,28 @@ void RoutingSession::OnTrafficInfoAdded(TrafficInfo && info)
    * posting the task.
    */
   auto const mwmId = info.GetMwmId();
-  GetPlatform().RunTask(Platform::Thread::Gui, [this, mwmId, coloring]()
+  uint64_t const generation = m_trafficGeneration;
+  GetPlatform().RunTask(Platform::Thread::Gui, [this, mwmId, coloring, generation]()
   {
+    CHECK_THREAD_CHECKER(m_threadChecker, ());
+    // Traffic may have been disabled (and cleared) after this update was queued.
+    if (!m_trafficEnabled || generation != m_trafficGeneration)
+      return;
     Set(mwmId, coloring);
-    RebuildRouteOnTrafficUpdate();
+    ScheduleTrafficChanged();
   });
 }
 
 void RoutingSession::OnTrafficInfoRemoved(MwmSet::MwmId const & mwmId)
 {
-  GetPlatform().RunTask(Platform::Thread::Gui, [this, mwmId]()
+  uint64_t const generation = m_trafficGeneration;
+  GetPlatform().RunTask(Platform::Thread::Gui, [this, mwmId, generation]()
   {
     CHECK_THREAD_CHECKER(m_threadChecker, ());
+    if (!m_trafficEnabled || generation != m_trafficGeneration)
+      return;
     Remove(mwmId);
-    RebuildRouteOnTrafficUpdate();
+    ScheduleTrafficChanged();
   });
 }
 

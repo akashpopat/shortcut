@@ -222,7 +222,13 @@ DecoderModel::DecoderModel(VehicleModel::LimitsInitList const & roadLimits)
 
 SpeedKMpH DecoderModel::GetSpeed(FeatureTypes const & types, SpeedParams const & speedParams) const
 {
-  return GetTypeSpeedImpl(types, speedParams, true /* isCar */);
+  // Shortcut: decoder speeds are about 1 m/s for every road (weights are distances). The road's maxspeed
+  // and the MWM's default speed are in km/h and broke that: they exceeded m_maxModelSpeed (an assertion
+  // failure in debug builds as soon as a road with maxspeed was decoded) and skewed the A* heuristic.
+  SpeedParams params = speedParams;
+  params.m_maxspeed = Maxspeed();
+  params.m_defSpeedKmPH = kInvalidSpeed;
+  return GetTypeSpeedImpl(types, params, true /* isCar */);
 }
 
 SpeedKMpH const & DecoderModel::GetOffroadSpeed() const

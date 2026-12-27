@@ -1,6 +1,7 @@
 #include "routing/route.hpp"
 #include "platform/distance.hpp"
 #include "platform/measurement_utils.hpp"
+#include "routing/edge_estimator.hpp"
 #include "routing/route_step.hpp"
 
 #include "indexer/road_shields_parser.hpp"
@@ -682,6 +683,64 @@ bool Route::IsSubroutePassed(size_t subrouteIdx) const
   double const finishToleranceM =
       segmentIdx == m_routeSegments.size() - 1 ? m_routingSettings.m_finishToleranceM : kOnEndToleranceM;
   return lengthMeters - passedDistanceMeters < finishToleranceM;
+}
+
+Route::TrafficUpdateResult Route::UpdateTraffic(SpeedGroupGetterFn const & getSpeedGroup)
+{
+  TrafficUpdateResult result;
+  if (!IsValid() || m_routeSegments.empty())
+    return result;
+
+  size_t const curIdx = m_poly.GetCurrentIter().m_ind;
+  CHECK_LESS(curIdx, m_routeSegments.size(), ());
+
+  double const passedTimeSec = GetCurrentTimeFromBeginSec();
+  result.m_oldTimeToEndSec = GetCurrentTimeToEndSec();
+
+  double prevOldTimeSec = (curIdx == 0) ? 0.0 : m_routeSegments[curIdx - 1].GetTimeFromBeginningSec();
+  double prevNewTimeSec = prevOldTimeSec;
+  for (size_t i = curIdx; i < m_routeSegments.size(); ++i)
+  {
+    auto & routeSegment = m_routeSegments[i];
+    double const oldTimeSec = routeSegment.GetTimeFromBeginningSec();
+    double durationSec = oldTimeSec - prevOldTimeSec;
+    prevOldTimeSec = oldTimeSec;
+
+    Segment const & segment = routeSegment.GetSegment();
+    if (segment.IsRealSegment())
+    {
+      traffic::SpeedGroup const etaGroup = getSpeedGroup(segment, std::nullopt);
+      double const oldFactor = GetTrafficFactor(routeSegment.GetTrafficForEta(), EdgeEstimator::Purpose::ETA);
+      double const newFactor = GetTrafficFactor(etaGroup, EdgeEstimator::Purpose::ETA);
+      durationSec *= newFactor / oldFactor;
+      routeSegment.SetTrafficForEta(etaGroup);
+
+      // TODO(#361): the router evaluates conditional traffic at the A* weight to the segment (which is larger than
+      // the ETA, see IndexGraph::CalculateEdgeWeight()), while RedressRoute() and this function use the ETA. A route
+      // can therefore be built through a time-windowed closure that applies at its ETA; RedressRoute() then marks
+      // the segment closed and it is not reported here (no reroute loop, but the closure is accepted). The
+      // +/- 1 h tolerance of TrafficStash::GetSpeedGroup() gives hysteresis when the ETA moves across the start of a
+      // window, and RoutingSession backs off after failed reroutes. A clean fix needs ETA and weight calculated
+      // together (CoMaps issue #5506).
+      traffic::SpeedGroup const group = getSpeedGroup(segment, std::max(0.0, oldTimeSec - passedTimeSec));
+      if (group == traffic::SpeedGroup::TempBlock && routeSegment.GetTraffic() != traffic::SpeedGroup::TempBlock)
+      {
+        // Keep the old speed group, so the closure is reported again if the reroute fails.
+        if (!result.m_newClosureSegIdx)
+          result.m_newClosureSegIdx = i;
+      }
+      else
+      {
+        routeSegment.SetTraffic(group);
+      }
+    }
+
+    prevNewTimeSec += durationSec;
+    routeSegment.SetTimeFromBeginningSec(prevNewTimeSec);
+  }
+
+  result.m_newTimeToEndSec = GetCurrentTimeToEndSec();
+  return result;
 }
 
 std::string Route::DebugPrintTurns() const

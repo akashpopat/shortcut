@@ -319,10 +319,12 @@ struct SettingsNavigationView: View {
             Settings.hasLiveTraffic = changedHasLiveTraffic
         }
         .onChange(of: liveTrafficServerUrlString) { changedLiveTrafficServerUrlString in
-            if !changedLiveTrafficServerUrlString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let changedLiveTrafficServerUrl = URL(string: changedLiveTrafficServerUrlString.trimmingCharacters(in: .whitespacesAndNewlines)) {
-                Settings.liveTrafficServerUrl = changedLiveTrafficServerUrl
-            } else {
+            let trimmedLiveTrafficServerUrlString = changedLiveTrafficServerUrlString.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmedLiveTrafficServerUrlString.isEmpty {
                 Settings.liveTrafficServerUrl = nil
+            } else if let changedLiveTrafficServerUrl = URL(string: trimmedLiveTrafficServerUrlString), changedLiveTrafficServerUrl.scheme?.lowercased() == "https" {
+                // Only https:// traffic servers are accepted (requests reveal the user's area of interest).
+                Settings.liveTrafficServerUrl = changedLiveTrafficServerUrl
             }
         }
     }

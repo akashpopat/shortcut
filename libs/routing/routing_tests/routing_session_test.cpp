@@ -10,6 +10,16 @@
 #include "routing/routing_helpers.hpp"
 #include "routing/routing_session.hpp"
 
+#include "routing_common/num_mwm_id.hpp"
+
+#include "traffic/iso_time.hpp"
+#include "traffic/speed_groups.hpp"
+#include "traffic/traffic_info.hpp"
+
+#include "indexer/mwm_set.hpp"
+
+#include "platform/local_country_file.hpp"
+
 #include "platform/location.hpp"
 
 #include "geometry/mercator.hpp"
@@ -27,6 +37,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace routing_session_test
@@ -1519,4 +1530,402 @@ UNIT_CLASS_TEST(AsyncGuiThreadTestWithRoutingSession, TestNoSwappingAlternatives
     TEST_EQUAL(m_session->GetCheckpoints().GetPoints().size(), 3, ());
   });
 }
+// Shortcut (#361, #362): traffic updates and the route.
+
+// An MWM with a given country name, for traffic updates of several MWMs.
+class TestMwmInfo : public MwmInfo
+{
+public:
+  explicit TestMwmInfo(string const & name) { m_file = platform::LocalCountryFile::MakeForTesting(name); }
+};
+
+// The route of the traffic tests: three segments of feature 0 in NumMwmId 0, from (0, 0.001) to (0, 0.004).
+vector<m2::PointD> const kTrafficRoute = {{0.0, 0.001}, {0.0, 0.002}, {0.0, 0.003}, {0.0, 0.004}};
+
+void FillTrafficRoute(Route & route)
+{
+  route.SetGeometry(kTrafficRoute.begin(), kTrafficRoute.end());
+  vector<geometry::PointWithAltitude> junctions;
+  for (auto const & point : kTrafficRoute)
+    junctions.emplace_back(point, geometry::kDefaultAltitudeMeters);
+
+  vector<RouteSegment> segmentInfo;
+  RouteSegmentsFrom(kTestSegments, kTrafficRoute, kTestTurnsReachOnly, {}, segmentInfo);
+  FillSegmentInfo(kTestTimes, segmentInfo);
+  route.SetRouteSegments(std::move(segmentInfo));
+  route.SetSubroutes(vector<Route::SubrouteAttrs>(
+      {Route::SubrouteAttrs(junctions.front(), junctions.back(), 0, kTestSegments.size())}));
+  route.SetTrafficAware(true);
+}
+
+// Router which records the start of every route it is asked for, takes |delay| to answer, and answers with the
+// traffic test route, or with |failingCode| from the |failFrom|-th call on.
+class RecordingRouter : public IRouter
+{
+public:
+  RecordingRouter(chrono::milliseconds delay, size_t failFrom = numeric_limits<size_t>::max(),
+                  RouterResultCode failingCode = RouterResultCode::RouteNotFound)
+    : m_delay(delay)
+    , m_failFrom(failFrom)
+    , m_failingCode(failingCode)
+  {}
+
+  string GetName() const override { return "recording"; }
+  void ClearState() override {}
+  void SetGuides(GuidesTracks && /* guides */) override {}
+
+  RouterResultCode CalculateRoute(Checkpoints const & checkpoints, m2::PointD const & /* startDirection */,
+                                  bool /* adjust */, bool /* needAlternatives */, RouterDelegate const & delegate,
+                                  RoutesResult & result) override
+  {
+    size_t call;
+    {
+      lock_guard<mutex> lock(m_mutex);
+      call = m_starts.size();
+      m_starts.push_back(checkpoints.GetPointFrom());
+    }
+    for (auto waited = chrono::milliseconds(0); waited < m_delay; waited += chrono::milliseconds(10))
+    {
+      if (delegate.IsCancelled())
+        return RouterResultCode::Cancelled;
+      this_thread::sleep_for(chrono::milliseconds(10));
+    }
+    if (call >= m_failFrom)
+      return m_failingCode;
+    Route route;
+    FillTrafficRoute(route);
+    result.MakeFrom(GetName(), std::move(route));
+    return RouterResultCode::NoError;
+  }
+
+  bool FindClosestProjectionToRoad(m2::PointD const &, m2::PointD const &, double, EdgeProj &) override
+  {
+    return false;
+  }
+
+  vector<m2::PointD> GetStarts() const
+  {
+    lock_guard<mutex> lock(m_mutex);
+    return m_starts;
+  }
+
+private:
+  chrono::milliseconds const m_delay;
+  size_t const m_failFrom;
+  RouterResultCode const m_failingCode;
+  mutable mutex m_mutex;
+  vector<m2::PointD> m_starts;
+};
+
+class TrafficSessionTest : public AsyncGuiThreadTestWithRoutingSession
+{
+public:
+  TrafficSessionTest()
+    : m_mwmA(make_shared<TestMwmInfo>("TrafficA"))
+    , m_mwmB(make_shared<TestMwmInfo>("TrafficB"))
+    , m_numMwmIds(make_shared<NumMwmIds>())
+  {
+    // The route's segments are in NumMwmId 0, which is the first registered MWM.
+    m_numMwmIds->RegisterFile(m_mwmA.GetInfo()->GetLocalFile().GetCountryFile());
+    m_numMwmIds->RegisterFile(m_mwmB.GetInfo()->GetLocalFile().GetCountryFile());
+  }
+
+  traffic::TrafficInfo MakeInfo(MwmSet::MwmId const & mwmId, uint16_t segmentIdx, traffic::SpeedGroup group,
+                                optional<traffic::Condition> const & condition = nullopt)
+  {
+    traffic::TrafficInfo::Coloring coloring;
+    traffic::TrafficInfo::RoadSegmentId const id(0 /* fid */, segmentIdx,
+                                                 traffic::TrafficInfo::RoadSegmentId::kForwardDirection);
+    if (condition)
+      coloring.m_conditional[*condition][id] = group;
+    else
+      coloring.m_unconditional[id] = group;
+    return traffic::TrafficInfo(mwmId, std::move(coloring));
+  }
+
+  // Creates the session with |router|, builds the route and waits for it.
+  void Build(unique_ptr<IRouter> router)
+  {
+    TimedSignal built;
+    GetPlatform().RunTask(Platform::Thread::Gui, [&]()
+    {
+      InitRoutingSession();
+      m_session->SetNumMwmIds(m_numMwmIds);
+      m_session->SetTrafficEnabled(true);
+      m_session->SetRouter(std::move(router), nullptr);
+      m_session->SetRoutingCallbacks([&built](RoutesResult const &, RouterResultCode) { built.Signal(); },
+                                     [this](RoutesResult const &, RouterResultCode code)
+      {
+        lock_guard<mutex> lock(m_mutex);
+        m_rebuildCodes.push_back(code);
+      }, nullptr /* needMoreMapsCallback */, nullptr /* removeRouteCallback */);
+      m_session->BuildRoute(Checkpoints(kTrafficRoute.front(), kTrafficRoute.back()), RouterDelegate::kNoTimeout);
+    });
+    TEST(built.WaitUntil(steady_clock::now() + kRouteBuildingMaxDuration), ("Route was not built."));
+  }
+
+  // Drives along the route to |lat| (OnRoute).
+  void DriveTo(vector<double> const & lats)
+  {
+    RunOnGui([&]()
+    {
+      location::GpsInfo info;
+      info.m_horizontalAccuracy = 5.0;
+      info.m_verticalAccuracy = 5.0;
+      info.m_longitude = 0.0;
+      for (auto const lat : lats)
+      {
+        info.m_latitude = lat;
+        m_session->SetUserCurrentPosition(mercator::FromLatLon(lat, 0.0));
+        m_session->OnLocationPositionChanged(info);
+      }
+    });
+  }
+
+  void RunOnGui(function<void()> const & fn)
+  {
+    TimedSignal signal;
+    GetPlatform().RunTask(Platform::Thread::Gui, [&fn, &signal]()
+    {
+      fn();
+      signal.Signal();
+    });
+    TEST(signal.WaitUntil(steady_clock::now() + kRouteBuildingMaxDuration), ("GUI task timeout."));
+  }
+
+  SessionState GetState()
+  {
+    SessionState state;
+    RunOnGui([&]() { state = m_session->GetStateForTesting(); });
+    return state;
+  }
+
+  // Waits until no route is being built.
+  void WaitForBuilds()
+  {
+    auto const deadline = steady_clock::now() + kRouteBuildingMaxDuration;
+    while (steady_clock::now() < deadline)
+    {
+      this_thread::sleep_for(chrono::milliseconds(50));
+      bool building = true;
+      RunOnGui([&]() { building = m_session->IsBuilding(); });
+      if (!building)
+        return;
+    }
+    TEST(false, ("Route build did not finish."));
+  }
+
+  vector<RouterResultCode> GetRebuildCodes()
+  {
+    lock_guard<mutex> lock(m_mutex);
+    return m_rebuildCodes;
+  }
+
+  MwmSet::MwmId const m_mwmA;
+  MwmSet::MwmId const m_mwmB;
+  shared_ptr<NumMwmIds> const m_numMwmIds;
+  mutex m_mutex;
+  vector<RouterResultCode> m_rebuildCodes;
+};
+
+// A jam only changes the ETA; a closure makes the session reroute once.
+UNIT_CLASS_TEST(TrafficSessionTest, TestTrafficUpdateRefreshesEtaAndReroutesOnClosure)
+{
+  auto router = make_unique<RecordingRouter>(chrono::milliseconds(0));
+  auto const * recorder = router.get();
+  Build(std::move(router));
+
+  // Segment durations from kTestTimes: 5, 5, 5 s.
+  RunOnGui([&]() { TEST_ALMOST_EQUAL_ABS(m_session->GetRouteForTests()->GetTotalTimeSec(), 15.0, 1e-6, ()); });
+
+  m_session->OnTrafficInfoAdded(MakeInfo(m_mwmA, 1, traffic::SpeedGroup::G3));
+  RunOnGui([]() {});  // Let the coalesced OnTrafficChanged() run.
+  RunOnGui([&]()
+  {
+    TEST_EQUAL(m_session->GetTrafficRerouteCountForTesting(), 0, ());
+    TEST_ALMOST_EQUAL_ABS(m_session->GetRouteForTests()->GetTotalTimeSec(), 10.0 + 5.0 / 0.58, 1e-6, ());
+    // The active variant of the last result (handed to the drape engine and promoted again on a switch) follows.
+    bool called = false;
+    m_session->RouteCall([&called](RoutesResult const & result)
+    {
+      called = true;
+      TEST_ALMOST_EQUAL_ABS(result.GetActive().GetRouteSegments().back().GetTimeFromBeginningSec(), 10.0 + 5.0 / 0.58,
+                            1e-6, ());
+    });
+    TEST(called, ());
+  });
+  TEST_EQUAL(recorder->GetStarts().size(), 1, ());
+
+  m_session->OnTrafficInfoAdded(MakeInfo(m_mwmA, 2, traffic::SpeedGroup::TempBlock));
+  RunOnGui([]() {});
+  WaitForBuilds();
+  RunOnGui([&]() { TEST_EQUAL(m_session->GetTrafficRerouteCountForTesting(), 1, ()); });
+  TEST_EQUAL(recorder->GetStarts().size(), 2, ());
+  TEST_EQUAL(GetRebuildCodes(), vector<RouterResultCode>({RouterResultCode::NoError}), ());
+}
+
+// B1 from the review of feature/traffic: updates for several MWMs during a reroute must not restart it from the
+// start of the old route.
+UNIT_CLASS_TEST(TrafficSessionTest, TestTrafficUpdatesForSeveralMwmsDuringRerouteKeepItsStart)
+{
+  auto router = make_unique<RecordingRouter>(chrono::milliseconds(300));
+  auto const * recorder = router.get();
+  Build(std::move(router));
+  m2::PointD const routeStart = recorder->GetStarts().front();
+
+  DriveTo({0.001, 0.0015, 0.002, 0.0025});
+  TEST_EQUAL(GetState(), SessionState::OnRoute, ());
+  int rebuildCountBefore = 0;
+  RunOnGui([&]() { rebuildCountBefore = m_session->GetRoutingRebuildCountForTesting(); });
+
+  // One traffic update batch, as TrafficManager::OnTrafficDataUpdate() posts it: one call per MWM.
+  m_session->OnTrafficInfoAdded(MakeInfo(m_mwmA, 2, traffic::SpeedGroup::TempBlock));
+  m_session->OnTrafficInfoRemoved(m_mwmB);
+  m_session->OnTrafficInfoAdded(MakeInfo(m_mwmB, 0, traffic::SpeedGroup::G2));
+  RunOnGui([]() {});
+
+  // A second batch arrives while the reroute is being built: it restarts the build, from the same start.
+  this_thread::sleep_for(chrono::milliseconds(100));
+  m_session->OnTrafficInfoAdded(MakeInfo(m_mwmA, 2, traffic::SpeedGroup::TempBlock));
+  m_session->OnTrafficInfoRemoved(m_mwmB);
+  RunOnGui([]() {});
+  WaitForBuilds();
+
+  auto const starts = recorder->GetStarts();
+  TEST_GREATER_OR_EQUAL(starts.size(), 2, (starts));
+  TEST(AlmostEqualAbs(starts.front(), routeStart, 1e-9), (starts));
+  for (size_t i = 1; i < starts.size(); ++i)
+  {
+    // Every reroute starts at the driver's position, not at the start of the old route.
+    TEST(!AlmostEqualAbs(starts[i], routeStart, 1e-9), (i, starts));
+    TEST(AlmostEqualAbs(starts[i], mercator::FromLatLon(0.0025, 0.0), 1e-9), (i, starts));
+  }
+  RunOnGui([&]()
+  {
+    TEST_EQUAL(m_session->GetTrafficRerouteCountForTesting(), 1, ());
+    // One "Recalculating": restarting the build for the second batch is not another rebuild.
+    TEST_EQUAL(m_session->GetRoutingRebuildCountForTesting(), rebuildCountBefore + 1, ());
+  });
+}
+
+// Updates for several MWMs queued together are applied to the route once.
+UNIT_CLASS_TEST(TrafficSessionTest, TestTrafficUpdatesForSeveralMwmsAreCoalesced)
+{
+  Build(make_unique<RecordingRouter>(chrono::milliseconds(0)));
+  uint32_t changesBefore = 0;
+  RunOnGui([&]() { changesBefore = m_session->GetTrafficChangeCountForTesting(); });
+
+  // Hold the GUI thread while one batch is queued, as TrafficManager posts it (one call per MWM).
+  TimedSignal gate;
+  GetPlatform().RunTask(Platform::Thread::Gui, [&gate]() { gate.WaitUntil(steady_clock::now() + seconds(5)); });
+  m_session->OnTrafficInfoAdded(MakeInfo(m_mwmA, 1, traffic::SpeedGroup::G3));
+  m_session->OnTrafficInfoAdded(MakeInfo(m_mwmB, 0, traffic::SpeedGroup::G2));
+  m_session->OnTrafficInfoRemoved(m_mwmB);
+  m_session->OnTrafficInfoAdded(MakeInfo(m_mwmB, 1, traffic::SpeedGroup::G1));
+  gate.Signal();
+  RunOnGui([]() {});
+  RunOnGui([]() {});
+
+  RunOnGui([&]()
+  {
+    TEST_EQUAL(m_session->GetTrafficChangeCountForTesting(), changesBefore + 1, ());
+    TEST_ALMOST_EQUAL_ABS(m_session->GetRouteForTests()->GetTotalTimeSec(), 10.0 + 5.0 / 0.58, 1e-6, ());
+  });
+}
+
+// A failed reroute around a closure keeps the route and its state, and is not retried on every update.
+UNIT_CLASS_TEST(TrafficSessionTest, TestFailedTrafficRerouteKeepsStateAndBacksOff)
+{
+  auto router = make_unique<RecordingRouter>(chrono::milliseconds(0), 1 /* failFrom */);
+  auto const * recorder = router.get();
+  Build(std::move(router));
+  TEST_EQUAL(GetState(), SessionState::RouteNotStarted, ());
+
+  m_session->OnTrafficInfoAdded(MakeInfo(m_mwmA, 2, traffic::SpeedGroup::TempBlock));
+  RunOnGui([]() {});
+  WaitForBuilds();
+  TEST_EQUAL(recorder->GetStarts().size(), 2, ());
+  // AsyncRouter reports RouteNotFound through the remove-route callback; the route must stay.
+  TEST(GetRebuildCodes().empty(), (GetRebuildCodes()));
+  // Not OnRoute: the route was never started.
+  TEST_EQUAL(GetState(), SessionState::RouteNotStarted, ());
+  RunOnGui([&]() { TEST(m_session->GetRouteForTests()->IsValid(), ()); });
+
+  // The closure is still there, but the next update does not reroute again right away.
+  m_session->OnTrafficInfoAdded(MakeInfo(m_mwmA, 2, traffic::SpeedGroup::TempBlock));
+  RunOnGui([]() {});
+  WaitForBuilds();
+  TEST_EQUAL(recorder->GetStarts().size(), 2, ());
+  RunOnGui([&]() { TEST_EQUAL(m_session->GetTrafficRerouteCountForTesting(), 1, ()); });
+}
+
+// A closure with a time window that applies when the segment is reached makes the session reroute.
+UNIT_CLASS_TEST(TrafficSessionTest, TestConditionalClosureReroutes)
+{
+  auto router = make_unique<RecordingRouter>(chrono::milliseconds(0));
+  auto const * recorder = router.get();
+  Build(std::move(router));
+
+  // A window far in the future does not apply.
+  traffic::Condition const later(traffic::IsoTime::SecondsFromNow(5 * 3600),
+                                 traffic::IsoTime::SecondsFromNow(6 * 3600));
+  m_session->OnTrafficInfoAdded(MakeInfo(m_mwmA, 2, traffic::SpeedGroup::TempBlock, later));
+  RunOnGui([]() {});
+  WaitForBuilds();
+  TEST_EQUAL(recorder->GetStarts().size(), 1, ());
+
+  // A window around now does.
+  traffic::Condition const now(traffic::IsoTime::SecondsFromNow(-600), traffic::IsoTime::SecondsFromNow(3600));
+  m_session->OnTrafficInfoAdded(MakeInfo(m_mwmA, 2, traffic::SpeedGroup::TempBlock, now));
+  RunOnGui([]() {});
+  WaitForBuilds();
+  TEST_EQUAL(recorder->GetStarts().size(), 2, ());
+}
+
+// Updates queued before traffic was disabled, or arriving while it is disabled, don't touch the route.
+UNIT_CLASS_TEST(TrafficSessionTest, TestTrafficDisabledDropsQueuedUpdates)
+{
+  auto router = make_unique<RecordingRouter>(chrono::milliseconds(0));
+  auto const * recorder = router.get();
+  Build(std::move(router));
+
+  // Queue an update, then disable traffic before the GUI thread gets to it.
+  TimedSignal gate;
+  GetPlatform().RunTask(Platform::Thread::Gui, [&gate]() { gate.WaitUntil(steady_clock::now() + seconds(5)); });
+  m_session->OnTrafficInfoAdded(MakeInfo(m_mwmA, 2, traffic::SpeedGroup::TempBlock));
+  m_session->SetTrafficEnabled(false);
+  gate.Signal();
+  RunOnGui([&]() { m_session->OnTrafficInfoClear(); });
+  RunOnGui([]() {});
+
+  m_session->OnTrafficInfoAdded(MakeInfo(m_mwmA, 2, traffic::SpeedGroup::TempBlock));
+  RunOnGui([]() {});
+  WaitForBuilds();
+  TEST_EQUAL(recorder->GetStarts().size(), 1, ());
+  RunOnGui([&]()
+  {
+    TEST_EQUAL(m_session->GetTrafficRerouteCountForTesting(), 0, ());
+    TEST_ALMOST_EQUAL_ABS(m_session->GetRouteForTests()->GetTotalTimeSec(), 15.0, 1e-6, ());
+  });
+}
+
+// Traffic updates leave a route which was not built with traffic alone (e.g. walking).
+UNIT_CLASS_TEST(TrafficSessionTest, TestTrafficUpdateIgnoresRouteWithoutTraffic)
+{
+  size_t buildCount = 0;
+  Route masterRoute;
+  masterRoute.SetGeometry(kTestRoute.begin(), kTestRoute.end());
+  FillSubroutesInfo(masterRoute);
+  Build(make_unique<DummyRouter>(masterRoute, RouterResultCode::NoError, buildCount));
+
+  m_session->OnTrafficInfoAdded(MakeInfo(m_mwmA, 2, traffic::SpeedGroup::TempBlock));
+  RunOnGui([]() {});
+  RunOnGui([&]()
+  {
+    TEST_EQUAL(buildCount, 1, ());
+    TEST_EQUAL(m_session->GetTrafficRerouteCountForTesting(), 0, ());
+    TEST_ALMOST_EQUAL_ABS(m_session->GetRouteForTests()->GetTotalTimeSec(), 15.0, 1e-6, ());
+  });
+}
+
 }  // namespace routing_session_test

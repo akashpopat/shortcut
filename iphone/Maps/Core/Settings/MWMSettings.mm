@@ -58,8 +58,9 @@ NSString * const kUDFileLoggingEnabledKey = @"FileLoggingEnabledKey";
     f.SaveTrafficHttpUrl(@"".UTF8String);
     f.SetTrafficHttpUrl(@"".UTF8String);
   } else {
-    f.SaveTrafficHttpUrl(liveTrafficUrl.absoluteString.UTF8String);
-    f.SetTrafficHttpUrl(liveTrafficUrl.absoluteString.UTF8String);
+    // Only https:// URLs are accepted.
+    if (f.SaveTrafficHttpUrl(liveTrafficUrl.absoluteString.UTF8String))
+      f.SetTrafficHttpUrl(liveTrafficUrl.absoluteString.UTF8String);
   }
 }
 

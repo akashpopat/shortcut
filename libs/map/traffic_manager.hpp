@@ -305,6 +305,13 @@ public:
   void Clear();
 
   /**
+   * @brief Deletes all traffic messages, in memory and in persistent storage (traffic.xml).
+   *
+   * Called when the user turns live traffic off.
+   */
+  void DeleteStoredMessages();
+
+  /**
    * @brief Deletes the specified traffic message from the message cache.
    *
    * This is intended for testing purposes and deletes the specified traffic message from the
@@ -566,16 +573,23 @@ private:
       || (m_routingSessionState == routing::SessionState::RouteRebuilding); }
 
   /**
-   * @brief Whether we are currently routing.
+   * @brief Whether we are navigating along a route (a route which is planned but not started does not count).
    */
-  bool IsRouting() const { return m_routingSessionState != routing::SessionState::NoValidRoute; }
+  bool IsNavigating() const;
 
   /**
-   * @brief Whether the traffic manager is paused and not routing.
+   * @brief Whether the traffic manager is paused (app in the background) and not navigating.
    *
-   * This is used to inhibit polling and message decoding.
+   * This is used to inhibit polling and message decoding: in the background, traffic is only fetched while
+   * navigating.
    */
-  bool IsPausedAndNotRouting() const { return m_isPaused && !IsRouting(); }
+  bool IsPausedAndNotNavigating() const { return m_isPaused && !IsNavigating(); }
+
+  /// Records a change of the active MWMs; m_mutex must be held. Subscriptions are changed after a short quiet time.
+  void MarkActiveMwmsChanged();
+
+  /// Sets the poll interval of all sources according to whether we are navigating.
+  void UpdatePollIntervals();
 
   DataSource & m_dataSource;
   CountryInfoGetterFn m_countryInfoGetterFn;
@@ -596,7 +610,7 @@ private:
    * `m_routingSession` methods which query the state may only be called from the GUI thread,
    * therefore we are caching this value when we get notified of a change.
    */
-  routing::SessionState m_routingSessionState = routing::SessionState::NoValidRoute;
+  std::atomic<routing::SessionState> m_routingSessionState = routing::SessionState::NoValidRoute;
 
   df::DrapeEngineSafePtr m_drapeEngine;
   std::atomic<int64_t> m_currentDataVersion;
@@ -633,7 +647,8 @@ private:
    *
    * Threads must lock `m_trafficSourceMutex` prior to accessing this member.
    */
-  std::vector<std::unique_ptr<traffxml::TraffSource>> m_trafficSources;
+  // Shared, so requests in flight can hold a weak reference (see traffxml::HttpTraffSource::PostRequest()).
+  std::vector<std::shared_ptr<traffxml::TraffSource>> m_trafficSources;
 
   bool m_isRunning;
   std::condition_variable m_condition;
@@ -692,7 +707,21 @@ private:
   /**
    * @brief Worker thread which fetches traffic updates.
    */
-  threads::SimpleThread m_thread;
+  // Protected by m_mutex unless atomic.
+
+  /// When the active MWMs first changed since the last subscription update, and when they last changed.
+  std::chrono::steady_clock::time_point m_activeMwmsFirstChangeTime;
+  std::chrono::steady_clock::time_point m_activeMwmsLastChangeTime;
+
+  /// When the worker last checked the sources for polls.
+  std::chrono::steady_clock::time_point m_lastPollCheckTime;
+
+  /// When the app was paused (moved to the background), and whether we unsubscribed since.
+  std::chrono::steady_clock::time_point m_pausedSince;
+  bool m_unsubscribedWhilePaused = false;
+  bool m_unsubscribeNeeded = false;
+
+  std::atomic<bool> m_isPollNeeded = false;
 
   /**
    * @brief When the last response was received.
@@ -713,14 +742,6 @@ private:
    * @brief When the cache file was last updated.
    */
   std::chrono::time_point<std::chrono::steady_clock> m_lastStorageUpdate;
-
-  /**
-   * @brief Whether a poll operation is needed.
-   *
-   * Used in the worker thread to indicate we need to poll all sources. The poll operation may still
-   * be inhibited for individual sources.
-   */
-  bool m_isPollNeeded;
 
   /**
    * @brief Queue of feeds waiting to be processed.
@@ -787,6 +808,14 @@ private:
    * locking `m_mutex`.
    */
   std::set<traffic::IsoTime> m_conditionChangeTimes;
+
+  /**
+   * @brief The worker thread.
+   *
+   * Shortcut: declared last. It starts in the constructor and uses the other members, which must already be
+   * constructed (members are constructed in declaration order).
+   */
+  threads::SimpleThread m_thread;
 };
 
 extern std::string DebugPrint(TrafficManager::TrafficState state);

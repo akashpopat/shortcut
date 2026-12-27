@@ -8,12 +8,24 @@
 
 #include "platform/http_client.hpp"
 
+#include <atomic>
 #include <chrono>
+#include <memory>
+#include <mutex>
 #include <set>
 #include <string>
 
 namespace traffxml
 {
+/**
+ * @brief Whether `url` may be used as a TraFF server URL.
+ *
+ * Shortcut: only `https://` URLs are accepted (scheme case-insensitive, with a host), since requests reveal the
+ * user's area of interest. Only letters, digits and `-._~:/?#[]@+,=` are allowed, so no shell metacharacters or
+ * percent-encoding.
+ */
+bool IsValidTraffServerUrl(std::string const & url);
+
 class TraffSource;
 
 /**
@@ -100,7 +112,7 @@ public:
  * timestamps for the last request and response, as well as for the next request, a retry count
  * for failed operations, and an indication of a pending request.
  */
-class TraffSource
+class TraffSource : public std::enable_shared_from_this<TraffSource>
 {
 public:
   /**
@@ -234,6 +246,21 @@ public:
    */
   virtual void Unsubscribe() = 0;
 
+  /**
+   * @brief Stops the source from calling its manager. Called before the source is removed or the manager destroyed.
+   *
+   * Requests in flight keep the source alive, but once this returns their responses are ignored, and no response
+   * is being processed. Thread-safe.
+   */
+  void Shutdown();
+
+  /**
+   * @brief Sets the time between polls while the source has no errors. Thread-safe.
+   *
+   * If the interval gets shorter (e.g. navigation starts), the next poll is brought forward accordingly.
+   */
+  void SetPollInterval(std::chrono::seconds interval);
+
 protected:
   /**
    * @brief Constructs a new `TraffSource`.
@@ -359,6 +386,17 @@ protected:
    * of the source.
    */
   std::atomic<Availability> m_lastAvailability = Availability::Unknown;
+
+  /// Time between polls while there are no errors, see SetPollInterval().
+  std::atomic<std::chrono::seconds> m_pollInterval{std::chrono::seconds(5 * 60)};
+
+  /// Held while a response is processed; protects |m_closed|.
+  std::mutex m_callbackMutex;
+  /// Set by Shutdown(): responses are ignored.
+  bool m_closed = false;
+
+  /// Set when the subscription failed or was lost: Poll() subscribes again (with backoff).
+  std::atomic<bool> m_resubscribeNeeded = false;
 
 private:
   DISALLOW_COPY(TraffSource);
@@ -534,9 +572,18 @@ private:
   void OnPollResponse(TraffResponse const & response);
 
   /**
-   * @brief The update interval, 5 minutes.
+   * @brief Sends a request on a detached thread and passes the response to `onResponse`.
+   *
+   * The thread keeps only a weak reference to the source: `onResponse` is called only if the source still exists
+   * and has not been shut down, with `m_callbackMutex` held.
    */
-  static auto constexpr m_updateInterval = std::chrono::minutes(5);
+  void PostRequest(std::string data, void (HttpTraffSource::*onResponse)(TraffResponse const &));
+
+  /// Schedules the next poll after a successful (`success == true`) or failed request.
+  void ScheduleNextPoll(bool success);
+
+  /// Maximum time between polls after repeated failures.
+  static auto constexpr kMaxPollInterval = std::chrono::minutes(30);
 
   /**
    * @brief The URL for the TraFF service.

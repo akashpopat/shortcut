@@ -151,7 +151,8 @@ std::string_view constexpr kShowDebugInfo = "DebugInfo";
 std::string_view constexpr kScreenViewport = "ScreenClipRect";
 
 // Old (pre-modes) settings keys, kept for backward-compatible fallback reads.
-std::string_view constexpr kOldTrafficEnabledKey = "TrafficEnabled";
+// Shortcut: no fallback for the old "TrafficEnabled" key: Shortcut has no released users, and live traffic must
+// start off.
 std::string_view constexpr kOldTransitSchemeEnabledKey = "TransitSchemeEnabled";
 std::string_view constexpr kOldIsolinesEnabledKey = "IsolinesEnabled";
 std::string_view constexpr kOldOutdoorsEnabledKey = "OutdoorsEnabled";
@@ -510,9 +511,9 @@ Framework::~Framework()
 void Framework::InitializeTraffic()
 {
   m_trafficManager.SetEnabled(CurrentMapModeHasTraffic());
+  // Shortcut: TRAFFIC_HTTP_URL_DEFAULT is empty (no default server): no HTTP source until the user sets a URL.
   if (!m_trafficManager.IsTestMode() && LoadTrafficHttpEnabled())
-    // TODO handle invalid URLs
-    traffxml::HttpTraffSource::Create(m_trafficManager, LoadTrafficHttpUrl());
+    m_trafficManager.SetHttpTraffSource(true /* enabled */, LoadTrafficHttpUrl());
 
   /*
    * MockTraffSource for debugging purposes.
@@ -2859,12 +2860,20 @@ std::string Framework::LoadTrafficHttpUrl()
   std::string url;
   if (!settings::Get(kTrafficHttpUrlKey, url))
     url = TRAFFIC_HTTP_URL_DEFAULT;
+  if (!url.empty() && !traffxml::IsValidTraffServerUrl(url))
+    return {};
   return url;
 }
 
-void Framework::SaveTrafficHttpUrl(std::string trafficHttpUrl)
+bool Framework::SaveTrafficHttpUrl(std::string trafficHttpUrl)
 {
+  if (!trafficHttpUrl.empty() && !traffxml::IsValidTraffServerUrl(trafficHttpUrl))
+  {
+    LOG(LWARNING, ("Rejecting traffic server URL, only https:// URLs are allowed:", trafficHttpUrl));
+    return false;
+  }
   settings::Set(kTrafficHttpUrlKey, trafficHttpUrl);
+  return true;
 }
 
 bool Framework::LoadTrafficSimplifiedColors()
@@ -3068,7 +3077,7 @@ bool Framework::CurrentMapModeHasTransitLines()
 bool Framework::DrivingMapModeHasTraffic()
 {
   bool hasTraffic;
-  if (!settings::Get(kMapModeDrivingTrafficKey, hasTraffic) && !settings::Get(kOldTrafficEnabledKey, hasTraffic))
+  if (!settings::Get(kMapModeDrivingTrafficKey, hasTraffic))
     hasTraffic = false;
   return hasTraffic;
 }
@@ -3080,6 +3089,9 @@ void Framework::DrivingMapModeSetTraffic(bool const hasTraffic)
 
   settings::Set(kMapModeDrivingTrafficKey, hasTraffic);
   RefreshForMapMode();
+  // Shortcut: turning live traffic off also deletes the stored messages (traffic.xml).
+  if (!hasTraffic)
+    m_trafficManager.DeleteStoredMessages();
 }
 
 bool Framework::PublicTransportMapModeHasTransitLines()

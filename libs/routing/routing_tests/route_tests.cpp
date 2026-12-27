@@ -12,6 +12,8 @@
 #include "geometry/point2d.hpp"
 #include "geometry/point_with_altitude.hpp"
 
+#include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -637,4 +639,106 @@ UNIT_TEST(RouteBase_FindMaxDiffMidpoint_AboveThreshold)
   TEST_ALMOST_EQUAL_ABS(mid->x, 4.0, 1e-6, (*mid));
   TEST_ALMOST_EQUAL_ABS(mid->y, 0.0, 1e-6, (*mid));
 }
+
+// Shortcut (#362): traffic updates refresh the travel time of the rest of the route in place.
+UNIT_TEST(RouteUpdateTrafficTest)
+{
+  using traffic::SpeedGroup;
+
+  // Segment durations from kTestTimes: 0, 7, 3, 9, 1 s (total 20 s).
+  auto const makeRoute = []()
+  {
+    Route route;
+    vector<RouteSegment> routeSegments;
+    RouteSegmentsFrom(kTestSegments, kTestGeometry, kTestTurns, {}, routeSegments);
+    FillSegmentInfo(kTestTimes, routeSegments);
+    route.SetGeometry(kTestGeometry.begin(), kTestGeometry.end());
+    route.SetRouteSegments(std::move(routeSegments));
+    route.SetTrafficAware(true);
+    return route;
+  };
+
+  // Traffic by segment index (kTestSegments[i] has segment index i), split into unconditional traffic
+  // and traffic which only applies when an ETA is given (i.e. a conditional closure).
+  map<uint32_t, SpeedGroup> unconditional;
+  map<uint32_t, SpeedGroup> conditional;
+  auto const getSpeedGroup = [&](Segment const & segment, optional<double> etaFromNowSec)
+  {
+    auto group = SpeedGroup::Unknown;
+    if (auto const it = unconditional.find(segment.GetSegmentIdx()); it != unconditional.end())
+      group = it->second;
+    if (etaFromNowSec)
+      if (auto const it = conditional.find(segment.GetSegmentIdx()); it != conditional.end())
+        group = traffic::MergeSpeedGroups(group, it->second);
+    return group;
+  };
+
+  double const kG3Factor = 1.0 / 0.58;
+  {
+    // A jam: only the ETA changes, by the speed group factor and without the 1.8 weight penalty.
+    Route route = makeRoute();
+    unconditional = {{3, SpeedGroup::G3}};
+    conditional.clear();
+    auto const result = route.UpdateTraffic(getSpeedGroup);
+    TEST(!result.m_newClosureSegIdx, ());
+    TEST_ALMOST_EQUAL_ABS(result.m_oldTimeToEndSec, 20.0, 1e-6, ());
+    TEST_ALMOST_EQUAL_ABS(result.m_newTimeToEndSec, 20.0 - 9.0 + 9.0 * kG3Factor, 1e-6, ());
+    TEST_ALMOST_EQUAL_ABS(route.GetTotalTimeSec(), 20.0 - 9.0 + 9.0 * kG3Factor, 1e-6, ());
+    TEST_EQUAL(route.GetTraffic(3), SpeedGroup::G3, ());
+    TEST_EQUAL(route.GetRouteSegments()[3].GetTrafficForEta(), SpeedGroup::G3, ());
+
+    // The jam clears: back to the original times.
+    unconditional.clear();
+    auto const cleared = route.UpdateTraffic(getSpeedGroup);
+    TEST(!cleared.m_newClosureSegIdx, ());
+    TEST_ALMOST_EQUAL_ABS(cleared.m_newTimeToEndSec, 20.0, 1e-6, ());
+    TEST_EQUAL(route.GetTraffic(3), SpeedGroup::Unknown, ());
+  }
+  {
+    // A new closure ahead is reported, and stays reported until the route is replaced.
+    Route route = makeRoute();
+    unconditional = {{2, SpeedGroup::TempBlock}, {4, SpeedGroup::TempBlock}};
+    conditional.clear();
+    auto const result = route.UpdateTraffic(getSpeedGroup);
+    TEST(result.m_newClosureSegIdx, ());
+    TEST_EQUAL(*result.m_newClosureSegIdx, 2, ());
+    TEST_EQUAL(route.GetTraffic(2), SpeedGroup::Unknown, ());
+    TEST_EQUAL(route.UpdateTraffic(getSpeedGroup).m_newClosureSegIdx, optional<size_t>(2), ());
+  }
+  {
+    // A closure which was already on the route when it was built (no way around it) is not reported.
+    Route route = makeRoute();
+    route.GetRouteSegments()[2].SetTraffic(SpeedGroup::TempBlock);
+    unconditional = {{2, SpeedGroup::TempBlock}};
+    conditional.clear();
+    TEST(!route.UpdateTraffic(getSpeedGroup).m_newClosureSegIdx, ());
+  }
+  {
+    // A conditional closure counts for rerouting but not for the travel time, as when building the route.
+    Route route = makeRoute();
+    unconditional.clear();
+    conditional = {{3, SpeedGroup::TempBlock}};
+    auto const result = route.UpdateTraffic(getSpeedGroup);
+    TEST_EQUAL(result.m_newClosureSegIdx, optional<size_t>(3), ());
+    TEST_ALMOST_EQUAL_ABS(result.m_newTimeToEndSec, 20.0, 1e-6, ());
+  }
+  {
+    // Segments which have been passed keep their times.
+    Route route = makeRoute();
+    auto const pos = kTestGeometry[3] * 0.5 + kTestGeometry[4] * 0.5;
+    route.MoveIterator(GetGps(pos.x, pos.y));
+    double const timeToEnd = route.GetCurrentTimeToEndSec();
+    TEST_ALMOST_EQUAL_ABS(timeToEnd, 20.0 - (0.5 * 10.0 + 0.5 * 19.0), 0.1, ());
+
+    unconditional = {{1, SpeedGroup::G0}, {3, SpeedGroup::G3}};
+    conditional.clear();
+    auto const result = route.UpdateTraffic(getSpeedGroup);
+    TEST(!result.m_newClosureSegIdx, ());
+    TEST_ALMOST_EQUAL_ABS(route.GetRouteSegments()[1].GetTimeFromBeginningSec(), 7.0, 1e-6, ());
+    TEST_EQUAL(route.GetTraffic(1), SpeedGroup::Unknown, ());
+    // Half of segment 3 is left: 4.5 s, now 4.5 s * kG3Factor, plus 1 s for segment 4.
+    TEST_ALMOST_EQUAL_ABS(result.m_newTimeToEndSec, 4.5 * kG3Factor + 1.0, 0.1, ());
+  }
+}
+
 }  // namespace route_tests

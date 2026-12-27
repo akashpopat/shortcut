@@ -906,8 +906,10 @@ public:
   void SaveTrafficHttpEnabled(bool trafficHttpEnabled);
 
   void SetTrafficHttpUrl(std::string url);
+  /// \returns the saved traffic server URL, or an empty string if none (or an invalid one) is saved.
   std::string LoadTrafficHttpUrl();
-  void SaveTrafficHttpUrl(std::string trafficHttpUrl);
+  /// Saves the traffic server URL if it is empty or a valid https:// URL. \returns false if it was rejected.
+  bool SaveTrafficHttpUrl(std::string trafficHttpUrl);
 
   bool LoadTrafficSimplifiedColors();
   void SaveTrafficSimplifiedColors(bool simplified);

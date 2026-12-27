@@ -251,8 +251,11 @@ PreferencesDialog::PreferencesDialog(QWidget * parent, Framework & framework)
     trafficHttpUrlLineEdit->setText(QString::fromStdString(framework.LoadTrafficHttpUrl()));
     connect(trafficHttpUrlLineEdit, &QLineEdit::editingFinished, [&framework, trafficHttpUrlLineEdit]()
     {
-      framework.SaveTrafficHttpUrl(trafficHttpUrlLineEdit->text().toStdString());
-      framework.SetTrafficHttpUrl(trafficHttpUrlLineEdit->text().toStdString());
+      // Only empty or https:// URLs are accepted.
+      if (framework.SaveTrafficHttpUrl(trafficHttpUrlLineEdit->text().toStdString()))
+        framework.SetTrafficHttpUrl(trafficHttpUrlLineEdit->text().toStdString());
+      else
+        trafficHttpUrlLineEdit->setText(QString::fromStdString(framework.LoadTrafficHttpUrl()));
     });
   }
 

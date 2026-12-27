@@ -155,8 +155,9 @@ JNIEXPORT void JNICALL
 Java_app_organicmaps_sdk_util_Config_nativeSetTrafficHttpUrl(JNIEnv * env, jclass thiz,
                                                              jstring value)
 {
-  frm()->SaveTrafficHttpUrl(jni::ToNativeString(env, value));
-  frm()->SetTrafficHttpUrl(jni::ToNativeString(env, value));
+  // Only empty or https:// URLs are saved and used.
+  if (frm()->SaveTrafficHttpUrl(jni::ToNativeString(env, value)))
+    frm()->SetTrafficHttpUrl(jni::ToNativeString(env, value));
 }
 
 JNIEXPORT void JNICALL

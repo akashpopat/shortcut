@@ -567,9 +567,13 @@ void PointToXml(Point const & point, std::string const & name, pugi::xml_node & 
   if (point.m_junctionRef)
     node.append_attribute("junction_ref").set_value(point.m_junctionRef.value());
 
+  // Shortcut: 7 decimals (about 1 cm) write back the coordinates of any feed with up to 7 decimals
+  // unchanged. With 5, a message restored from the persistent cache no longer had the same location as
+  // the same message received again (Point compares coordinates exactly), so its decoded location could
+  // not be reused and every message was decoded again after each restart.
   std::ostringstream coord_ss;
-  coord_ss << std::fixed << std::setprecision(5)
-           << std::showpos << point.m_coordinates.m_lat << " " << point.m_coordinates.m_lon;
+  coord_ss << std::fixed << std::setprecision(7) << std::showpos << point.m_coordinates.m_lat << " "
+           << point.m_coordinates.m_lon;
   node.text() = coord_ss.str().c_str();
 }
 

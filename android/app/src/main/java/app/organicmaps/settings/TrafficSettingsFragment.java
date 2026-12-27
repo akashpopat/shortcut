@@ -18,6 +18,7 @@ import app.organicmaps.sdk.util.Config;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 @Keep
 public class TrafficSettingsFragment extends BaseXmlSettingsFragment
@@ -69,11 +70,24 @@ public class TrafficSettingsFragment extends BaseXmlSettingsFragment
     pref.setOnPreferenceChangeListener((preference, newValue) -> {
       final String oldVal = Config.getTrafficHttpUrl();
       final String newVal = (String) newValue;
+      // Same rule as traffxml::IsValidTraffServerUrl() in the core, so the shown value is the saved one.
+      if (!newVal.isEmpty() && !isValidTrafficServerUrl(newVal))
+        return false;
       if (!oldVal.equals(newVal))
         Config.setTrafficHttpUrl(newVal);
 
       return true;
     });
+  }
+
+  // Keep in sync with traffxml::IsValidTraffServerUrl() (libs/traffxml/traff_source.cpp): https:// with a host,
+  // and only letters, digits and -._~:/?#[]@+,= (no shell metacharacters or percent-encoding).
+  private static final Pattern TRAFFIC_SERVER_URL =
+      Pattern.compile("^(?i:https)://[A-Za-z0-9\\-._~:?#\\[\\]@+,=][A-Za-z0-9\\-._~:/?#\\[\\]@+,=]*$");
+
+  static boolean isValidTrafficServerUrl(@NonNull String url)
+  {
+    return TRAFFIC_SERVER_URL.matcher(url).matches();
   }
 
   private void initTrafficAppsPrefs()

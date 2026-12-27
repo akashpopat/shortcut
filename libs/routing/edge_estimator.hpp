@@ -6,6 +6,8 @@
 #include "routing_common/num_mwm_id.hpp"
 #include "routing_common/vehicle_model.hpp"
 
+#include "traffic/speed_groups.hpp"
+
 #include "geometry/latlon.hpp"
 #include "geometry/point_with_altitude.hpp"
 
@@ -352,5 +354,22 @@ double GetPedestrianClimbPenalty(EdgeEstimator::Purpose purpose, double tangent,
  * @return The climb penalty, as a factor.
  */
 double GetBicycleClimbPenalty(EdgeEstimator::Purpose purpose, double tangent, geometry::Altitude altitudeM);
+
+/**
+ * @brief Returns the factor by which traffic multiplies the travel time of a car on a segment.
+ *
+ * For a congested segment (`G0` to `G4`) the factor is the inverse of the upper speed bound of the
+ * speed group, e.g. 1/0.58 for `G3`. `TempBlock` (a closure) gets a very high factor, so a route
+ * avoids it if it can; for `Purpose::ETA` a closure counts as `G0` instead, so the shown ETA stays plausible
+ * while rerouting or when the closure can't be avoided. `G5` and `Unknown` give 1.
+ *
+ * For `Purpose::Weight`, congested segments get an extra penalty of 1.8 (inherited, untuned), which
+ * makes the router prefer routes around jams. That penalty is not applied for `Purpose::ETA`, so the
+ * displayed travel time is not inflated by it.
+ *
+ * @param speedGroup The traffic speed group of the segment.
+ * @param purpose The purpose for which the result is to be used.
+ */
+double GetTrafficFactor(traffic::SpeedGroup speedGroup, EdgeEstimator::Purpose purpose);
 
 }  // namespace routing

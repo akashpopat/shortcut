@@ -27,6 +27,21 @@ namespace
 auto constexpr kUpdateInterval = minutes(1);
 
 /**
+ * Shortcut: how often the worker checks whether a source is due for a poll while traffic is active. Each source
+ * polls at its own interval (1 min while navigating, 5 min otherwise, with backoff after errors).
+ */
+auto constexpr kPollCheckInterval = minutes(1);
+auto constexpr kNavigatingPollInterval = minutes(1);
+auto constexpr kDefaultPollInterval = minutes(5);
+
+/** Subscriptions change only after the active MWMs have been stable this long (but at most kMaxDebounce late). */
+auto constexpr kSubscriptionDebounce = seconds(5);
+auto constexpr kMaxSubscriptionDebounce = seconds(30);
+
+/** In the background and not navigating, unsubscribe after this long. */
+auto constexpr kUnsubscribeAfterPause = minutes(10);
+
+/**
  * Purge interval for expired traffic messages
  */
 auto constexpr kPurgeInterval = minutes(1);
@@ -107,6 +122,12 @@ void TrafficManager::Teardown()
   }
   m_condition.notify_one();
   m_thread.join();
+
+  // Requests still in flight must not call back into this manager once it is gone.
+  std::lock_guard<std::mutex> lock(m_trafficSourceMutex);
+  for (auto & source : m_trafficSources)
+    source->Shutdown();
+  m_trafficSources.clear();
 }
 
 std::map<std::string, traffxml::TraffMessage> TrafficManager::GetMessageCache()
@@ -144,6 +165,8 @@ void TrafficManager::SetEnabled(bool enabled)
     std::lock_guard<std::mutex> lock(m_mutex);
     if (enabled == IsEnabled())
        return;
+    // Shortcut: tell the routing session first, so updates already queued for it are dropped when disabling.
+    m_routingSession.SetTrafficEnabled(enabled);
     if (enabled)
     {
       if (!m_traffDecoder)
@@ -159,6 +182,7 @@ void TrafficManager::SetEnabled(bool enabled)
     }
     ChangeState(enabled ? TrafficState::Enabled : TrafficState::Disabled);
   }
+  m_condition.notify_one();
 
   m_drapeEngine.SafeCall(&df::DrapeEngine::EnableTraffic, enabled);
 
@@ -186,6 +210,22 @@ void TrafficManager::Clear()
     m_feedQueue.clear();
   }
   OnTrafficDataUpdate();
+}
+
+void TrafficManager::DeleteStoredMessages()
+{
+  {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_messageCache.clear();
+    m_feedQueue.clear();
+    m_allMwmColoring.clear();
+    if (m_storage)
+      m_storage->Reset();
+    else if (!IsTestMode())
+      traffxml::LocalStorage(kTrafficXMLFileName).Reset();
+  }
+  if (IsEnabled())
+    OnTrafficDataUpdate();
 }
 
 void TrafficManager::DeleteMessage(const std::string & id)
@@ -231,9 +271,12 @@ void TrafficManager::OnChangeRoutingSessionState(routing::SessionState previous,
 {
   // TODO assert we’re running on the UI thread
   LOG(LINFO, ("Routing session state changed from", previous, "to", current));
-  LOG(LINFO, ("Running on thread", std::this_thread::get_id()));
+  LOG(LDEBUG, ("Running on thread", std::this_thread::get_id()));
 
   m_routingSessionState = current;
+  UpdatePollIntervals();
+  // In the background, polling depends on whether we are navigating.
+  m_condition.notify_one();
 
   /*
    * Filter based on session state (see routing_callbacks.hpp for states and transitions).
@@ -282,11 +325,11 @@ void TrafficManager::OnChangeRoutingSessionState(routing::SessionState previous,
 
     if (mwms != m_activeRoutingMwms)
     {
-      m_activeMwmsChanged = true;
+      MarkActiveMwmsChanged();
       std::swap(mwms, m_activeRoutingMwms);
 
-      if ((m_activeDrapeMwms.empty() && m_activePositionMwms.empty() && m_activeRoutingMwms.empty())
-          || !IsEnabled() || IsInvalidState() || IsPausedAndNotRouting())
+      if ((m_activeDrapeMwms.empty() && m_activePositionMwms.empty() && m_activeRoutingMwms.empty()) || !IsEnabled() ||
+          IsInvalidState() || IsPausedAndNotNavigating())
         return;
 
       m_condition.notify_one();
@@ -296,7 +339,7 @@ void TrafficManager::OnChangeRoutingSessionState(routing::SessionState previous,
 
 void TrafficManager::RecalculateSubscription(bool forceRenewal)
 {
-  if (!IsEnabled() || IsPausedAndNotRouting())
+  if (!IsEnabled() || IsPausedAndNotNavigating())
     return;
 
   if (m_currentModelView.second)
@@ -314,7 +357,8 @@ void TrafficManager::RecalculateSubscription(bool forceRenewal)
      * If `forceRenewal` is true, we set `m_activeMwmsChanged` to true in order to force renewal of
      * all subscriptions.
      */
-    m_activeMwmsChanged |= forceRenewal;
+    if (forceRenewal)
+      MarkActiveMwmsChanged();
     if (m_activeMwmsChanged)
     {
       if ((m_activeDrapeMwms.empty() && m_activePositionMwms.empty() && m_activeRoutingMwms.empty())
@@ -387,14 +431,14 @@ void TrafficManager::UpdateActiveMwms(m2::RectD const & rect, std::vector<MwmSet
 
   {
     std::lock_guard<std::mutex> lock(m_mutex);
-    m_activeMwmsChanged = true;
+    MarkActiveMwmsChanged();
     activeMwms.clear();
     for (auto const & mwm : mwms)
       if (mwm.IsAlive())
         activeMwms.insert(mwm);
 
-    if ((m_activeDrapeMwms.empty() && m_activePositionMwms.empty() && m_activeRoutingMwms.empty())
-        || !IsEnabled() || IsInvalidState() || IsPausedAndNotRouting())
+    if ((m_activeDrapeMwms.empty() && m_activePositionMwms.empty() && m_activeRoutingMwms.empty()) || !IsEnabled() ||
+        IsInvalidState() || IsPausedAndNotNavigating())
       return;
 
     m_condition.notify_one();
@@ -415,7 +459,7 @@ void TrafficManager::UpdateMyPosition(MyPosition const & myPosition)
     m_currentPositionLazy = m_currentPosition;
   }
 
-  if (!IsEnabled() || IsInvalidState() || IsPausedAndNotRouting())
+  if (!IsEnabled() || IsInvalidState() || IsPausedAndNotNavigating())
     return;
 
   m2::RectD const rect = mercator::RectByCenterXYAndSizeInMeters(myPosition.m_position, kSquareSideM / 2.0);
@@ -434,7 +478,7 @@ void TrafficManager::UpdateViewport(ScreenBase const & screen)
     m_currentModelViewLazy = m_currentModelView;
   }
 
-  if (!IsEnabled() || IsInvalidState() || IsPausedAndNotRouting())
+  if (!IsEnabled() || IsInvalidState() || IsPausedAndNotNavigating())
     return;
 
   if (df::GetZoomLevel(screen.GetScale()) < df::kRoadClass0ZoomLevel)
@@ -452,6 +496,11 @@ void TrafficManager::SubscribeOrChangeSubscription()
   {
     {
       std::lock_guard<std::mutex> lock(m_mutex);
+      // Debounce: wait until the active MWMs have been stable for a moment (viewport panning, route changes).
+      auto const now = steady_clock::now();
+      if (now < m_activeMwmsLastChangeTime + kSubscriptionDebounce &&
+          now < m_activeMwmsFirstChangeTime + kMaxSubscriptionDebounce)
+        return;
       m_activeMwmsChanged = false;
       UniteActiveMwms(activeMwms);
     }
@@ -539,8 +588,12 @@ void TrafficManager::ReceiveFeed(traffxml::TraffFeed const & feed)
   m_condition.notify_one();
 }
 
-void TrafficManager::RegisterSource(std::unique_ptr<traffxml::TraffSource> source)
+void TrafficManager::RegisterSource(std::unique_ptr<traffxml::TraffSource> uniqueSource)
 {
+  // Shared before its first request, so the request can hold a weak reference to it.
+  std::shared_ptr<traffxml::TraffSource> source = std::move(uniqueSource);
+  source->SetPollInterval(IsNavigating() ? kNavigatingPollInterval : kDefaultPollInterval);
+
   if (IsEnabled())
   {
     std::set<MwmSet::MwmId> activeMwms;
@@ -572,7 +625,7 @@ bool TrafficManager::PurgeExpiredMessagesImpl()
 {
   std::lock_guard<std::mutex> lock(m_mutex);
   bool result = false;
-  LOG(LINFO, ("before:", m_messageCache.size(), "message(s)"));
+  LOG(LDEBUG, ("before:", m_messageCache.size(), "message(s)"));
   traffic::IsoTime now = traffic::IsoTime::Now();
   for (auto it = m_messageCache.begin(); it != m_messageCache.end(); )
   {
@@ -584,7 +637,7 @@ bool TrafficManager::PurgeExpiredMessagesImpl()
     else
       ++it;
   }
-  LOG(LINFO, ("after:", m_messageCache.size(), "message(s)"));
+  LOG(LDEBUG, ("after:", m_messageCache.size(), "message(s)"));
   return result;
 }
 
@@ -778,7 +831,19 @@ void TrafficManager::ThreadRoutine()
 
   while (WaitForRequest())
   {
-    if (!IsEnabled() || IsPausedAndNotRouting())
+    bool unsubscribe = false;
+    {
+      std::lock_guard<std::mutex> lock(m_mutex);
+      std::swap(unsubscribe, m_unsubscribeNeeded);
+    }
+    if (unsubscribe)
+    {
+      LOG(LINFO, ("In the background and not navigating for", kUnsubscribeAfterPause, ", unsubscribing"));
+      Unsubscribe();
+      continue;
+    }
+
+    if (!IsEnabled() || IsPausedAndNotNavigating())
       continue;
 
     /*
@@ -798,8 +863,7 @@ void TrafficManager::ThreadRoutine()
         hasUpdates |= PurgeExpiredMessagesImpl();
       }
 
-      LOG(((m_activeMwmsChanged || m_isPollNeeded) ? LINFO : LDEBUG),
-          ("active MWMs changed:", m_activeMwmsChanged, ", poll needed:", m_isPollNeeded));
+      LOG(LDEBUG, ("active MWMs changed:", m_activeMwmsChanged, ", poll needed:", m_isPollNeeded.load()));
 
       // this is a no-op if active MWMs have not changed
       SubscribeOrChangeSubscription();
@@ -849,60 +913,70 @@ bool TrafficManager::WaitForRequest()
 {
   std::unique_lock<std::mutex> lock(m_mutex);
 
-  /*
-   * if we got terminated, return false immediately
-   * (don’t wait until sleep, we might not get much sleep if we’re busy processing a long feed)
-   */
-  if (!m_isRunning)
-    return false;
-
-  if (IsEnabled() && !IsPausedAndNotRouting())
+  // Shortcut: sleep until there is something to do. While traffic is disabled, or the app is in the background and
+  // not navigating, the thread sleeps until woken (only waking once to unsubscribe after a long pause).
+  while (true)
   {
-    // if we have feeds in the queue, return immediately
-    if (!m_feedQueue.empty())
-    {
-      LOG(LDEBUG, ("feed queue not empty, returning immediately"));
-      return true;
-    }
+    if (!m_isRunning)
+      return false;
 
-    if (!IsTestMode())
+    auto const now = steady_clock::now();
+    std::optional<steady_clock::time_point> deadline;
+    auto const wakeAt = [&deadline](steady_clock::time_point time)
     {
-      // if update interval has elapsed, return immediately
-      auto const currentTime = steady_clock::now();
-      auto const passedSeconds = currentTime - m_lastResponseTime;
-      if (passedSeconds >= kUpdateInterval)
-      {
-        LOG(LINFO, ("last response was", passedSeconds, "ago, returning immediately"));
-        m_isPollNeeded = true;
+      if (!deadline || time < *deadline)
+        deadline = time;
+    };
+
+    if (IsEnabled() && !IsPausedAndNotNavigating())
+    {
+      if (!m_feedQueue.empty())
         return true;
+
+      if (IsTestMode())
+      {
+        // Purging and condition changes are checked on every round.
+        wakeAt(now + kUpdateInterval);
+      }
+      else
+      {
+        if (m_activeMwmsChanged)
+        {
+          auto const due = std::min(m_activeMwmsLastChangeTime + kSubscriptionDebounce,
+                                    m_activeMwmsFirstChangeTime + kMaxSubscriptionDebounce);
+          if (due <= now)
+            return true;
+          wakeAt(due);
+        }
+
+        auto const pollDue = m_lastPollCheckTime + kPollCheckInterval;
+        if (pollDue <= now)
+        {
+          m_lastPollCheckTime = now;
+          m_isPollNeeded = true;
+          return true;
+        }
+        wakeAt(pollDue);
       }
     }
+    else if (IsEnabled() && m_isPaused && !m_unsubscribedWhilePaused && !IsTestMode())
+    {
+      auto const due = m_pausedSince + kUnsubscribeAfterPause;
+      if (due <= now)
+      {
+        m_unsubscribedWhilePaused = true;
+        m_unsubscribeNeeded = true;
+        return true;
+      }
+      wakeAt(due);
+    }
+
+    LOG(LDEBUG, ("Traffic worker waiting, enabled:", IsEnabled(), "paused:", m_isPaused.load()));
+    if (deadline)
+      m_condition.wait_until(lock, *deadline);
+    else
+      m_condition.wait(lock);
   }
-
-  LOG(LINFO, ("nothing to do for now, waiting for timeout or notification"));
-  bool const timeout = !m_condition.wait_for(lock, kUpdateInterval, [this]
-  {
-    // return false to continue waiting, true for any condition we want to process immediately
-    // return immediately if we got terminated
-    if (!m_isRunning)
-      return true;
-    // otherwise continue waiting if we are paused or disabled
-    if (!IsEnabled() || m_isPaused)
-      return false;
-    return (m_activeMwmsChanged && !IsTestMode()) || !m_feedQueue.empty();
-  });
-
-  // check again if we got terminated while waiting (or woken up because we got terminated)
-  if (!m_isRunning)
-    return false;
-
-  // this works as long as wait timeout is at least equal to the poll interval
-  if (IsEnabled() && !m_isPaused)
-    m_isPollNeeded |= timeout;
-
-  LOG(LINFO, ("enabled:", IsEnabled(), "timeout:", timeout, "active MWMs changed:", m_activeMwmsChanged,
-      "test mode:", IsTestMode()));
-  return true;
 }
 
 void TrafficManager::Rerender()
@@ -1109,13 +1183,21 @@ void TrafficManager::SetHttpTraffSource(bool enabled, std::string const & url)
       if (traffxml::HttpTraffSource* httpSource = dynamic_cast<traffxml::HttpTraffSource*>(it->get()))
       {
         httpSource->Close();
-        m_trafficSources.erase(it);
+        httpSource->Shutdown();
+        it = m_trafficSources.erase(it);
       }
       else
         ++it;
   }
-  if (enabled)
-    traffxml::HttpTraffSource::Create(*this, url);
+  // Shortcut: there is no default server, an empty URL means no HTTP source, and only HTTPS is accepted.
+  if (!enabled || url.empty())
+    return;
+  if (!traffxml::IsValidTraffServerUrl(url))
+  {
+    LOG(LWARNING, ("Ignoring traffic server URL, only https:// URLs are allowed:", url));
+    return;
+  }
+  traffxml::HttpTraffSource::Create(*this, url);
 }
 
 void TrafficManager::RemoveTraffSourceIf(const std::function<bool(traffxml::TraffSource *)> &pred)
@@ -1124,7 +1206,10 @@ void TrafficManager::RemoveTraffSourceIf(const std::function<bool(traffxml::Traf
 
   for (auto it = m_trafficSources.begin(); it != m_trafficSources.end(); )
     if (pred(it->get()))
-      m_trafficSources.erase(it);
+    {
+      (*it)->Shutdown();
+      it = m_trafficSources.erase(it);
+    }
     else
       ++it;
 }
@@ -1160,7 +1245,13 @@ void TrafficManager::OnEnterBackground()
 
 void TrafficManager::Pause()
 {
-  m_isPaused = true;
+  {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    if (!m_isPaused)
+      m_pausedSince = steady_clock::now();
+    m_isPaused = true;
+  }
+  m_condition.notify_one();
 }
 
 void TrafficManager::Resume()
@@ -1168,8 +1259,44 @@ void TrafficManager::Resume()
   if (!m_isPaused)
     return;
 
-  m_isPaused = false;
-  RecalculateSubscription(false);
+  bool resubscribe = false;
+  {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_isPaused = false;
+    resubscribe = m_unsubscribedWhilePaused;
+    m_unsubscribedWhilePaused = false;
+  }
+  RecalculateSubscription(resubscribe /* forceRenewal */);
+  m_condition.notify_one();
+}
+
+bool TrafficManager::IsNavigating() const
+{
+  switch (m_routingSessionState.load())
+  {
+  case routing::SessionState::OnRoute:
+  case routing::SessionState::OffRoute:
+  case routing::SessionState::RouteNeedsRebuild:
+  case routing::SessionState::RouteRebuilding: return true;
+  default: return false;
+  }
+}
+
+void TrafficManager::MarkActiveMwmsChanged()
+{
+  auto const now = steady_clock::now();
+  if (!m_activeMwmsChanged)
+    m_activeMwmsFirstChangeTime = now;
+  m_activeMwmsLastChangeTime = now;
+  m_activeMwmsChanged = true;
+}
+
+void TrafficManager::UpdatePollIntervals()
+{
+  auto const interval = IsNavigating() ? kNavigatingPollInterval : kDefaultPollInterval;
+  std::lock_guard<std::mutex> lock(m_trafficSourceMutex);
+  for (auto & source : m_trafficSources)
+    source->SetPollInterval(interval);
 }
 
 void TrafficManager::SetSimplifiedColorScheme(bool simplified)

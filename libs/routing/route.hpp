@@ -26,6 +26,7 @@
 #include "base/assert.hpp"
 #include "base/math.hpp"
 
+#include <functional>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -263,6 +264,7 @@ public:
    * part will be counted, not necessarily the whole segment.
    */
   double GetTimeFromBeginningSec() const { return m_timeFromBeginningS; }
+  void SetTimeFromBeginningSec(double timeS) { m_timeFromBeginningS = timeS; }
 
   bool HasTransitInfo() const { return m_transitInfo.HasTransitInfo(); }
   TransitInfo const & GetTransitInfo() const { return m_transitInfo.Get(); }
@@ -275,6 +277,16 @@ public:
 
   traffic::SpeedGroup GetTraffic() const { return m_traffic; }
   void SetTraffic(traffic::SpeedGroup group) { m_traffic = group; }
+
+  /**
+   * @brief Returns the speed group which the travel time of this segment was calculated with.
+   *
+   * This can differ from `GetTraffic()`: the travel time uses unconditional traffic only, whereas
+   * `GetTraffic()` also takes into account conditional traffic which applies around the time the
+   * segment is reached.
+   */
+  traffic::SpeedGroup GetTrafficForEta() const { return m_trafficForEta; }
+  void SetTrafficForEta(traffic::SpeedGroup group) { m_trafficForEta = group; }
 
   SpeedInUnits const & GetSpeedLimit() const { return m_speedLimit; }
   void SetSpeedLimit(SpeedInUnits const & speed) { m_speedLimit = speed; }
@@ -313,6 +325,9 @@ private:
 
   traffic::SpeedGroup m_traffic = traffic::SpeedGroup::Unknown;
 
+  /// Speed group which |m_timeFromBeginningS| was calculated with, see GetTrafficForEta().
+  traffic::SpeedGroup m_trafficForEta = traffic::SpeedGroup::Unknown;
+
   /// Information needed to display transit segments properly.
   TransitInfoWrapper m_transitInfo;
 
@@ -330,6 +345,26 @@ private:
 class RouteBase
 {
 public:
+  /**
+   * @brief Returns the traffic speed group of a segment.
+   *
+   * If `etaFromNowSec` is empty, only unconditional traffic is taken into account (this is how
+   * travel times are calculated). Otherwise, traffic with a condition (e.g. a closure from 22:00
+   * to 05:00) which applies around `etaFromNowSec` seconds from now is taken into account, too.
+   */
+  using SpeedGroupGetterFn =
+      std::function<traffic::SpeedGroup(Segment const & segment, std::optional<double> etaFromNowSec)>;
+
+  /// Result of UpdateTraffic().
+  struct TrafficUpdateResult
+  {
+    /// Time to the end of the route before and after the update, in seconds.
+    double m_oldTimeToEndSec = 0.0;
+    double m_newTimeToEndSec = 0.0;
+    /// Index of the first segment ahead which became closed (`TempBlock`) since the route was built.
+    std::optional<size_t> m_newClosureSegIdx;
+  };
+
   class SubrouteAttrs final
   {
   public:
@@ -426,6 +461,10 @@ public:
   bool HaveAltitudes() const { return m_haveAltitudes; }
   traffic::SpeedGroup GetTraffic(size_t segmentIdx) const;
 
+  /// \brief Whether the route was built with traffic data taken into account (car routes only).
+  bool IsTrafficAware() const { return m_trafficAware; }
+  void SetTrafficAware(bool trafficAware) { m_trafficAware = trafficAware; }
+
   void GetTurnsForTesting(std::vector<turns::TurnItem> & turns) const;
 
   /// \returns Length of the route segment with |segIdx| in meters.
@@ -462,6 +501,8 @@ protected:
   std::vector<RouteSegment> m_routeSegments;
   // |m_haveAltitudes| is true if and only if all route points have altitude information.
   bool m_haveAltitudes = false;
+  // True if the route was built with traffic data taken into account.
+  bool m_trafficAware = false;
 
   // Subroute
   size_t m_currentSubrouteIdx = 0;
@@ -591,6 +632,24 @@ public:
   bool MatchLocationToRoute(location::GpsInfo & location, location::RouteMatchingInfo & routeMatchingInfo) const;
 
   bool IsSubroutePassed(size_t subrouteIdx) const;
+
+  /**
+   * @brief Applies new traffic data to the part of the route which lies ahead, without rebuilding it.
+   *
+   * For each real segment from the current one to the end of the route, this scales the travel time
+   * of the segment from the speed group it was calculated with to the new one (see
+   * `GetTrafficFactor()`), updates the speed group of the segment and reports the first segment
+   * which has become closed. Segments which were already closed when the route was built are not
+   * reported: the route was built through the closure because there was no way around it.
+   *
+   * Travel times of segments which have already been passed are not changed.
+   *
+   * @note Travel times include turn and other penalties, which get scaled together with the travel
+   * time. This is a small error, accepted to avoid storing the penalties of each segment.
+   *
+   * @param getSpeedGroup Returns the new speed group of a segment.
+   */
+  TrafficUpdateResult UpdateTraffic(SpeedGroupGetterFn const & getSpeedGroup);
 
   uint64_t GetRouteId() const { return m_routeId; }
   void SetRouteId(uint64_t routeId) { m_routeId = routeId; }

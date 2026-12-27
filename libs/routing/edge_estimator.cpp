@@ -842,16 +842,7 @@ double CarEstimator::CalcSegmentWeight(Segment const & segment, RoadGeometry con
   {
     SpeedGroup const speedGroup = m_trafficStash->GetSpeedGroup(segment, weightToSegment);
     ASSERT_LESS(speedGroup, SpeedGroup::Count, ());
-    double const trafficFactor = CalcTrafficFactor(speedGroup);
-    result *= trafficFactor;
-    if (speedGroup != SpeedGroup::Unknown && speedGroup != SpeedGroup::G5)
-    {
-      // Current time estimation are too optimistic.
-      // Need more accurate tuning: traffic lights, traffic jams, road models and so on.
-      // Add some penalty to make estimation more realistic.
-      /// @todo Make accurate tuning, remove penalty.
-      result *= 1.8;
-    }
+    result *= GetTrafficFactor(speedGroup, purpose);
   }
 
   return ApplyStrategy(purpose, result, distanceM);
@@ -889,4 +880,26 @@ shared_ptr<EdgeEstimator> EdgeEstimator::Create(VehicleType vehicleType, Vehicle
   return Create(vehicleType, vehicleModel.GetMaxWeightSpeed(), vehicleModel.GetOffroadSpeed(), trafficStash,
                 dataSourcePtr, numMwmIds);
 }
+double GetTrafficFactor(SpeedGroup speedGroup, EdgeEstimator::Purpose purpose)
+{
+  // Shortcut: a closure keeps its very high factor for route choice, but for the ETA it counts as the slowest
+  // traffic (G0). Otherwise the ETA jumps by hours while a reroute around the closure is built, or when the
+  // closure can't be avoided.
+  if (purpose == EdgeEstimator::Purpose::ETA && speedGroup == SpeedGroup::TempBlock)
+    return CalcTrafficFactor(SpeedGroup::G0);
+
+  double factor = CalcTrafficFactor(speedGroup);
+  // Shortcut: the penalty only steers route choice around jams. Applied to ETA as well, it inflated the
+  // displayed travel time of every congested segment by 80 % on top of the speed group factor.
+  if (purpose == EdgeEstimator::Purpose::Weight && speedGroup != SpeedGroup::Unknown && speedGroup != SpeedGroup::G5)
+  {
+    // Current time estimation are too optimistic.
+    // Need more accurate tuning: traffic lights, traffic jams, road models and so on.
+    // Add some penalty to make estimation more realistic.
+    /// @todo Make accurate tuning, remove penalty.
+    factor *= 1.8;
+  }
+  return factor;
+}
+
 }  // namespace routing

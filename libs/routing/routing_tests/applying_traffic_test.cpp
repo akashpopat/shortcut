@@ -4,6 +4,7 @@
 
 #include "routing/routing_tests/index_graph_tools.hpp"
 
+#include "routing/edge_estimator.hpp"
 #include "routing/fake_ending.hpp"
 #include "routing/geometry.hpp"
 #include "routing/index_graph.hpp"
@@ -233,6 +234,45 @@ UNIT_CLASS_TEST(ApplyingTrafficTest, XXGraph_ChangingTraffic)
   {
     TestRouteGeometry(*starter, Algorithm::Result::OK, noTrafficGeom);
   }
+}
+
+// Shortcut: the extra 1.8 traffic penalty steers route choice around jams, but must not inflate the ETA.
+UNIT_CLASS_TEST(ApplyingTrafficTest, TrafficPenaltyOnlyAffectsWeight)
+{
+  using Purpose = EdgeEstimator::Purpose;
+
+  RoadGeometry const road(true /* oneWay */, 60.0 /* weightSpeedKMpH */, 60.0 /* etaSpeedKMpH */,
+                          RoadGeometry::Points({{0.0, 0.0}, {0.01, 0.01}}));
+  Segment const segment(kTestNumMwmId, 3 /* feature id */, 0 /* segment idx */, true /* forward */);
+  auto const estimator = GetEstimator();
+
+  double const freeWeight = estimator->CalcSegmentWeight(segment, road, Purpose::Weight);
+  double const freeEta = estimator->CalcSegmentWeight(segment, road, Purpose::ETA);
+  TEST_GREATER(freeEta, 0.0, ());
+
+  auto const setGroup = [this](SpeedGroup group)
+  {
+    auto coloring = make_shared<TrafficInfo::Coloring>();
+    coloring->m_unconditional[TrafficInfo::RoadSegmentId(3 /* feature id */, 0 /* segment id */,
+                                                         TrafficInfo::RoadSegmentId::kForwardDirection)] = group;
+    SetTrafficColoring(coloring);
+  };
+
+  setGroup(SpeedGroup::G3);
+  TEST_ALMOST_EQUAL_ABS(estimator->CalcSegmentWeight(segment, road, Purpose::ETA) / freeEta, 1.0 / 0.58, 1e-9, ());
+  TEST_ALMOST_EQUAL_ABS(estimator->CalcSegmentWeight(segment, road, Purpose::Weight) / freeWeight, 1.8 / 0.58, 1e-9,
+                        ());
+
+  setGroup(SpeedGroup::G5);
+  TEST_ALMOST_EQUAL_ABS(estimator->CalcSegmentWeight(segment, road, Purpose::ETA), freeEta, 1e-9, ());
+  TEST_ALMOST_EQUAL_ABS(estimator->CalcSegmentWeight(segment, road, Purpose::Weight), freeWeight, 1e-9, ());
+
+  TEST_ALMOST_EQUAL_ABS(GetTrafficFactor(SpeedGroup::Unknown, Purpose::ETA), 1.0, 1e-9, ());
+  TEST_ALMOST_EQUAL_ABS(GetTrafficFactor(SpeedGroup::G0, Purpose::ETA), 1.0 / 0.08, 1e-9, ());
+  TEST_ALMOST_EQUAL_ABS(GetTrafficFactor(SpeedGroup::G0, Purpose::Weight), 1.8 / 0.08, 1e-9, ());
+  // A closure counts as G0 for the ETA, but keeps its prohibitive weight.
+  TEST_ALMOST_EQUAL_ABS(GetTrafficFactor(SpeedGroup::TempBlock, Purpose::ETA), 1.0 / 0.08, 1e-9, ());
+  TEST_ALMOST_EQUAL_ABS(GetTrafficFactor(SpeedGroup::TempBlock, Purpose::Weight), 1.8E4, 1e-6, ());
 }
 
 }  // namespace applying_traffic_test

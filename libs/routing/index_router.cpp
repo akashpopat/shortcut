@@ -39,6 +39,9 @@
 #include "routing_common/num_mwm_id.hpp"
 #include "routing_common/pedestrian_model.hpp"
 
+#include "indexer/feature.hpp"
+#include "indexer/ftypes_matcher.hpp"
+
 #include "platform/country_file.hpp"
 #include "platform/local_country_file.hpp"
 #include "platform/settings.hpp"
@@ -54,6 +57,7 @@
 #include "base/assert.hpp"
 #include "base/buffer_vector.hpp"
 #include "base/cancellable.hpp"
+#include "base/checked_cast.hpp"
 #include "base/exception.hpp"
 #include "base/logging.hpp"
 #include "base/math.hpp"
@@ -1814,8 +1818,38 @@ RouterResultCode IndexRouter::RedressRoute(vector<Segment> const & segments, bas
     times.emplace_back(time);
   }
 
-  m_directionsEngine->SetVehicleType(m_vehicleType);
-  ReconstructRoute(*m_directionsEngine, roadGraph, cancellable, junctions, times, route);
+  if (m_vehicleType == VehicleType::Decoder)
+  {
+    // Shortcut: the TraFF decoder only needs the segments, their geometry, times and roundabout flags. Skip the
+    // directions engine: turn generation costs CPU and its debug checks fail on decoded locations.
+    ftypes::IsRoundAboutChecker const & isRoundabout = ftypes::IsRoundAboutChecker::Instance();
+    vector<RouteSegment> routeSegments;
+    routeSegments.reserve(segsCount);
+    for (size_t i = 0; i < segsCount; ++i)
+    {
+      bool onRoundabout = false;
+      if (segments[i].IsRealSegment())
+      {
+        auto const ft = m_dataSource.GetFeature(
+            FeatureID(m_dataSource.GetMwmId(segments[i].GetMwmId()), segments[i].GetFeatureId()));
+        onRoundabout = ft && isRoundabout(*ft);
+      }
+      routeSegments.emplace_back(segments[i],
+                                 turns::TurnItem(base::asserted_cast<uint32_t>(i + 1), turns::CarDirection::None),
+                                 junctions[i + 1], RouteSegment::RoadNameInfo(), onRoundabout);
+    }
+    FillSegmentInfo(times, routeSegments);
+    route.SetRouteSegments(std::move(routeSegments));
+
+    vector<m2::PointD> routeGeometry;
+    JunctionsToPoints(junctions, routeGeometry);
+    route.SetGeometry(routeGeometry.begin(), routeGeometry.end());
+  }
+  else
+  {
+    m_directionsEngine->SetVehicleType(m_vehicleType);
+    ReconstructRoute(*m_directionsEngine, roadGraph, cancellable, junctions, times, route);
+  }
 
   if (cancellable.IsCancelled())
     return RouterResultCode::Cancelled;
@@ -1869,7 +1903,11 @@ RouterResultCode IndexRouter::RedressRoute(vector<Segment> const & segments, bas
           routeSegment.SetSpeedCameraInfo(worldGraph.GetSpeedCamInfo(segment));
 
         if (m_trafficStash)
+        {
           routeSegment.SetTraffic(m_trafficStash->GetSpeedGroup(segment, routeSegment.GetTimeFromBeginningSec()));
+          // The travel time was calculated with unconditional traffic only (see IndexGraph::CalculateEdgeWeight()).
+          routeSegment.SetTrafficForEta(m_trafficStash->GetSpeedGroup(segment, std::nullopt));
+        }
 
         routeSegment.SetSpeedLimit(worldGraph.GetSpeedLimit(segment));
       }
@@ -1890,6 +1928,7 @@ RouterResultCode IndexRouter::RedressRoute(vector<Segment> const & segments, bas
   vector<platform::CountryFile> speedCamProhibited;
   FillSpeedCamProhibitedMwms(segments, speedCamProhibited);
   route.SetMwmsPartlyProhibitedForSpeedCams(std::move(speedCamProhibited));
+  route.SetTrafficAware(m_vehicleType == VehicleType::Car && m_trafficStash);
 
   return RouterResultCode::NoError;
 }
