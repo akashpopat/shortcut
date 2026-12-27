@@ -304,6 +304,9 @@ private:
   // Latest delivered RoutesResult. Kept alongside m_route so callbacks can pass the whole
   // result (including alternative routes) to higher layers.
   std::shared_ptr<RoutesResult> m_lastResult;
+  // Id of the followed route (FollowingInfo::m_routeId, RoutePlan::m_routeId). Changes on every new
+  // route and on every switch to another variant, so cached route steps are refreshed.
+  uint64_t m_followedRouteIdCounter = 0;
   SessionState m_state;
   bool m_isFollowing;
   Checkpoints m_checkpoints;

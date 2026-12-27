@@ -669,7 +669,7 @@ void RoutingSession::AssignRoute(std::shared_ptr<RoutesResult> const & result, R
   auto route = std::make_shared<Route>(result->GetActive());
   m_checkpoints.SetPointFrom(route->GetPoly().Front());
   route->SetRoutingSettings(m_routingSettings);
-  route->SetRouteId(result->m_routesId);
+  route->SetRouteId(++m_followedRouteIdCounter);
   m_route = route;
 
   m_lastResult = result;
@@ -688,6 +688,7 @@ bool RoutingSession::SwapActiveAlternative(size_t idx)
   // Promote the newly-active RouteBase to a followed Route, preserving the session's routing settings.
   auto route = std::make_shared<Route>(m_lastResult->GetActive());
   route->SetRoutingSettings(m_routingSettings);
+  route->SetRouteId(++m_followedRouteIdCounter);
   m_route = route;
   m_speedCameraManager.Reset();
   m_speedCameraManager.SetRoute(m_route);

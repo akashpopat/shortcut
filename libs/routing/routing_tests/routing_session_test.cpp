@@ -113,6 +113,32 @@ public:
   }
 };
 
+// Returns the same route twice: as the active route and as an alternative.
+class TwoVariantsRouter : public IRouter
+{
+public:
+  string GetName() const override { return "two_variants"; }
+  void ClearState() override {}
+  void SetGuides(GuidesTracks && /* guides */) override {}
+
+  RouterResultCode CalculateRoute(Checkpoints const & /* checkpoints */, m2::PointD const & /* startDirection */,
+                                  bool /* adjust */, RouterDelegate const & /* delegate */,
+                                  RoutesResult & result) override
+  {
+    Route route(kTestRoute.begin(), kTestRoute.end());
+    FillSubroutesInfo(route);
+    result.MakeFrom(GetName(), Route(route));
+    result.m_routes.emplace_back(std::move(static_cast<RouteBase &>(route)));
+    return RouterResultCode::NoError;
+  }
+
+  bool FindClosestProjectionToRoad(m2::PointD const & /* point */, m2::PointD const & /* direction */,
+                                   double /* radius */, EdgeProj & /* proj */) override
+  {
+    return false;
+  }
+};
+
 // Router which every next call of CalculateRoute() method return different return codes.
 class ReturnCodesRouter : public IRouter
 {
@@ -963,5 +989,44 @@ UNIT_CLASS_TEST(AsyncGuiThreadTestWithRoutingSession, TestRouteRebuildingError)
     vector<double> const latitudes = {0.003, 0.0035, 0.004};
     TestMovingByUpdatingLat(sessionStateTest, latitudes, info, *m_session);
   }
+}
+
+// The route steps list is cached by route id, so switching to another variant must change the id.
+UNIT_CLASS_TEST(AsyncGuiThreadTestWithRoutingSession, TestSwapActiveAlternativeChangesRouteId)
+{
+  TimedSignal builtSignal;
+  GetPlatform().RunTask(Platform::Thread::Gui, [&builtSignal, this]()
+  {
+    InitRoutingSession();
+    m_session->SetRouter(make_unique<TwoVariantsRouter>(), nullptr);
+    m_session->SetRoutingCallbacks([&builtSignal](RoutesResult const &, RouterResultCode) { builtSignal.Signal(); },
+                                   nullptr /* rebuildReadyCallback */, nullptr /* needMoreMapsCallback */,
+                                   nullptr /* removeRouteCallback */);
+    m_session->BuildRoute(Checkpoints(kTestRoute.front(), kTestRoute.back()), RouterDelegate::kNoTimeout);
+  });
+  TEST(builtSignal.WaitUntil(steady_clock::now() + kRouteBuildingMaxDuration), ("Route was not built."));
+
+  TimedSignal checkedSignal;
+  GetPlatform().RunTask(Platform::Thread::Gui, [&checkedSignal, this]()
+  {
+    FollowingInfo before;
+    m_session->GetRouteFollowingInfo(before);
+    TEST_NOT_EQUAL(before.m_routeId, 0, ());
+
+    TEST(!m_session->SwapActiveAlternative(0), ("Already active."));
+    TEST(!m_session->SwapActiveAlternative(2), ("Out of range."));
+    TEST(m_session->SwapActiveAlternative(1), ());
+
+    FollowingInfo after;
+    m_session->GetRouteFollowingInfo(after);
+    TEST_NOT_EQUAL(after.m_routeId, 0, ());
+    TEST_NOT_EQUAL(after.m_routeId, before.m_routeId, ());
+
+    auto const plan = m_session->GetRoutePlan("en");
+    TEST(plan, ());
+    TEST_EQUAL(plan->m_routeId, after.m_routeId, ());
+    checkedSignal.Signal();
+  });
+  TEST(checkedSignal.WaitUntil(steady_clock::now() + kRouteBuildingMaxDuration), ("Check was not run."));
 }
 }  // namespace routing_session_test
