@@ -538,6 +538,8 @@ void Framework::OnCountryFileDownloaded(storage::CountryId const &, storage::Loc
 {
   // Soft reset to signal that mwm file may be out of date in routing caches.
   m_routingManager.ResetRoutingSession();
+  if (m_alongRouteSearch)
+    m_alongRouteSearch->OnMapsChanged();
 
   m2::RectD rect = mercator::Bounds::FullRect();
 
@@ -563,6 +565,8 @@ bool Framework::OnCountryFileDelete(storage::CountryId const & countryId, storag
 {
   // Soft reset to signal that mwm file may be out of date in routing caches.
   m_routingManager.ResetRoutingSession();
+  if (m_alongRouteSearch)
+    m_alongRouteSearch->OnMapsChanged();
 
   if (countryId == m_lastReportedCountry)
     m_lastReportedCountry = kInvalidCountryId;

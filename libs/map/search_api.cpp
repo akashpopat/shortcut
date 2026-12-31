@@ -269,7 +269,7 @@ bool SearchAPI::SearchAlongRoute(search::AlongRouteRequest request)
   SearchParams p;
   p.m_mode = Mode::AlongRoute;
   p.m_position = m_delegate.GetCurrentPosition();
-  SetViewportIfPossible(p);  // Search request will be delayed if viewport is not available.
+  SetViewportIfPossible(p);  // Not needed: the request runs without a viewport.
   p.m_suggestsEnabled = false;
   p.m_needAddress = false;
   p.m_needHighlighting = false;
@@ -309,7 +309,11 @@ void SearchAPI::CancelSearch(Mode mode)
 void SearchAPI::CancelAllSearches()
 {
   for (size_t i = 0; i < static_cast<size_t>(Mode::Count); ++i)
-    CancelSearch(static_cast<Mode>(i));
+  {
+    // Search along the route is not one of the UI's text searches: AlongRouteSearch owns it.
+    if (static_cast<Mode>(i) != Mode::AlongRoute)
+      CancelSearch(static_cast<Mode>(i));
+  }
 }
 
 void SearchAPI::RunUITask(function<void()> fn)
@@ -424,7 +428,8 @@ bool SearchAPI::Search(SearchParams params, bool forceSearch)
 
 void SearchAPI::Search(SearchIntent & intent)
 {
-  if (!m_isViewportInitialized)
+  // Search along the route doesn't need the viewport.
+  if (!m_isViewportInitialized && intent.m_params.m_mode != Mode::AlongRoute)
   {
     intent.m_isDelayed = true;
     return;

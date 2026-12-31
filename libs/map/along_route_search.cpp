@@ -12,12 +12,16 @@
 #include "routing/routing_callbacks.hpp"
 #include "routing/routing_options.hpp"
 
+#include "indexer/classificator.hpp"
 #include "indexer/ftypes_matcher.hpp"
+
+#include "platform/localization.hpp"
 
 #include "geometry/mercator.hpp"
 
-#include "base/cancellable.hpp"
 #include "base/logging.hpp"
+#include "base/scope_guard.hpp"
+#include "base/stl_helpers.hpp"
 #include "base/thread_pool_delayed.hpp"
 #include "base/timer.hpp"
 
@@ -61,12 +65,15 @@ m2::PointD ShiftToDrivingSide(m2::PointD const & pt, m2::PointD const & directio
 
 std::optional<double> RouteTimeS(routing::IRouter & router, std::vector<m2::PointD> points,
                                  m2::PointD const & startDirection, uint32_t timeoutS,
-                                 base::Cancellable const & cancellable)
+                                 AlongRouteCancellable & cancellable)
 {
-  if (cancellable.IsCancelled())
-    return {};
   routing::RouterDelegate delegate;
   delegate.SetTimeout(timeoutS);
+  cancellable.SetRouterDelegate(&delegate);
+  SCOPE_GUARD(unset, [&cancellable] { cancellable.SetRouterDelegate(nullptr); });
+  if (cancellable.IsCancelled())
+    return {};
+
   routing::RoutesResult result;
   auto const code = router.CalculateRoute(routing::Checkpoints(std::move(points)), startDirection, false /* adjust */,
                                           false /* needAlternatives */, delegate, result);
@@ -114,7 +121,7 @@ std::shared_ptr<sar::RouteSnapshot> MakeAlongRouteSnapshot(routing::RouteBase co
 
 size_t RefineAlongRouteDetours(routing::IRouter & router, sar::RouteCorridor const & corridor, double fromDistM,
                                std::vector<sar::Result> & results, sar::Params const & params,
-                               AlongRouteRefineParams const & refineParams, base::Cancellable const & cancellable)
+                               AlongRouteRefineParams const & refineParams, AlongRouteCancellable & cancellable)
 {
   std::vector<size_t> order(results.size());
   std::iota(order.begin(), order.end(), 0);
@@ -160,14 +167,32 @@ size_t RefineAlongRouteDetours(routing::IRouter & router, sar::RouteCorridor con
     LOG(LDEBUG, ("Refined in", timer.ElapsedMilliseconds(), "ms:", r));
   }
 
+  // Far-carriageway results stay, to be shown greyed out at the bottom.
+  base::EraseIf(results, [&params](sar::Result const & r)
+  { return r.m_detourRefined && !r.m_farCarriageway && r.m_detourS > params.m_maxDetourS; });
   sar::OrderResults(results, params);
   return refined;
 }
 
-// AlongRouteDetourRefiner -----------------------------------------------------------------------------------
+// AlongRouteCancellable ---------------------------------------------------------------------------
+void AlongRouteCancellable::Cancel()
+{
+  base::Cancellable::Cancel();
+  std::lock_guard lock(m_delegateMutex);
+  if (m_delegate)
+    m_delegate->Cancel();
+}
+
+void AlongRouteCancellable::SetRouterDelegate(routing::RouterDelegate * delegate)
+{
+  std::lock_guard lock(m_delegateMutex);
+  m_delegate = delegate;
+}
+
+// AlongRouteDetourRefiner -------------------------------------------------------------------------
 struct AlongRouteDetourRefiner::Job
 {
-  base::Cancellable m_cancellable;
+  AlongRouteCancellable m_cancellable;
 };
 
 AlongRouteDetourRefiner::AlongRouteDetourRefiner(std::chrono::seconds idleTimeout)
@@ -210,29 +235,33 @@ void AlongRouteDetourRefiner::Refine(RouterFactory factory, int routerKey,
       [this, job, generation, factory = std::move(factory), routerKey, corridor = std::move(corridor), fromDistM,
        results = std::move(results), params = std::move(params), refineParams, onDone = std::move(onDone)]() mutable
   {
-    if (job->m_cancellable.IsCancelled() || !corridor)
-      return;
-
-    base::Timer timer;
-    if (!m_router || m_routerKey != routerKey)
+    size_t refined = 0;
+    if (!job->m_cancellable.IsCancelled() && corridor)
     {
-      m_router.reset();
-      m_router = factory ? factory() : nullptr;
-      m_routerKey = routerKey;
-      LOG(LINFO, ("Detour router created in", timer.ElapsedMilliseconds(), "ms"));
+      base::Timer timer;
+      if (!m_router || m_routerKey != routerKey)
+      {
+        m_router.reset();
+        m_router = factory ? factory() : nullptr;
+        m_routerKey = routerKey;
+        LOG(LINFO, ("Detour router created in", timer.ElapsedMilliseconds(), "ms"));
+      }
+
+      if (m_router)
+      {
+        refined =
+            RefineAlongRouteDetours(*m_router, *corridor, fromDistM, results, params, refineParams, job->m_cancellable);
+        // Don't keep mwm handles: maps may be updated or deleted while the router is idle.
+        m_router->ClearState();
+      }
+      LOG(LINFO, ("Refined", refined, "detours in", timer.ElapsedMilliseconds(), "ms"));
+
+      // Release the router's graph caches when no request comes for a while.
+      m_thread->PushDelayed(m_idleTimeout, [this, generation]() { DropIfIdle(generation); });
     }
 
-    size_t refined = 0;
-    if (m_router)
-      refined =
-          RefineAlongRouteDetours(*m_router, *corridor, fromDistM, results, params, refineParams, job->m_cancellable);
-    LOG(LINFO, ("Refined", refined, "detours in", timer.ElapsedMilliseconds(), "ms"));
-
-    // Release the router's graph caches when no request comes for a while.
-    m_thread->PushDelayed(m_idleTimeout, [this, generation]() { DropIfIdle(generation); });
-
-    if (!job->m_cancellable.IsCancelled() && onDone)
-      onDone(std::move(results), refined);
+    if (onDone)
+      onDone(std::move(results), refined, job->m_cancellable.IsCancelled());
   });
 }
 
@@ -269,9 +298,65 @@ void AlongRouteDetourRefiner::DropIfIdle(uint64_t generation)
 }
 
 // AlongRouteSearch --------------------------------------------------------------------------------
+namespace
+{
+class RoutingManagerRouteSource : public AlongRouteSearch::RouteSource
+{
+public:
+  explicit RoutingManagerRouteSource(RoutingManager & routingManager) : m_routingManager(routingManager) {}
+
+  std::shared_ptr<sar::RouteSnapshot const> GetRouteSnapshot() const override
+  {
+    return m_routingManager.GetRouteSnapshot();
+  }
+  AlongRouteSearch::RouterFactory GetDetourRouterFactory() const override
+  {
+    return m_routingManager.GetDetourRouterFactory();
+  }
+  int GetRouterKey() const override { return static_cast<int>(m_routingManager.GetCurrentRouterType()); }
+  bool IsCarRoute() const override { return m_routingManager.GetCurrentRouterType() == routing::RouterType::Vehicle; }
+  bool IsCurrentRoute(uint64_t routeId) const override
+  {
+    bool current = false;
+    m_routingManager.RoutingSession().FollowedRouteCall([&](routing::Route const & route)
+    { current = route.GetRouteId() == routeId; });
+    return current;
+  }
+  std::optional<double> GetDistanceAlongRoute() const override
+  {
+    std::optional<double> dist;
+    m_routingManager.RoutingSession().FollowedRouteCall([&](routing::Route const & route)
+    { dist = route.GetCurrentDistanceFromBeginMeters(); });
+    return dist;
+  }
+  bool AddStopWhileNavigating(RouteMarkData && mark) override
+  {
+    return m_routingManager.AddStopWhileNavigating(std::move(mark));
+  }
+
+private:
+  RoutingManager & m_routingManager;
+};
+
+AlongRouteSearch::Status ToStatus(sar::Results::Status status)
+{
+  switch (status)
+  {
+  case sar::Results::Status::Ok: return AlongRouteSearch::Status::Ok;
+  case sar::Results::Status::TimedOut: return AlongRouteSearch::Status::TimedOut;
+  case sar::Results::Status::Cancelled: return AlongRouteSearch::Status::Cancelled;
+  }
+  UNREACHABLE();
+}
+}  // namespace
+
 AlongRouteSearch::AlongRouteSearch(SearchAPI & searchAPI, RoutingManager & routingManager, RunOnGuiFn runOnGui)
+  : AlongRouteSearch(searchAPI, std::make_unique<RoutingManagerRouteSource>(routingManager), std::move(runOnGui))
+{}
+
+AlongRouteSearch::AlongRouteSearch(SearchAPI & searchAPI, std::unique_ptr<RouteSource> routeSource, RunOnGuiFn runOnGui)
   : m_searchAPI(searchAPI)
-  , m_routingManager(routingManager)
+  , m_routeSource(std::move(routeSource))
   , m_runOnGui(std::move(runOnGui))
   , m_lifetime(std::make_shared<int>(0))
 {}
@@ -283,13 +368,17 @@ AlongRouteSearch::~AlongRouteSearch()
 
 uint64_t AlongRouteSearch::Search(Request request)
 {
-  auto snapshot = m_routingManager.GetRouteSnapshot();
+  if (!m_routeSource->IsCarRoute())
+    return 0;
+  auto snapshot = m_routeSource->GetRouteSnapshot();
   if (!snapshot || snapshot->m_points.size() < 2)
     return 0;
 
   Cancel();
   uint64_t const requestId = ++m_lastRequestId;
   uint64_t const routeId = snapshot->m_routeId;
+  m_onUpdate = std::move(request.m_onUpdate);
+  m_onlyFinalUpdate = request.m_onlyFinalUpdate;
 
   auto params = std::make_shared<sar::Params>();
   sar::SetCategory(*params, request.m_category);
@@ -303,16 +392,16 @@ uint64_t AlongRouteSearch::Search(Request request)
   searchRequest.m_snapshot = std::move(snapshot);
   searchRequest.m_params = params;
   std::weak_ptr<int> const lifetime = m_lifetime;
-  // The search thread may finish after this object is gone: it uses only copies.
+  // The search thread may finish after this object is gone: it uses only copies, and no callback
+  // of the caller.
   searchRequest.m_onResults = [this, runOnGui = m_runOnGui, lifetime, requestId, routeId, params,
-                               request = std::move(request)](sar::Results const & results)
+                               refine = request.m_refineDetours](sar::Results const & results)
   {
     // On the search thread.
-    runOnGui([this, lifetime, requestId, routeId, params, request, results]()
+    runOnGui([this, lifetime, requestId, routeId, params, refine, results]()
     {
-      if (lifetime.expired())
-        return;
-      OnSearchResults(requestId, routeId, results, params, request);
+      if (!lifetime.expired())
+        OnSearchResults(requestId, routeId, results, params, refine);
     });
   };
 
@@ -321,66 +410,125 @@ uint64_t AlongRouteSearch::Search(Request request)
 }
 
 void AlongRouteSearch::OnSearchResults(uint64_t requestId, uint64_t routeId, sar::Results const & results,
-                                       std::shared_ptr<sar::Params const> const & params, Request const & request)
+                                       std::shared_ptr<sar::Params const> const & params, bool refineDetours)
 {
-  if (requestId != m_lastRequestId || results.m_status == sar::Results::Status::Cancelled)
+  if (requestId != m_lastRequestId)
     return;
-
-  auto factory = m_routingManager.GetDetourRouterFactory();
-  bool const refine = request.m_refineDetours && factory && !results.m_items.empty() && results.m_corridor;
 
   Update update;
   update.m_requestId = requestId;
   update.m_routeId = routeId;
+  update.m_fromDistM = results.m_fromDistM;
+  update.m_status = ToStatus(results.m_status);
+  if (!m_routeSource->IsCurrentRoute(routeId))
+  {
+    update.m_status = Status::RouteChanged;
+    Deliver(std::move(update));
+    return;
+  }
   update.m_results = results.m_items;
-  update.m_status = results.m_status;
-  update.m_refining = refine;
-  if (request.m_onUpdate)
-    request.m_onUpdate(update);
 
+  auto factory = m_routeSource->GetDetourRouterFactory();
+  bool const refine = update.m_status != Status::Cancelled && refineDetours && factory && !results.m_items.empty() &&
+                      results.m_corridor;
+  update.m_refining = refine;
+  auto const status = update.m_status;
+  Deliver(std::move(update));
   if (!refine)
     return;
 
   std::weak_ptr<int> const lifetime = m_lifetime;
-  m_refiner.Refine(std::move(factory), static_cast<int>(m_routingManager.GetCurrentRouterType()), results.m_corridor,
-                   results.m_fromDistM, results.m_items, *params, AlongRouteRefineParams(),
-                   [this, lifetime, requestId, routeId, status = results.m_status, onUpdate = request.m_onUpdate](
-                       std::vector<sar::Result> && refined, size_t /* refinedCount */)
+  m_refiner.Refine(std::move(factory), m_routeSource->GetRouterKey(), results.m_corridor, results.m_fromDistM,
+                   results.m_items, *params, AlongRouteRefineParams(),
+                   [this, runOnGui = m_runOnGui, lifetime, requestId, routeId, status, fromDistM = results.m_fromDistM](
+                       std::vector<sar::Result> && refined, size_t /* refinedCount */, bool /* cancelled */)
   {
-    // On the refiner thread.
-    m_runOnGui([this, lifetime, requestId, routeId, status, onUpdate, refined = std::move(refined)]()
+    // On the refiner thread. A cancelled refinement of the current request (maps changed) still
+    // ends the request, with the detours refined so far. Older requests are dropped on the GUI
+    // thread.
+    runOnGui([this, lifetime, requestId, routeId, status, fromDistM, refined = std::move(refined)]() mutable
     {
-      if (lifetime.expired() || requestId != m_lastRequestId || !onUpdate)
+      if (lifetime.expired() || requestId != m_lastRequestId)
         return;
       Update update;
       update.m_requestId = requestId;
       update.m_routeId = routeId;
-      update.m_results = refined;
-      update.m_status = status;
-      update.m_refining = false;
-      onUpdate(update);
+      update.m_fromDistM = fromDistM;
+      update.m_status = m_routeSource->IsCurrentRoute(routeId) ? status : Status::RouteChanged;
+      if (update.m_status != Status::RouteChanged)
+        update.m_results = std::move(refined);
+      Deliver(std::move(update));
     });
   });
+}
+
+void AlongRouteSearch::Deliver(Update && update)
+{
+  if (update.m_requestId != m_lastRequestId)
+    return;
+  bool const isFinal = !update.m_refining;
+  // Take the listener out first: it may start a new search.
+  OnUpdate listener = isFinal ? std::move(m_onUpdate) : m_onUpdate;
+  if (isFinal)
+    m_onUpdate = nullptr;
+  if (listener && (isFinal || !m_onlyFinalUpdate))
+    listener(update);
 }
 
 void AlongRouteSearch::Cancel()
 {
   // Results of older requests are dropped on arrival.
   ++m_lastRequestId;
+  m_onUpdate = nullptr;
   m_searchAPI.CancelSearch(search::Mode::AlongRoute);
   m_refiner.Cancel();
+}
+
+std::optional<double> AlongRouteSearch::GetDistanceAlongRoute() const
+{
+  return m_routeSource->GetDistanceAlongRoute();
 }
 
 bool AlongRouteSearch::AddStop(sar::Result const & result)
 {
   RouteMarkData mark;
-  mark.m_title = !result.m_name.empty() ? result.m_name : result.m_brand;
+  mark.m_title = GetTitle(result);
   mark.m_pointType = RouteMarkType::Intermediate;
   mark.m_position = result.m_point;
-  return m_routingManager.AddStopWhileNavigating(std::move(mark));
+  return m_routeSource->AddStopWhileNavigating(std::move(mark));
+}
+
+// static
+std::string AlongRouteSearch::GetTitle(sar::Result const & result)
+{
+  if (!result.m_name.empty())
+    return result.m_name;
+  if (!result.m_brand.empty())
+    return result.m_brand;
+  if (result.m_type == 0)
+    return {};
+  return platform::GetLocalizedTypeName(classif().GetReadableObjectName(result.m_type));
 }
 
 void AlongRouteSearch::OnMemoryWarning()
 {
   m_refiner.DropRouter();
+}
+
+void AlongRouteSearch::OnMapsChanged()
+{
+  m_refiner.Cancel();
+  m_refiner.DropRouter();
+}
+
+std::string DebugPrint(AlongRouteSearch::Status status)
+{
+  switch (status)
+  {
+  case AlongRouteSearch::Status::Ok: return "Ok";
+  case AlongRouteSearch::Status::TimedOut: return "TimedOut";
+  case AlongRouteSearch::Status::Cancelled: return "Cancelled";
+  case AlongRouteSearch::Status::RouteChanged: return "RouteChanged";
+  }
+  UNREACHABLE();
 }

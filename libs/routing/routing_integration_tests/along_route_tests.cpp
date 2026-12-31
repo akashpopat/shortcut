@@ -14,7 +14,9 @@
 #include "base/logging.hpp"
 #include "base/timer.hpp"
 
+#include <algorithm>
 #include <condition_variable>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -84,7 +86,35 @@ void CheckOrder(std::vector<Result> const & results, Params const & params)
 
 bool IsMotorwayServices(Result const & r)
 {
-  return r.m_roadClass == RoadClass::Motorway && r.m_offsetM <= DetourModel().m_servicesOffsetM;
+  return r.m_roadClass == RoadClass::Motorway && r.m_motorwayServices;
+}
+
+// Estimated against routed detours, by group, for calibrating the detour model.
+void LogCalibration(std::vector<Result> const & results)
+{
+  std::map<std::string, std::vector<double>> ratios;
+  for (auto const & r : results)
+  {
+    if (!r.m_detourRefined)
+      continue;
+    std::string group;
+    if (r.m_roadClass == RoadClass::Motorway || r.m_roadClass == RoadClass::Trunk)
+      if (r.m_motorwayServices)
+        group = (r.m_farCarriageway || r.m_estimatedDetourS > 500) ? "services far side" : "services near side";
+      else
+        group =
+            r.m_offsetM <= DetourModel().m_servicesOffsetM ? "town <=350 m off motorway" : "town >350 m off motorway";
+    else
+      group = "ordinary road";
+    LOG(LINFO, ("CAL", group, static_cast<int>(r.m_estimatedDetourS), static_cast<int>(r.m_detourS), r));
+    ratios[group].push_back(r.m_detourS / std::max(r.m_estimatedDetourS, 1.0));
+  }
+  for (auto & [group, rs] : ratios)
+  {
+    std::sort(rs.begin(), rs.end());
+    LOG(LINFO, ("CAL summary:", group, rs.size(), "results, routed/estimate median", rs[rs.size() / 2], "min",
+                rs.front(), "max", rs.back()));
+  }
 }
 
 // The A9 northbound from Munich to Nuremberg. Its services are mapped per carriageway (Fürholzen
@@ -124,13 +154,16 @@ UNIT_TEST(AlongRoute_A9_MunichNuremberg_Fuel)
   AlongRouteRefineParams refineParams;
   refineParams.m_topN = results.m_items.size();
   timer.Reset();
-  base::Cancellable const cancellable;
+  AlongRouteCancellable cancellable;
+  size_t const candidates = results.m_items.size();
   size_t const refined =
       RefineAlongRouteDetours(router, *trip.m_corridor, 0.0, results.m_items, params, refineParams, cancellable);
-  LOG(LINFO, ("Refined", refined, "of", results.m_items.size(), "detours in", timer.ElapsedMilliseconds(), "ms"));
+  LOG(LINFO, ("Refined", refined, "of", candidates, "detours in", timer.ElapsedMilliseconds(), "ms;",
+              results.m_items.size(), "results left under the detour cap or on the far carriageway"));
   for (auto const & r : results.m_items)
     LOG(LINFO, (r));
-  TEST_GREATER(refined, results.m_items.size() / 2, ());
+  LogCalibration(results.m_items);
+  TEST_GREATER(refined, candidates / 2, ());
   CheckOrder(results.m_items, params);
 
   size_t cheapNearSide = 0;
@@ -262,11 +295,13 @@ UNIT_TEST(AlongRoute_DetourRefinerThread)
   size_t refinedCount = 0;
 
   AlongRouteDetourRefiner refiner(std::chrono::seconds(1) /* idleTimeout */);
-  // The first request is replaced by the second one before it is done: only the second reports.
-  refiner.Refine(factory, 0, trip.m_corridor, 0.0, results.m_items, params, {}, [](std::vector<Result> &&, size_t) {});
+  // The first request is replaced by the second one.
   refiner.Refine(factory, 0, trip.m_corridor, 0.0, results.m_items, params, {},
-                 [&](std::vector<Result> && rs, size_t count)
+                 [](std::vector<Result> &&, size_t, bool) {});
+  refiner.Refine(factory, 0, trip.m_corridor, 0.0, results.m_items, params, {},
+                 [&](std::vector<Result> && rs, size_t count, bool cancelled)
   {
+    TEST(!cancelled, ());
     std::lock_guard lock(mutex);
     refined = std::move(rs);
     refinedCount = count;
@@ -276,7 +311,7 @@ UNIT_TEST(AlongRoute_DetourRefinerThread)
 
   std::unique_lock lock(mutex);
   TEST(cv.wait_for(lock, std::chrono::seconds(120), [&] { return done; }), ());
-  TEST_EQUAL(refined.size(), results.m_items.size(), ());
+  TEST_LESS_OR_EQUAL(refined.size(), results.m_items.size(), ());
   TEST_GREATER(refinedCount, 0, ());
   for (auto const & r : refined)
     LOG(LINFO, (r));

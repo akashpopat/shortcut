@@ -93,8 +93,9 @@ public:
   // Search for bookmarks.
   bool SearchInBookmarks(search::BookmarksSearchParams params);
 
-  // Shortcut: search along the route (Mode::AlongRoute). |request.m_onResults| is called on the
-  // search thread. Cancel with CancelSearch(search::Mode::AlongRoute).
+  // Shortcut: search along the route (Mode::AlongRoute). |request.m_onResults| is called once, on
+  // the search thread, also when the request is cancelled. It runs without waiting for the
+  // viewport. Cancel with CancelSearch(search::Mode::AlongRoute): CancelAllSearches() leaves it.
   bool SearchAlongRoute(search::AlongRouteRequest request);
 
   search::Engine & GetEngine() { return m_engine; }
