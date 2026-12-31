@@ -187,6 +187,12 @@ void TrafficManager::SetEnabled(bool enabled)
 
   if (enabled)
   {
+    // The routing session state changes were skipped while traffic was off: get the MWMs of the route now.
+    GetPlatform().RunTask(Platform::Thread::Gui, [this]()
+    {
+      auto const state = m_routingSessionState.load();
+      OnChangeRoutingSessionState(state, state);
+    });
     if (notifyUpdate)
       OnTrafficDataUpdate();
     else
@@ -269,10 +275,14 @@ void TrafficManager::OnRecoverSurface()
 void TrafficManager::OnChangeRoutingSessionState(routing::SessionState previous, routing::SessionState current)
 {
   // TODO assert we’re running on the UI thread
-  LOG(LINFO, ("Routing session state changed from", previous, "to", current));
-  LOG(LDEBUG, ("Running on thread", std::this_thread::get_id()));
+  LOG(LDEBUG, ("Routing session state changed from", previous, "to", current));
 
   m_routingSessionState = current;
+  // Traffic off: nothing polls, and the MWMs of the route are needed only for subscriptions. GetAllRegions() below
+  // may wait for the routing thread, and it logs the countries of the route. SetEnabled() gets the MWMs of the route.
+  if (!IsEnabled())
+    return;
+
   UpdatePollIntervals();
   // In the background, polling depends on whether we are navigating.
   m_condition.notify_one();
@@ -306,7 +316,7 @@ void TrafficManager::OnChangeRoutingSessionState(routing::SessionState previous,
     // for all other states, keep current set
     return;
 
-  LOG(LINFO, ("Router MWMs:", mwmNames));
+  LOG(LDEBUG, ("Router MWMs:", mwmNames));
 
   std::set<MwmSet::MwmId> mwms;
   for (auto const & mwmName : mwmNames)
@@ -316,7 +326,7 @@ void TrafficManager::OnChangeRoutingSessionState(routing::SessionState previous,
       mwms.insert(mwmId);
   }
 
-  LOG(LINFO, ("MWM set:", mwms));
+  LOG(LDEBUG, ("MWM set:", mwms));
 
   {
     std::lock_guard<std::mutex> lock(m_mutex);
