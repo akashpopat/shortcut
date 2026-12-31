@@ -416,7 +416,10 @@ void RoutingSession::RerouteAroundClosure()
     ++m_routingRebuildCount;
   // Not ClearState(): the router keeps the route variant the user picked (it doesn't adjust to the old route here).
   // AsyncRouter reports most failures through the remove-route callback, not the ready callback.
-  StartBuild(BuildRequest{startPoint, m_rebuildReadyCallback, nullptr /* needMoreMapsCallback */,
+  // A failure which needs more maps is a failure too: the route without them stays (if more maps give only a better
+  // route, the route is already assigned and OnTrafficRerouteFailed() does nothing).
+  StartBuild(BuildRequest{startPoint, m_rebuildReadyCallback, [this](uint64_t, std::set<std::string> const &)
+  { OnTrafficRerouteFailed(RouterResultCode::NeedMoreMaps); },
                           [this](RouterResultCode code) { OnTrafficRerouteFailed(code); }, RouterDelegate::kNoTimeout,
                           SessionState::RouteRebuilding, false /* adjustToPrevRoute */,
                           navigating ? GetPassedDistanceForRebuild(SessionState::RouteRebuilding) : 0.0,

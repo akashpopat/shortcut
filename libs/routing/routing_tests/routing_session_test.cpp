@@ -2280,4 +2280,26 @@ UNIT_CLASS_TEST(TrafficSessionTest, TestTrafficUpdateDoesntRestartOldBuild)
   { TEST_ALMOST_EQUAL_ABS(m_session->GetRouteForTests()->GetTotalTimeSec(), 10.0 + 5.0 / 0.58, 1e-6, ()); });
 }
 
+// N1 from the review of #370: a reroute around a closure which fails because maps are missing keeps the route and
+// its state, and backs off.
+UNIT_CLASS_TEST(TrafficSessionTest, TestTrafficRerouteNeedingMapsKeepsState)
+{
+  auto router = make_unique<RecordingRouter>(chrono::milliseconds(0), 1 /* failFrom */, RouterResultCode::NeedMoreMaps);
+  auto const * recorder = router.get();
+  Build(std::move(router));
+
+  m_session->OnTrafficInfoAdded(MakeInfo(m_mwmA, 2, traffic::SpeedGroup::TempBlock));
+  RunOnGui([]() {});
+  WaitForBuilds();
+  TEST_EQUAL(recorder->GetStarts().size(), 2, ());
+  TEST_EQUAL(GetState(), SessionState::RouteNotStarted, ());
+  RunOnGui([&]() { TEST(m_session->GetRouteForTests()->IsValid(), ()); });
+
+  // Backing off: the next update doesn't reroute right away.
+  m_session->OnTrafficInfoAdded(MakeInfo(m_mwmA, 2, traffic::SpeedGroup::TempBlock));
+  RunOnGui([]() {});
+  WaitForBuilds();
+  TEST_EQUAL(recorder->GetStarts().size(), 2, ());
+}
+
 }  // namespace routing_session_test
