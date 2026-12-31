@@ -177,7 +177,8 @@ public class TrafficSettingsFragment extends BaseXmlSettingsFragment
         if (i > 0)
           summary = summary + ", ";
         int index = pref.findIndexOfValue(apps[i]);
-        if (i >= 0)
+        // An app that is no longer installed has no entry: show its package name.
+        if (index >= 0)
           summary = summary + pref.getEntries()[index];
         else
           summary = summary + apps[i];
