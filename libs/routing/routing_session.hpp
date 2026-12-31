@@ -271,6 +271,9 @@ public:
   void EmitCloseRoutingEvent() const;
 
   void RouteCall(RouteCallback const & callback) const;
+  /// Calls |callback| with the followed route (the active alternative) if it is valid.
+  /// \returns false if there is no valid route.
+  bool FollowedRouteCall(std::function<void(Route const &)> const & callback) const;
 
   // RoutingObserver overrides:
   void OnTrafficInfoClear() override;

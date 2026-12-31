@@ -1220,6 +1220,15 @@ void RoutingSession::RouteCall(RouteCallback const & callback) const
     callback(*m_lastResult);
 }
 
+bool RoutingSession::FollowedRouteCall(std::function<void(Route const &)> const & callback) const
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ());
+  if (!m_route || !m_route->IsValid())
+    return false;
+  callback(*m_route);
+  return true;
+}
+
 void RoutingSession::EmitCloseRoutingEvent() const
 {
   CHECK_THREAD_CHECKER(m_threadChecker, ());
