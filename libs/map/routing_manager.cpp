@@ -699,7 +699,8 @@ RoutingManager::RouterFactory RoutingManager::GetDetourRouterFactory() const
           parentNameGetter = m_callbacks.m_countryParentNameGetterFn, numMwmIds = m_numMwmIDs,
           numMwmTree = m_numMwmTree, &dataSource, &infoGetter]() -> std::unique_ptr<IRouter>
   {
-    // Detours are short: traffic changes them little.
+    // No live traffic: detours are short, traffic changes them little. The detour of a stop doesn't count the jams
+    // and closures which TrafficManager knows (#373).
     static traffic::TrafficCache const kNoTraffic;
     auto const countryFileGetter = [&infoGetter](m2::PointD const & p) { return infoGetter.GetRegionCountryId(p); };
     auto const getMwmRectByName = [&infoGetter](string const & countryId)
