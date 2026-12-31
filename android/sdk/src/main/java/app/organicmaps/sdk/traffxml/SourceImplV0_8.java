@@ -106,21 +106,28 @@ public class SourceImplV0_8 extends SourceImpl
    * <p>Unsubscribing without a subscription, or again, only makes sure the receiver is unregistered.
    */
   @Override
-  public void unsubscribe()
+  public synchronized void unsubscribe()
   {
+    // Unregister first, so a SUBSCRIBE answer arriving meanwhile is treated as late and cancelled.
+    unregisterReceiver();
     final String id = subscriptionId;
     subscriptionId = null;
     if (id != null)
       sendUnsubscribe(id);
-    unregisterReceiver();
   }
 
   /**
    * Keeps the subscription the source confirmed. Subscribing again before the source answered (see
    * {@link #changeSubscription}) may get a second one: the older one is cancelled.
    */
-  private void onSubscribed(String id)
+  private synchronized void onSubscribed(String id)
   {
+    if (!isRegistered())
+    {
+      // Unsubscribed after the late-answer check in onReceive: cancel instead of keeping it.
+      sendUnsubscribe(id);
+      return;
+    }
     final String old = subscriptionId;
     subscriptionId = id;
     if (old != null && !old.equals(id))
