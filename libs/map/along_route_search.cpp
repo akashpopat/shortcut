@@ -275,12 +275,9 @@ void AlongRouteDetourRefiner::Cancel()
 
 void AlongRouteDetourRefiner::DropRouter()
 {
-  uint64_t generation = 0;
-  {
-    std::lock_guard lock(m_mutex);
-    generation = m_generation;
-  }
-  m_thread->Push([this, generation]() { DropIfIdle(generation); });
+  // Not DropIfIdle(): a request which comes before this task runs must not keep the router (the maps may have
+  // changed). The thread runs tasks in order: requests which come later make a new router.
+  m_thread->Push([this]() { DropNow(); });
 }
 
 void AlongRouteDetourRefiner::DropIfIdle(uint64_t generation)
@@ -293,6 +290,11 @@ void AlongRouteDetourRefiner::DropIfIdle(uint64_t generation)
   }
   if (m_router)
     LOG(LINFO, ("Dropping the idle detour router"));
+  DropNow();
+}
+
+void AlongRouteDetourRefiner::DropNow()
+{
   m_router.reset();
   m_routerKey = -1;
 }

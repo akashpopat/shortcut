@@ -98,12 +98,14 @@ public:
               AlongRouteRefineParams refineParams, OnDone onDone);
   // Cancels the request in progress, including its routing call.
   void Cancel();
-  // Drops the router (and its graph caches and mwm handles) when it is not in use.
+  // Drops the router (and its graph caches and mwm handles) when it is not in use: after the request in progress,
+  // before the requests which come later.
   void DropRouter();
 
 private:
   struct Job;
   void DropIfIdle(uint64_t generation);
+  void DropNow();
 
   std::chrono::seconds const m_idleTimeout;
 
@@ -136,7 +138,8 @@ public:
     // nullptr if there is no route to search along.
     virtual std::shared_ptr<search::along_route::RouteSnapshot const> GetRouteSnapshot() const = 0;
     virtual RouterFactory GetDetourRouterFactory() const = 0;
-    // Identifies the kind of router GetDetourRouterFactory() makes.
+    // Identifies the kind of router GetDetourRouterFactory() makes. Not the routing options (avoid tolls...):
+    // IndexRouter reads them from the settings for every route.
     virtual int GetRouterKey() const = 0;
     virtual bool IsCarRoute() const = 0;
     // True if |routeId| is the id of the route followed now.

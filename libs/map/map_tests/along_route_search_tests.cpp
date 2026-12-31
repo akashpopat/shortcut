@@ -398,6 +398,44 @@ UNIT_TEST(AlongRoute_DetourRefinerThread)
   TEST_EQUAL(done, (Done{{1, true}, {2, false}, {3, false}, {4, false}, {5, false}, {6, true}, {7, true}}), ());
 }
 
+// DropRouter() (maps changed, low memory) drops the router also when a request comes before it runs.
+UNIT_TEST(AlongRoute_DetourRefinerDropRouterBeforeNextRequest)
+{
+  auto const corridor = MakeCorridor();
+  std::vector<sar::Result> const results = {MakeResult(10000.0, -100.0, 60.0, false)};
+  std::atomic<int> created = 0;
+  auto factory = [&]() -> std::unique_ptr<IRouter>
+  {
+    ++created;
+    auto router = std::make_unique<FakeRouter>();
+    router->m_delayMs = 100;
+    return router;
+  };
+  std::mutex mutex;
+  std::condition_variable cv;
+  size_t done = 0;
+  auto onDone = [&](std::vector<sar::Result> &&, size_t, bool)
+  {
+    std::lock_guard lock(mutex);
+    ++done;
+    cv.notify_one();
+  };
+  auto waitFor = [&](size_t count)
+  {
+    std::unique_lock lock(mutex);
+    return cv.wait_for(lock, std::chrono::seconds(10), [&] { return done >= count; });
+  };
+
+  AlongRouteDetourRefiner refiner(std::chrono::seconds(60) /* idleTimeout */);
+  refiner.Refine(factory, 1, corridor, 0.0, results, sar::Params(), {}, onDone);
+  TEST(waitFor(1), ());
+  TEST_EQUAL(created, 1, ());
+  refiner.DropRouter();
+  refiner.Refine(factory, 1, corridor, 0.0, results, sar::Params(), {}, onDone);
+  TEST(waitFor(2), ());
+  TEST_EQUAL(created, 2, ());
+}
+
 // AlongRouteSearch with a real search engine, a fake route and a fake router.
 class FakeRouteSource : public AlongRouteSearch::RouteSource
 {
