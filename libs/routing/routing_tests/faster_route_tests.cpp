@@ -739,6 +739,68 @@ UNIT_CLASS_TEST(FasterRouteSessionTest, TestNoSearchWithoutFollowing)
   TEST_EQUAL(GetSearchCount(), 0, ());
 }
 
+// Driving along a route which was not started (no "Start" pressed) is on the route, but not following it.
+UNIT_CLASS_TEST(FasterRouteSessionTest, TestNoSearchBeforeStart)
+{
+  m_router->Set([](Checkpoints const & checkpoints)
+  { return optional<Route>(MakeRouteFrom(checkpoints.GetPointFrom(), RouteSpec(), false /* detour */)); });
+  SetCandidate(RouteSpec());
+  TimedSignal built;
+  RunOnGui([&]()
+  {
+    InitRoutingSession();
+    m_session->SetNumMwmIds(m_numMwmIds);
+    m_session->SetTrafficEnabled(true);
+    m_session->SetRouter(make_unique<FakeRouter>(m_router), nullptr);
+    m_session->SetFasterRouteClockForTesting([this]() { return m_now; });
+    m_session->SetFasterRouteRouterFactory([candidateRouter = m_candidateRouter]()
+    { return make_unique<FakeRouter>(candidateRouter); });
+    m_session->SetRoutingCallbacks([&built](RoutesResult const &, RouterResultCode) { built.Signal(); }, nullptr,
+                                   nullptr, nullptr);
+    m_session->BuildRoute(Checkpoints(PointA(0), PointA(10)), RouterDelegate::kNoTimeout);
+  });
+  TEST(built.Wait(), ());
+  DriveTo({0.0, 0.005});
+  RunOnGui([this]() { TEST(!m_session->IsFollowing(), ()); });
+  TrafficUpdate();
+  TEST_EQUAL(GetSearchCount(), 0, ());
+}
+
+// A closure which appears during a search makes its result stale: it may go through the closure. Here the closure is
+// not rerouted around yet (the last reroute failed), so nothing restarts or cancels the search.
+UNIT_CLASS_TEST(FasterRouteSessionTest, TestNoOfferFromSearchBeforeClosure)
+{
+  Start(RouteSpec());
+  m_router->Set([](Checkpoints const &) { return optional<Route>(); });
+  TrafficUpdate(kRouteFid, traffic::SpeedGroup::TempBlock, 10);
+  auto const deadline = steady_clock::now() + kWaitTimeout;
+  bool building = true;
+  while (building && steady_clock::now() < deadline)
+  {
+    this_thread::sleep_for(chrono::milliseconds(10));
+    RunOnGui([&]() { building = m_session->IsBuilding(); });
+  }
+  RunOnGui([this]()
+  {
+    TEST_EQUAL(m_session->GetTrafficRerouteCountForTesting(), 1, ());
+    TEST_EQUAL(m_session->GetStateForTesting(), SessionState::OnRoute, ());
+  });
+
+  SetCandidate(RouteSpec(), chrono::milliseconds(300));
+  // The closure is gone: a search starts.
+  m_session->OnTrafficInfoAdded(traffic::TrafficInfo(m_mwm, traffic::TrafficInfo::Coloring()));
+  RunOnGui([]() {});
+  RunOnGui([this]() { TEST(m_session->IsFasterRouteSearchInFlightForTesting(), ()); });
+  // It is back while searching.
+  TrafficUpdate(kRouteFid, traffic::SpeedGroup::TempBlock, 10);
+  RunOnGui([this]()
+  {
+    TEST_EQUAL(m_session->GetTrafficRerouteCountForTesting(), 1, ());
+    TEST_EQUAL(m_session->GetFasterRouteResultCountForTesting(), 1, ());
+  });
+  TEST(GetEvents().empty(), ());
+}
+
 // A stop edit cancels the search in progress and withdraws a pending offer; no search while its route is built.
 UNIT_CLASS_TEST(FasterRouteSessionTest, TestNoOfferDuringStopEdit)
 {
