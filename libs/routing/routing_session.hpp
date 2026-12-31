@@ -382,7 +382,12 @@ private:
     uint32_t m_timeoutSec = 0;
     SessionState m_state = SessionState::RouteBuilding;
     bool m_adjustToPrevRoute = false;
+    /// Distance along the followed route to where the user is when the build starts: driven already, it is added
+    /// to m_passedDistanceOnRouteMeters when the new route replaces the followed one.
+    double m_passedDistanceM = 0.0;
   };
+  /// \returns BuildRequest::m_passedDistanceM for a build which leaves the session in |routeRebuildingState|.
+  double GetPassedDistanceForRebuild(SessionState routeRebuildingState) const;
 
   void PassCheckpoints();
   void OnPendingCheckpointsFailed(RouterResultCode code);

@@ -1499,6 +1499,39 @@ UNIT_CLASS_TEST(AsyncGuiThreadTestWithRoutingSession, TestFailedRebuildDropsChan
   });
 }
 
+// The progress of the trip goes on after a stop edit: the distance driven along the old route still counts.
+UNIT_CLASS_TEST(AsyncGuiThreadTestWithRoutingSession, TestStopEditKeepsTripProgress)
+{
+  // S -> F along x = 0, X is added on the way when the user is halfway.
+  m2::PointD const kS = {0.0, 0.001}, kHalfway = {0.0, 0.0025}, kX = {0.0, 0.003}, kF = {0.0, 0.004};
+  auto const state = make_shared<GatedRouterState>();
+  RunOnGui([this]() { InitRoutingSession(); });
+  BuildAndFollow(*m_session, state, Checkpoints(kS, kF));
+
+  TimedSignal rebuilt;
+  RunOnGui([&]()
+  {
+    for (auto const & pt : {kS, m2::PointD(0.0, 0.002), kHalfway})
+    {
+      m_session->SetUserCurrentPosition(pt);
+      m_session->OnLocationPositionChanged(MakeGpsInfo(pt));
+    }
+    TEST_ALMOST_EQUAL_ABS(m_session->GetCompletionPercent(), 50.0, 1.0, ());
+    m_session->InsertCheckpointAndRebuild(1 /* pointIdx */, kX, [&rebuilt](RoutesResult const &, RouterResultCode)
+    { rebuilt.Signal(); }, nullptr /* needMoreMapsCallback */, nullptr /* removeRouteCallback */);
+  });
+  state->Open();
+  TEST(rebuilt.WaitUntil(steady_clock::now() + kRouteBuildingMaxDuration), ("Route was not rebuilt."));
+
+  RunOnGui([&]()
+  {
+    TEST_EQUAL(m_session->GetCheckpoints().GetPoints().size(), 3, ());
+    // The new route starts halfway: 1.5 of 3 legs of 0.001 degrees are behind.
+    TEST_ALMOST_EQUAL_ABS(m_session->GetCompletionPercent(), 50.0, 1.0, ());
+    TEST_EQUAL(m_session->GetIntermediateStopsProgress().size(), 1, ());
+  });
+}
+
 // The alternatives go through the current checkpoints: don't follow one while changed checkpoints wait.
 UNIT_CLASS_TEST(AsyncGuiThreadTestWithRoutingSession, TestNoSwappingAlternativesWhileCheckpointsChange)
 {
@@ -2020,6 +2053,24 @@ UNIT_CLASS_TEST(TrafficSessionTest, TestTrafficReroutesKeepChosenVariant)
   TEST_EQUAL(variants.size(), 4, (variants));
   for (size_t i = 1; i < variants.size(); ++i)
     TEST(variants[i], (i, variants));
+}
+
+// A reroute around a closure keeps the progress of the trip.
+UNIT_CLASS_TEST(TrafficSessionTest, TestTrafficRerouteKeepsTripProgress)
+{
+  Build(make_unique<RecordingRouter>(chrono::milliseconds(0)));
+  DriveTo({0.001, 0.0015, 0.002, 0.0025});
+  RunOnGui([&]() { TEST_ALMOST_EQUAL_ABS(m_session->GetCompletionPercent(), 50.0, 1.0, ()); });
+
+  m_session->OnTrafficInfoAdded(MakeInfo(m_mwmA, 2, traffic::SpeedGroup::TempBlock));
+  RunOnGui([]() {});
+  WaitForBuilds();
+  RunOnGui([&]()
+  {
+    TEST_EQUAL(m_session->GetTrafficRerouteCountForTesting(), 1, ());
+    // The router answers with the whole test route of 0.003 degrees again: 0.0015 of 0.0045 degrees are behind.
+    TEST_ALMOST_EQUAL_ABS(m_session->GetCompletionPercent(), 100.0 / 3.0, 1.0, ());
+  });
 }
 
 }  // namespace routing_session_test

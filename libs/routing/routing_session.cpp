@@ -105,7 +105,15 @@ void RoutingSession::RebuildRoute(m2::PointD const & startPoint, ReadyCallback c
   m_stateBeforeTrafficReroute.reset();
   ++m_routingRebuildCount;
   StartBuild(BuildRequest{startPoint, readyCallback, needMoreMapsCallback, removeRouteCallback, timeoutSec,
-                          routeRebuildingState, adjustToPrevRoute});
+                          routeRebuildingState, adjustToPrevRoute, GetPassedDistanceForRebuild(routeRebuildingState)});
+}
+
+double RoutingSession::GetPassedDistanceForRebuild(SessionState routeRebuildingState) const
+{
+  // A rebuild starts where the user is on the followed route (or where they left it), a new route at its start.
+  if (routeRebuildingState != SessionState::RouteRebuilding || !IsRouteValid())
+    return 0.0;
+  return m_route->GetCurrentDistanceFromBeginMeters();
 }
 
 void RoutingSession::StartBuild(BuildRequest const & request)
@@ -313,7 +321,8 @@ void RoutingSession::RerouteAroundClosure()
   // AsyncRouter reports most failures through the remove-route callback, not the ready callback.
   StartBuild(BuildRequest{startPoint, m_rebuildReadyCallback, nullptr /* needMoreMapsCallback */,
                           [this](RouterResultCode code) { OnTrafficRerouteFailed(code); }, RouterDelegate::kNoTimeout,
-                          SessionState::RouteRebuilding, false /* adjustToPrevRoute */});
+                          SessionState::RouteRebuilding, false /* adjustToPrevRoute */,
+                          navigating ? GetPassedDistanceForRebuild(SessionState::RouteRebuilding) : 0.0});
 }
 
 bool RoutingSession::OnTrafficRerouteFailed(RouterResultCode code)
@@ -484,6 +493,7 @@ void RoutingSession::Reset()
   SetState(SessionState::NoValidRoute);
   m_router->ClearState();
   m_pendingCheckpoints.reset();
+  m_lastBuildRequest.reset();
 
   m_passedDistanceOnRouteMeters = 0.0;
   m_isFollowing = false;
@@ -581,7 +591,7 @@ SessionState RoutingSession::OnLocationPositionChanged(GpsInfo const & info)
     {
       if (m_autoReroute)
       {
-        m_passedDistanceOnRouteMeters += m_route->GetCurrentDistanceFromBeginMeters();
+        // The distance driven along this route counts once the new route replaces it (see AssignRoute()).
         SetState(SessionState::RouteNeedsRebuild);
       }
       else
@@ -917,6 +927,12 @@ void RoutingSession::AssignRoute(std::shared_ptr<RoutesResult> const & result, R
   m_stateBeforeTrafficReroute.reset();
   m_failedTrafficReroutes = 0;
   m_nextTrafficRerouteTime = {};
+
+  // A rebuild from the user's position (a reroute after leaving the route, a stop edit, a reroute around a closure)
+  // continues the trip: keep the distance driven along the replaced route for the progress of the trip.
+  if (m_lastBuildRequest)
+    m_passedDistanceOnRouteMeters += m_lastBuildRequest->m_passedDistanceM;
+  m_lastBuildRequest.reset();
 
   RemoveRoute();
   SetState(SessionState::RouteNotStarted);
