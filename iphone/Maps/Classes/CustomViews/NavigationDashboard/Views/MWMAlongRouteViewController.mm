@@ -26,6 +26,8 @@ NSTimeInterval constexpr kUndoRetryInterval = 0.5;
 NSInteger constexpr kUndoMaxRetries = 30;
 CGFloat constexpr kRowHeight = 72;
 CGFloat constexpr kControlHeight = 44;
+// At least the header and two rows: in compact height the header is just the tabs.
+CGFloat constexpr kMinSheetHeight = 250;
 NSString * const kTabKeyPrefix = @"AlongRouteTab.";
 NSString * const kSeparator = @" · ";
 
@@ -393,6 +395,10 @@ static MWMAlongRouteUndoBar * gUndoBar;
 @property(nonatomic) double userDistAlongM;
 
 @property(nonatomic) UILabel * titleLabel;
+// The title row, hidden in compact height (landscape) to leave room for the rows.
+@property(nonatomic) UIView * header;
+// The far-side confirmation is shown: the sheet doesn't close itself meanwhile.
+@property(nonatomic) BOOL confirming;
 @property(nonatomic) UIActivityIndicatorView * spinner;
 @property(nonatomic) UISegmentedControl * tabs;
 @property(nonatomic) UIView * messageView;
@@ -411,13 +417,28 @@ static MWMAlongRouteUndoBar * gUndoBar;
     return;
   MWMAlongRouteViewController * vc = [[MWMAlongRouteViewController alloc] initWithGroup:group];
   UISheetPresentationController * sheet = vc.sheetPresentationController;
-  // About half the screen, also in landscape (edge-attached in compact height, not full height): the map and the car
-  // arrow stay visible above it, and the rows scroll inside.
-  sheet.detents = @[UISheetPresentationControllerDetent.mediumDetent];
+  // About half the screen, edge-attached also in compact height (not full height): the map and the car arrow stay
+  // visible above it, and the rows scroll inside. On a short screen (landscape, car mounts) more, so that at least two
+  // rows show; the medium detent alone would leave less than one there.
+  if (@available(iOS 16.0, *))
+  {
+    UISheetPresentationControllerDetent * detent = [UISheetPresentationControllerDetent
+        customDetentWithIdentifier:@"alongRoute"
+                          resolver:^CGFloat(id<UISheetPresentationControllerDetentResolutionContext> context) {
+                            CGFloat const maxHeight = context.maximumDetentValue;
+                            return MIN(maxHeight, MAX(maxHeight / 2, kMinSheetHeight));
+                          }];
+    sheet.detents = @[detent];
+    // The map stays visible and keeps following above the sheet.
+    sheet.largestUndimmedDetentIdentifier = detent.identifier;
+  }
+  else
+  {
+    sheet.detents = @[UISheetPresentationControllerDetent.mediumDetent];
+    sheet.largestUndimmedDetentIdentifier = UISheetPresentationControllerDetentIdentifierMedium;
+  }
   sheet.prefersGrabberVisible = YES;
   sheet.prefersEdgeAttachedInCompactHeight = YES;
-  // The map stays visible and keeps following above the sheet.
-  sheet.largestUndimmedDetentIdentifier = UISheetPresentationControllerDetentIdentifierMedium;
   [mapViewController presentViewController:vc animated:YES completion:nil];
 }
 
@@ -462,6 +483,7 @@ static MWMAlongRouteUndoBar * gUndoBar;
   ]];
 
   UIStackView * header = [[UIStackView alloc] initWithArrangedSubviews:@[self.titleLabel, self.spinner, close]];
+  self.header = header;
   header.spacing = 8;
   header.alignment = UIStackViewAlignmentCenter;
   [self.titleLabel setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
@@ -552,12 +574,21 @@ static MWMAlongRouteUndoBar * gUndoBar;
 - (void)restartAutoClose
 {
   [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(close) object:nil];
-  [self performSelector:@selector(close) withObject:nil afterDelay:kAutoCloseTimeout];
+  if (!self.confirming)
+    [self performSelector:@selector(close) withObject:nil afterDelay:kAutoCloseTimeout];
+}
+
+- (void)viewWillLayoutSubviews
+{
+  [super viewWillLayoutSubviews];
+  self.header.hidden = self.traitCollection.verticalSizeClass == UIUserInterfaceSizeClassCompact;
 }
 
 - (void)close
 {
-  [self dismissViewControllerAnimated:YES completion:nil];
+  // From the presenter: also dismisses a confirmation shown over the sheet.
+  UIViewController * presenter = self.presentingViewController;
+  [presenter ?: self dismissViewControllerAnimated:YES completion:nil];
 }
 
 - (void)retry
@@ -605,6 +636,7 @@ static MWMAlongRouteUndoBar * gUndoBar;
   }
   // Estimated detours first, then the routed ones in the same rows.
   BOOL const sameRequest = update.requestId == self.shownRequestId;
+  NSUInteger const oldCount = self.rows.count;
   self.userDistAlongM = [MWMAlongRouteSearch distanceAlongRoute];
   self.rows = sameRequest ? RefineRows(self.rows, update.results) : SelectRows(update.results, self.userDistAlongM);
   self.shownRequestId = update.requestId;
@@ -612,7 +644,11 @@ static MWMAlongRouteUndoBar * gUndoBar;
     [self.spinner startAnimating];
   else
     [self.spinner stopAnimating];
-  [self.tableView reloadData];
+  // The routed detours of the same rows: the cells are updated in place, so that a tap at this moment isn't lost.
+  if (sameRequest && self.rows.count == oldCount)
+    [self updateVisibleCells];
+  else
+    [self.tableView reloadData];
   // New rows to read: the time without input starts again.
   [self restartAutoClose];
   if (update.refining)
@@ -658,17 +694,26 @@ static MWMAlongRouteUndoBar * gUndoBar;
 
 - (void)confirmFarSide:(MWMAlongRouteResult *)result
 {
-  // Reaching it means turning around at the next junction.
+  // Reaching it means turning around at the next junction. No auto-close while it asks.
+  self.confirming = YES;
   [self restartAutoClose];
   UIAlertController * alert = [UIAlertController
       alertControllerWithTitle:nil
                        message:[NSString stringWithFormat:L(@"along_route_far_side_confirm"), DetourMinutes(result)]
                 preferredStyle:UIAlertControllerStyleAlert];
   __weak __typeof(self) weakSelf = self;
-  [alert addAction:[UIAlertAction actionWithTitle:L(@"cancel") style:UIAlertActionStyleCancel handler:nil]];
+  [alert addAction:[UIAlertAction actionWithTitle:L(@"cancel")
+                                            style:UIAlertActionStyleCancel
+                                          handler:^(UIAlertAction *) {
+                                            weakSelf.confirming = NO;
+                                            [weakSelf restartAutoClose];
+                                          }]];
   [alert addAction:[UIAlertAction actionWithTitle:L(@"placepage_add_stop")
                                             style:UIAlertActionStyleDefault
-                                          handler:^(UIAlertAction *) { [weakSelf addStop:result]; }]];
+                                          handler:^(UIAlertAction *) {
+                                            weakSelf.confirming = NO;
+                                            [weakSelf addStop:result];
+                                          }]];
   [self presentViewController:alert animated:YES completion:nil];
 }
 
