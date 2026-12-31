@@ -1,6 +1,8 @@
 project(map)
 
 set(SRC
+  along_route_search.cpp
+  along_route_search.hpp
   api_mark_point.cpp
   api_mark_point.hpp
   benchmark_tools.hpp

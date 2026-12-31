@@ -264,6 +264,22 @@ bool SearchAPI::SearchInBookmarks(search::BookmarksSearchParams params)
   return Search(std::move(p), true /* forceSearch */);
 }
 
+bool SearchAPI::SearchAlongRoute(search::AlongRouteRequest request)
+{
+  SearchParams p;
+  p.m_mode = Mode::AlongRoute;
+  p.m_position = m_delegate.GetCurrentPosition();
+  SetViewportIfPossible(p);  // Search request will be delayed if viewport is not available.
+  p.m_suggestsEnabled = false;
+  p.m_needAddress = false;
+  p.m_needHighlighting = false;
+  // Partial results come back when the time is up, see search::along_route::Results::Status.
+  p.m_timeout = std::chrono::seconds(5);
+  p.m_alongRoute = std::make_shared<search::AlongRouteRequest const>(std::move(request));
+
+  return Search(std::move(p), true /* forceSearch */);
+}
+
 void SearchAPI::PokeSearchInViewport(bool forceSearch)
 {
   if (!m_isViewportInitialized || !IsViewportSearchActive())

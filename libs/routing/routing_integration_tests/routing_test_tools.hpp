@@ -74,6 +74,7 @@ public:
   virtual IRouter & GetRouter() const = 0;
 
   storage::CountryInfoGetter const & GetCountryInfoGetter() const noexcept { return *m_infoGetter; }
+  DataSource & GetDataSource() const { return m_featuresFetcher->GetDataSource(); }
 
 protected:
   std::shared_ptr<FeaturesFetcher> m_featuresFetcher;

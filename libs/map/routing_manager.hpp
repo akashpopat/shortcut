@@ -69,6 +69,11 @@ RouterType GetLastUsedRouter();
 
 class DataSource;
 
+namespace search::along_route
+{
+struct RouteSnapshot;
+}  // namespace search::along_route
+
 namespace power_management
 {
 class PowerManager;
@@ -384,6 +389,17 @@ public:
   double GetDirectionForUpcomingTurn(uint32_t segmentIndex) const;
 
   std::vector<double> GetIntermediateStopsProgress() const { return m_routingSession.GetIntermediateStopsProgress(); }
+
+  /// \brief Shortcut: a copy of the followed route (the active alternative) and the user's position
+  /// on it, for search along the route. GUI thread. Returns nullptr without a valid route, or for
+  /// transit and ruler routes.
+  std::shared_ptr<search::along_route::RouteSnapshot const> GetRouteSnapshot() const;
+  /// \brief A factory of routers like the router of the session (same vehicle; routing options are
+  /// read from the settings), with no traffic. The factory may be called on any thread; the
+  /// routers it makes must be used on one thread and must not outlive the data source. Returns an
+  /// empty function for transit and ruler routes.
+  using RouterFactory = std::function<std::unique_ptr<routing::IRouter>()>;
+  RouterFactory GetDetourRouterFactory() const;
 
 private:
   void SetRouterImpl(routing::RouterType type);

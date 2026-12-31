@@ -2,6 +2,7 @@
 
 #include "base/thread_checker.hpp"
 #include "drape_frontend/my_position_controller.hpp"
+#include "map/along_route_search.hpp"
 #include "map/bookmark_manager.hpp"
 #include "map/chart_generator.hpp"
 #include "map/routing_mark.hpp"
@@ -34,6 +35,10 @@
 
 #include "routing_common/num_mwm_id.hpp"
 #include "routing_common/car_model.hpp"
+
+#include "search/along_route.hpp"
+
+#include "traffic/traffic_cache.hpp"
 
 #include "indexer/data_source.hpp"
 #include "indexer/feature_algo.hpp"
@@ -661,6 +666,47 @@ void RoutingManager::SetRouterImpl(RouterType type)
   m_routingSession.SetRoutingSettings(GetRoutingSettings(vehicleType));
   m_routingSession.SetRouter(std::move(router), std::move(absentFinder));
   m_currentRouterType = type;
+}
+
+std::shared_ptr<search::along_route::RouteSnapshot const> RoutingManager::GetRouteSnapshot() const
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ("GetRouteSnapshot"));
+  if (m_currentRouterType == RouterType::Transit || m_currentRouterType == RouterType::Ruler)
+    return nullptr;
+
+  std::shared_ptr<search::along_route::RouteSnapshot> snapshot;
+  m_routingSession.FollowedRouteCall([&snapshot](Route const & route)
+  {
+    snapshot = MakeAlongRouteSnapshot(route, route.GetCurrentDistanceFromBeginMeters());
+    snapshot->m_routeId = route.GetRouteId();
+  });
+  return snapshot;
+}
+
+RoutingManager::RouterFactory RoutingManager::GetDetourRouterFactory() const
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ("GetDetourRouterFactory"));
+  if (m_currentRouterType == RouterType::Transit || m_currentRouterType == RouterType::Ruler ||
+      m_currentRouterType == RouterType::Count || !m_numMwmIDs)
+  {
+    return {};
+  }
+
+  // Everything is copied, so that the factory doesn't touch the RoutingManager on another thread.
+  auto & dataSource = m_callbacks.m_dataSourceGetter();
+  auto const & infoGetter = m_callbacks.m_countryInfoGetter();
+  return [vehicleType = GetVehicleType(m_currentRouterType), loadAltitudes = m_loadAltitudes,
+          parentNameGetter = m_callbacks.m_countryParentNameGetterFn, numMwmIds = m_numMwmIDs,
+          numMwmTree = m_numMwmTree, &dataSource, &infoGetter]() -> std::unique_ptr<IRouter>
+  {
+    // Detours are short: traffic changes them little.
+    static traffic::TrafficCache const kNoTraffic;
+    auto const countryFileGetter = [&infoGetter](m2::PointD const & p) { return infoGetter.GetRegionCountryId(p); };
+    auto const getMwmRectByName = [&infoGetter](string const & countryId)
+    { return infoGetter.GetLimitRectForLeaf(countryId); };
+    return make_unique<IndexRouter>(vehicleType, loadAltitudes, parentNameGetter, countryFileGetter, getMwmRectByName,
+                                    numMwmIds, numMwmTree, kNoTraffic, dataSource);
+  };
 }
 
 void RoutingManager::RemoveRoute(bool deactivateFollowing)

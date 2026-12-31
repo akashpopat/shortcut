@@ -498,6 +498,9 @@ Framework::~Framework()
 {
   GetPowerManager().UnsubscribeAll();
 
+  // Its detour thread holds a router that reads the data source.
+  m_alongRouteSearch.reset();
+
   m_threadRunner.reset();
 
   osm::Editor & editor = osm::Editor::Instance();
@@ -1373,6 +1376,8 @@ void Framework::MemoryWarning()
 {
   LOG(LINFO, ("MemoryWarning"));
   ClearAllCaches();
+  if (m_alongRouteSearch)
+    m_alongRouteSearch->OnMemoryWarning();
   SharedBufferManager::instance().clearReserved();
 }
 
@@ -1414,6 +1419,17 @@ void Framework::InitCountryInfoGetter()
 
   // Storage::GetAffiliations() pointer never changed.
   m_infoGetter->SetAffiliations(m_storage.GetAffiliations());
+}
+
+AlongRouteSearch & Framework::GetAlongRouteSearch()
+{
+  if (!m_alongRouteSearch)
+  {
+    m_alongRouteSearch =
+        std::make_unique<AlongRouteSearch>(GetSearchAPI(), m_routingManager, [](std::function<void()> fn)
+    { GetPlatform().RunTask(Platform::Thread::Gui, std::move(fn)); });
+  }
+  return *m_alongRouteSearch;
 }
 
 void Framework::InitSearchAPI(size_t numThreads)

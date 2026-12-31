@@ -1,5 +1,6 @@
 #pragma once
 
+#include "map/along_route_search.hpp"
 #include "map/api_mark_point.hpp"
 #include "map/bookmark_manager.hpp"
 #include "map/features_fetcher.hpp"
@@ -244,6 +245,9 @@ protected:
   RoutingManager m_routingManager;
 
   TrafficManager m_trafficManager;
+
+  /// Shortcut: search along the route. Created on first use; uses m_searchAPI and m_routingManager.
+  std::unique_ptr<AlongRouteSearch> m_alongRouteSearch;
 
   /// This function will be called by m_storage when latest local files
   /// is downloaded.
@@ -922,6 +926,9 @@ public:
   /// Routing Manager
   RoutingManager & GetRoutingManager() { return m_routingManager; }
   RoutingManager const & GetRoutingManager() const { return m_routingManager; }
+
+  /// Shortcut: search along the followed route (GitHub issue #359). GUI thread.
+  AlongRouteSearch & GetAlongRouteSearch();
 
 protected:
   /// RoutingManager::Delegate
