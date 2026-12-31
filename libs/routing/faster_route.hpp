@@ -58,6 +58,12 @@ inline constexpr double kDeclinedDivergenceRadiusM = 200.0;
 inline constexpr std::chrono::minutes kSwitchHold{10};
 /// An offer left unanswered for this long keeps the current route.
 inline constexpr std::chrono::seconds kOfferTimeout{15};
+
+// Not done yet (design 4.2): a data-quality gate (offers only on traffic messages younger than ~15 min). The session
+// gets colorings without the age of their messages; TraFF messages expire on their own (traff_storage).
+// Not done: searching from the point 30 s ahead of the user, so that the faster route leaves the current one ahead by
+// construction. The route found would start ahead of the user and would have to be joined to the current one; a
+// search which finds a route too close ahead is followed by another one after kSearchRetryInterval instead.
 }  // namespace faster_route
 
 /// What happens to a faster route offer. Reported on the GUI thread.

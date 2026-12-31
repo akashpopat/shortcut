@@ -514,8 +514,11 @@ public:
       m_session->SetFasterRouteClockForTesting([this]() { return m_now; });
       if (factory)
       {
-        m_session->SetFasterRouteRouterFactory([candidateRouter = m_candidateRouter]()
-        { return make_unique<FakeRouter>(candidateRouter); });
+        m_session->SetFasterRouteRouterFactory([this, candidateRouter = m_candidateRouter]()
+        {
+          ++m_factoryCalls;
+          return make_unique<FakeRouter>(candidateRouter);
+        });
       }
       m_session->SetFasterRouteCallback([this](FasterRouteEvent event, FasterRouteOffer const & offer)
       {
@@ -660,6 +663,8 @@ public:
   size_t m_rebuildReadyCount = 0;
   uint64_t m_builtRoutesId = 0;
   shared_ptr<TimedSignal> m_built;
+  // How many routers the factory of the searches made.
+  size_t m_factoryCalls = 0;
   // Whether the "phone" marks offers shown.
   bool m_markShown = true;
   // Called by Start() after the route is built, before following it.
@@ -990,6 +995,7 @@ UNIT_CLASS_TEST(FasterRouteSessionTest, TestResetEndsOfferAndHolds)
   TEST(offer, ());
   RunOnGui([this]() { m_session->Reset(); });
   TEST_EQUAL(GetEvents(), vector<Ev>({Ev::Offered, Ev::Withdrawn}), ());
+  RunOnGui([this]() { TEST_EQUAL(m_factoryCalls, 1, ()); });
 
   // A new trip, in the cool-down of the old one. A search in progress when it ends is cancelled.
   auto const built = make_shared<TimedSignal>();
@@ -1007,6 +1013,8 @@ UNIT_CLASS_TEST(FasterRouteSessionTest, TestResetEndsOfferAndHolds)
   RunOnGui([this]()
   {
     TEST_EQUAL(m_session->GetFasterRouteSearchCountForTesting(), 2, ());
+    // The router of the searches was dropped with the trip: a new one searches.
+    TEST_EQUAL(m_factoryCalls, 2, ());
     TEST(m_session->IsFasterRouteSearchInFlightForTesting(), ());
     m_session->Reset();
     TEST(!m_session->IsFasterRouteSearchInFlightForTesting(), ());
