@@ -119,10 +119,12 @@
       tools:visibility="visible" />
   </LinearLayout>
 
+  <!-- Weight: shrinks to the room left under the sheet's maximum height, and scrolls. -->
   <androidx.recyclerview.widget.RecyclerView
     android:id="@+id/along_route_list"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:layout_weight="1"
     android:overScrollMode="never"
     tools:itemCount="6"
     tools:listitem="@layout/along_route_item" />

@@ -50,19 +50,25 @@ public final class AlongRouteRowsTest
     }
   };
 
+  // A place per title: the rows are matched by feature id.
+  private static FeatureId id(String title)
+  {
+    return new FeatureId("Luxembourg", 261220, Math.abs(title.hashCode()) + 1);
+  }
+
   private static AlongRouteResult result(String title, double distAlongM, double detourS, boolean refined, boolean far,
                                          boolean best, int openState)
   {
     // As the core: the detour plus a tenth of the time ahead.
     final double score = detourS + 0.1 * distAlongM / 30;
-    return new AlongRouteResult(FeatureId.EMPTY, 0, 0, 0, 0, distAlongM, distAlongM, distAlongM / 30, detourS, score,
-                                refined, far, far, best, 1, 0, title, title, "", "Gas Station", "", openState, "");
+    return new AlongRouteResult(id(title), 0, 0, 0, 0, distAlongM, distAlongM, distAlongM / 30, detourS, score, refined,
+                                far, far, best, 1, 0, title, title, "", "Gas Station", "", openState, "");
   }
 
   private static AlongRouteResult scored(String title, double distAlongM, double score, boolean far)
   {
-    return new AlongRouteResult(FeatureId.EMPTY, 0, 0, 0, 0, distAlongM, distAlongM, distAlongM / 30, 120, score, true,
-                                far, far, false, 1, 0, title, title, "", "Gas Station", "",
+    return new AlongRouteResult(id(title), 0, 0, 0, 0, distAlongM, distAlongM, distAlongM / 30, 120, score, true, far,
+                                far, false, 1, 0, title, title, "", "Gas Station", "",
                                 AlongRouteResult.OPEN_STATE_UNKNOWN, "");
   }
 
@@ -126,24 +132,25 @@ public final class AlongRouteRowsTest
   public void rowText()
   {
     final AlongRouteRows.Row refined = AlongRouteRows.toRow(
-        result("Aral", 42_000, 170, true, false, true, AlongRouteResult.OPEN_STATE_24_7), 0, STRINGS);
+        result("Aral", 42_000, 170, true, false, true, AlongRouteResult.OPEN_STATE_24_7), 0, STRINGS, true);
     assertEquals("Aral", refined.title);
     assertEquals("42 km · +3 min · 24/7", refined.details);
     assertTrue(refined.best);
-    assertFalse(refined.greyed);
+    assertFalse(refined.isGreyed());
 
     // Estimated detour, the user 10 km further, unknown opening hours.
     final AlongRouteRows.Row estimated = AlongRouteRows.toRow(
-        result("Shell", 42_000, 170, false, false, false, AlongRouteResult.OPEN_STATE_UNKNOWN), 10_000, STRINGS);
+        result("Shell", 42_000, 170, false, false, false, AlongRouteResult.OPEN_STATE_UNKNOWN), 10_000, STRINGS, false);
     assertEquals("32 km · ~+3 min", estimated.details);
 
     final AlongRouteRows.Row far = AlongRouteRows.toRow(
-        result("Esso", 44_000, 840, true, true, false, AlongRouteResult.OPEN_STATE_CLOSED), 0, STRINGS);
+        result("Esso", 44_000, 840, true, true, false, AlongRouteResult.OPEN_STATE_CLOSED), 0, STRINGS, false);
     assertEquals("44 km · +14 min · Closed · other side", far.details);
-    assertTrue(far.greyed);
+    assertTrue(far.farSide);
+    assertTrue(far.isGreyed());
 
     // No name or brand: the type.
-    final AlongRouteRows.Row untitled = AlongRouteRows.toRow(result("", 1_000), 0, STRINGS);
+    final AlongRouteRows.Row untitled = AlongRouteRows.toRow(result("", 1_000), 0, STRINGS, false);
     assertEquals("Gas Station", untitled.title);
   }
 
@@ -157,11 +164,68 @@ public final class AlongRouteRowsTest
   }
 
   @Test
-  public void toRowsUsesTheLivePosition()
+  public void passedRowsStayInPlaceGreyedAndAreNotBest()
   {
+    // The rows don't move under a finger while driving: a place just passed keeps its row, greyed.
     final List<AlongRouteRows.Row> rows =
         AlongRouteRows.toRows(List.of(result("A", 10_000), result("B", 50_000)), 20_000, STRINGS);
-    assertEquals(1, rows.size());
-    assertEquals("30 km · +2 min", rows.get(0).details);
+    assertEquals(2, rows.size());
+    assertTrue(rows.get(0).passed);
+    assertTrue(rows.get(0).isGreyed());
+    assertFalse(rows.get(0).best);
+    assertEquals("0 km · +2 min", rows.get(0).details);
+    assertFalse(rows.get(1).passed);
+    assertTrue(rows.get(1).best);
+    assertEquals("30 km · +2 min", rows.get(1).details);
+  }
+
+  @Test
+  public void allFarCarriagewayResultsAreCapped()
+  {
+    final List<AlongRouteResult> results = new ArrayList<>();
+    for (int i = 1; i <= 6; ++i)
+      results.add(scored("Far" + i, i * 10_000, 900 + i, true));
+    final List<AlongRouteResult> shown = AlongRouteRows.select(results, 0, AlongRouteRows.MAX_ROWS);
+    assertEquals(List.of("Far1", "Far2", "Far3"), titles(shown));
+    // None of them is reachable directly: no badge.
+    assertEquals(null, AlongRouteRows.pickBest(shown, 0));
+  }
+
+  @Test
+  public void bestIsNotClosedAtArrival()
+  {
+    final AlongRouteResult closed = result("Closed", 10_000, 60, true, false, true, AlongRouteResult.OPEN_STATE_CLOSED);
+    final AlongRouteResult open = result("Open", 30_000, 120, true, false, false, AlongRouteResult.OPEN_STATE_OPEN);
+    assertEquals(open, AlongRouteRows.pickBest(List.of(closed, open), 0));
+  }
+
+  @Test
+  public void refinedDetoursKeepTheRows()
+  {
+    final List<AlongRouteResult> shown =
+        List.of(result("A", 10_000, 300, false, false, false, 0), result("B", 20_000, 60, false, false, false, 0),
+                result("C", 30_000, 120, false, false, false, 0));
+    // The routed detours reorder the scores, the routing dropped B, and D is new: A and C keep their order, D waits
+    // for the next search.
+    final List<AlongRouteResult> refined =
+        List.of(result("C", 30_000, 100, true, false, false, 0), result("D", 15_000, 30, true, false, false, 0),
+                result("A", 10_000, 200, true, false, false, 0));
+    final List<AlongRouteResult> rows = AlongRouteRows.refine(shown, refined);
+    assertEquals(List.of("A", "C"), titles(rows));
+    assertTrue(rows.get(0).detourRefined);
+  }
+
+  @Test
+  public void locationUpdatesChangeOnlyTheText()
+  {
+    final List<AlongRouteResult> shown = List.of(result("A", 10_000), result("B", 50_000));
+    final List<AlongRouteRows.Row> before = AlongRouteRows.toRows(shown, 0, STRINGS);
+    final List<AlongRouteRows.Row> after = AlongRouteRows.toRows(shown, 5_000, STRINGS);
+    // The same rows: the adapter updates their text in place (stable ids, a payload), without rebinding the views.
+    assertTrue(AlongRouteRows.sameRows(before, after));
+    assertEquals(AlongRouteRows.stableId(before.get(0).result), AlongRouteRows.stableId(after.get(0).result));
+    assertFalse(AlongRouteRows.stableId(before.get(0).result) == AlongRouteRows.stableId(before.get(1).result));
+    assertEquals("5 km · +2 min", after.get(0).details);
+    assertFalse(AlongRouteRows.sameRows(before, AlongRouteRows.toRows(List.of(shown.get(1)), 0, STRINGS)));
   }
 }

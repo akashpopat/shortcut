@@ -12,13 +12,14 @@ import app.organicmaps.sdk.routing.RouteMarkData;
 import app.organicmaps.sdk.routing.RouteMarkType;
 import app.organicmaps.sdk.routing.RoutingController;
 import app.organicmaps.sdk.sound.TtsPlayer;
+import app.organicmaps.sdk.util.StringUtils;
 import app.organicmaps.sdk.util.concurrency.UiThread;
 import com.google.android.material.snackbar.Snackbar;
 import java.util.Locale;
 
 /**
- * "Stop added: Aral · Undo" after a stop is added from the search along the route, and the same line spoken by the
- * voice instructions.
+ * "Adding stop: Aral, in 42 km · Undo" after a stop is added from the search along the route, and the same line spoken
+ * by the voice instructions. "Adding": the route is still being rebuilt, and a failure toast may follow.
  */
 final class AlongRouteStopAdded
 {
@@ -27,17 +28,20 @@ final class AlongRouteStopAdded
   // The stop mark appears when the new route is ready. Undo waits for it this long.
   private static final long UNDO_RETRY_MILLIS = 500;
   private static final int UNDO_MAX_RETRIES = 30;
+  // Long enough to read it and reach Undo while driving (Snackbar.LENGTH_LONG is 2.75 s).
+  static final int UNDO_DURATION_MILLIS = 7000;
 
   private AlongRouteStopAdded() {}
 
-  static void show(@NonNull Activity activity, @NonNull String title, double lat, double lon)
+  static void show(@NonNull Activity activity, @NonNull String title, double lat, double lon, double distAheadM)
   {
     final View root = activity.findViewById(android.R.id.content);
-    final String message = activity.getString(R.string.along_route_stop_added, title);
-    Snackbar.make(root, message, Snackbar.LENGTH_LONG)
+    final String distance = StringUtils.nativeFormatDistance(distAheadM).toString(activity);
+    final String message = activity.getString(R.string.along_route_adding_stop, title, distance);
+    Snackbar.make(root, message, UNDO_DURATION_MILLIS)
         .setAction(R.string.along_route_undo, v -> undo(lat, lon, 0))
         .show();
-    speak(activity, title);
+    speak(activity, title, distance);
   }
 
   /** @return the intermediate index of the stop at the point, or -1. */
@@ -68,26 +72,27 @@ final class AlongRouteStopAdded
       UiThread.runLater(() -> undo(lat, lon, attempt + 1), UNDO_RETRY_MILLIS);
   }
 
-  private static void speak(@NonNull Context context, @NonNull String title)
+  private static void speak(@NonNull Context context, @NonNull String title, @NonNull String distance)
   {
     if (!TtsPlayer.isEnabled() || !TtsPlayer.isReady())
       return;
     final Locale voice = TtsPlayer.INSTANCE.getVoiceLocale();
     if (voice == null)
       return;
-    final String text = getString(context, voice, title);
+    final String text = getString(context, voice, title, distance);
     // Not in the language of the voice yet: say nothing rather than English with a foreign voice.
     if (!Locale.ENGLISH.getLanguage().equals(voice.getLanguage())
-        && text.equals(getString(context, Locale.ENGLISH, title)))
+        && text.equals(getString(context, Locale.ENGLISH, title, distance)))
       return;
     TtsPlayer.INSTANCE.speak(text);
   }
 
   @NonNull
-  private static String getString(@NonNull Context context, @Nullable Locale locale, @NonNull String title)
+  private static String getString(@NonNull Context context, @Nullable Locale locale, @NonNull String title,
+                                  @NonNull String distance)
   {
     final Configuration config = new Configuration(context.getResources().getConfiguration());
     config.setLocale(locale);
-    return context.createConfigurationContext(config).getString(R.string.along_route_stop_added, title);
+    return context.createConfigurationContext(config).getString(R.string.along_route_adding_stop, title, distance);
   }
 }

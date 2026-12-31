@@ -690,8 +690,13 @@
     <string name="along_route_empty">Nothing found ahead on the route</string>
     <string name="along_route_timed_out">The search took too long. Some places may be missing.</string>
     <string name="along_route_no_route">Search along the route works while navigating by car.</string>
-    <!-- %s is the name of the place. Also spoken by the voice instructions. -->
-    <string name="along_route_stop_added">Stop added: %s</string>
+    <!-- While the route through the new stop is built. %1$s is the name of the place, %2$s the distance to it,
+         e.g. "42 km". Also spoken by the voice instructions. -->
+    <string name="along_route_adding_stop">Adding stop: %1$s, in %2$s</string>
+    <!-- Motorway services on the other carriageway: reaching them means turning around. %d is the extra time in
+         minutes. -->
+    <string name="along_route_far_side_confirm">Other side of the motorway: about +%d min. Add it anyway?</string>
+    <string name="along_route_cancelled">The search was stopped.</string>
     <string name="along_route_undo">Undo</string>
     <string name="saved">Saved</string>
     <string name="dialog_error_storage_title">Storage access problem</string>

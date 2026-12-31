@@ -32,6 +32,7 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
 import com.google.android.material.button.MaterialButtonToggleGroup;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -53,8 +54,10 @@ public class AlongRouteSheet extends BottomSheetDialogFragment
   private AlongRouteGroup mGroup;
   private int mTab;
   private long mRequestId;
-  @Nullable
-  private AlongRouteSearch.Update mUpdate;
+  // The places shown, in their rows, for request mShownRequestId. Location updates change only their text.
+  @NonNull
+  private List<AlongRouteResult> mShown = new ArrayList<>();
+  private long mShownRequestId;
 
   private TextView mTitle;
   private View mProgress;
@@ -117,6 +120,8 @@ public class AlongRouteSheet extends BottomSheetDialogFragment
       if (sheet == null)
         return;
       final BottomSheetBehavior<FrameLayout> behavior = BottomSheetBehavior.from(sheet);
+      // At most half the screen, the rows scroll inside: the map and the car arrow stay visible above it.
+      behavior.setMaxHeight(getResources().getDisplayMetrics().heightPixels / 2);
       behavior.setSkipCollapsed(true);
       behavior.setState(BottomSheetBehavior.STATE_EXPANDED);
     });
@@ -191,6 +196,9 @@ public class AlongRouteSheet extends BottomSheetDialogFragment
     AlongRouteSearch.get().cancel(mRequestId);
     mRequestId = 0;
     super.onStop();
+    // Not shown again after a while in the background: the results would be stale. A rotation keeps it.
+    if (!requireActivity().isChangingConfigurations())
+      dismissAllowingStateLoss();
   }
 
   private void restartAutoClose()
@@ -208,7 +216,8 @@ public class AlongRouteSheet extends BottomSheetDialogFragment
   private void search()
   {
     mTitle.setText(mGroup.getLabel(mTab));
-    mUpdate = null;
+    mShown = new ArrayList<>();
+    mShownRequestId = 0;
     mAdapter.setRows(new ArrayList<>());
     mRequestId = AlongRouteSearch.get().search(mGroup.getCategory(mTab), this::onUpdate);
     if (mRequestId == 0)
@@ -230,15 +239,26 @@ public class AlongRouteSheet extends BottomSheetDialogFragment
       search();
       return;
     }
-    mUpdate = update;
-    // Estimated detours first, then routed ones in place.
+    // Estimated detours first, then the routed ones in the same rows.
+    if (update.requestId == mShownRequestId)
+      mShown = AlongRouteRows.refine(mShown, update.results);
+    else
+      mShown = AlongRouteRows.select(update.results, AlongRouteSearch.get().getDistanceAlongRoute(),
+                                     AlongRouteRows.MAX_ROWS);
+    mShownRequestId = update.requestId;
     UiUtils.showIf(update.refining, mProgress);
     renderRows();
     // New rows to read: the time without input starts again.
     restartAutoClose();
     if (update.refining)
       return;
-    if (update.status == AlongRouteSearch.STATUS_TIMED_OUT || update.status == AlongRouteSearch.STATUS_CANCELLED)
+    // Cancelled from outside, e.g. by another search: the rows so far stay, or a retry.
+    if (update.status == AlongRouteSearch.STATUS_CANCELLED)
+    {
+      if (mAdapter.getItemCount() == 0)
+        showMessage(R.string.along_route_cancelled, true);
+    }
+    else if (update.status == AlongRouteSearch.STATUS_TIMED_OUT)
       showMessage(R.string.along_route_timed_out, true);
     else if (mAdapter.getItemCount() == 0)
       showMessage(R.string.along_route_empty, true);
@@ -253,14 +273,35 @@ public class AlongRouteSheet extends BottomSheetDialogFragment
 
   private void renderRows()
   {
-    if (mUpdate == null || mStrings == null)
+    if (mStrings == null)
       return;
     final double userDistAlongM = AlongRouteSearch.get().getDistanceAlongRoute();
-    mAdapter.setRows(AlongRouteRows.toRows(mUpdate.results, userDistAlongM, mStrings));
+    mAdapter.setRows(AlongRouteRows.toRows(mShown, userDistAlongM, mStrings));
   }
 
   private void onRowClick(@NonNull AlongRouteRows.Row row)
   {
+    if (row.passed)
+      return;
+    restartAutoClose();
+    if (row.farSide)
+    {
+      // Reaching it means turning around at the next junction.
+      new MaterialAlertDialogBuilder(requireContext())
+          .setMessage(
+              getString(R.string.along_route_far_side_confirm, AlongRouteRows.detourMinutes(row.result.detourS)))
+          .setPositiveButton(R.string.placepage_add_stop, (dialog, which) -> addStop(row))
+          .setNegativeButton(R.string.cancel, null)
+          .show();
+      return;
+    }
+    addStop(row);
+  }
+
+  private void addStop(@NonNull AlongRouteRows.Row row)
+  {
+    if (!isAdded())
+      return;
     final AlongRouteResult r = row.result;
     final RoutingController routing = RoutingController.get();
     final Activity activity = requireActivity();
@@ -280,11 +321,14 @@ public class AlongRouteSheet extends BottomSheetDialogFragment
     routing.onStopAddedWhileNavigating();
     dismissAllowingStateLoss();
     if (!alreadyStop)
-      AlongRouteStopAdded.show(activity, row.title, r.lat, r.lon);
+      AlongRouteStopAdded.show(activity, row.title, r.lat, r.lon,
+                               Math.max(0, r.getDistanceAheadM(AlongRouteSearch.get().getDistanceAlongRoute())));
   }
 
   private void onRowLongClick(@NonNull AlongRouteRows.Row row)
   {
+    if (row.passed)
+      return;
     dismissAllowingStateLoss();
     if (row.result.featureId.isRealId())
       Framework.nativeShowFeature(row.result.featureId);
@@ -335,16 +379,35 @@ public class AlongRouteSheet extends BottomSheetDialogFragment
     }
   }
 
+  private static final Object PAYLOAD_TEXT = new Object();
+
+  // Rows have stable ids, and the same rows get only their text updated (a payload), so the row views stay: a tap or a
+  // long press in progress is not lost when a location update comes.
   private final class RowsAdapter extends RecyclerView.Adapter<RowHolder>
   {
     @NonNull
     private List<AlongRouteRows.Row> mRows = new ArrayList<>();
 
+    RowsAdapter()
+    {
+      setHasStableIds(true);
+    }
+
     @SuppressWarnings("NotifyDataSetChanged")
     void setRows(@NonNull List<AlongRouteRows.Row> rows)
     {
+      final boolean sameRows = AlongRouteRows.sameRows(mRows, rows);
       mRows = rows;
-      notifyDataSetChanged();
+      if (sameRows)
+        notifyItemRangeChanged(0, rows.size(), PAYLOAD_TEXT);
+      else
+        notifyDataSetChanged();
+    }
+
+    @Override
+    public long getItemId(int position)
+    {
+      return AlongRouteRows.stableId(mRows.get(position).result);
     }
 
     @NonNull
@@ -358,6 +421,15 @@ public class AlongRouteSheet extends BottomSheetDialogFragment
     public void onBindViewHolder(@NonNull RowHolder holder, int position)
     {
       holder.bind(mRows.get(position));
+    }
+
+    @Override
+    public void onBindViewHolder(@NonNull RowHolder holder, int position, @NonNull List<Object> payloads)
+    {
+      if (payloads.isEmpty())
+        holder.bind(mRows.get(position));
+      else
+        holder.updateText(mRows.get(position));
     }
 
     @Override
@@ -397,11 +469,18 @@ public class AlongRouteSheet extends BottomSheetDialogFragment
 
     void bind(@NonNull AlongRouteRows.Row row)
     {
-      mRow = row;
       mTitle.setText(row.title);
+      updateText(row);
+    }
+
+    // The same place: only what changes as the user drives.
+    void updateText(@NonNull AlongRouteRows.Row row)
+    {
+      mRow = row;
       mDetails.setText(row.details);
       UiUtils.showIf(row.best, mBest);
-      itemView.setAlpha(row.greyed ? GREYED_ALPHA : 1f);
+      itemView.setAlpha(row.isGreyed() ? GREYED_ALPHA : 1f);
+      itemView.setEnabled(!row.passed);
       itemView.setContentDescription(itemView.getContext().getString(R.string.placepage_add_stop) + ": " + row.title
                                      + ", " + row.details);
     }
