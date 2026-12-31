@@ -298,6 +298,9 @@ public:
   /// Switches to / keeps the current route instead of the offer |offerId|. \returns false if it is not pending.
   bool AcceptFasterRoute(uint64_t offerId);
   bool DeclineFasterRoute(uint64_t offerId);
+  /// A screen shows the offer |offerId| to the driver: only then is an unanswered offer a decline.
+  bool MarkFasterRouteOfferShown(uint64_t offerId);
+  /// The offer waiting for an answer, e.g. to show it again on a new screen; m_timeout is the time left.
   std::optional<routing::FasterRouteOffer> GetFasterRouteOffer() const;
   /// "Switch to faster routes automatically", saved in the settings. Off by default.
   void SetFasterRouteAutoAccept(bool autoAccept);

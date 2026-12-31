@@ -760,6 +760,12 @@ bool RoutingManager::DeclineFasterRoute(uint64_t offerId)
   return m_routingSession.DeclineFasterRoute(offerId);
 }
 
+bool RoutingManager::MarkFasterRouteOfferShown(uint64_t offerId)
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ("MarkFasterRouteOfferShown"));
+  return m_routingSession.MarkFasterRouteOfferShown(offerId);
+}
+
 std::optional<FasterRouteOffer> RoutingManager::GetFasterRouteOffer() const
 {
   CHECK_THREAD_CHECKER(m_threadChecker, ("GetFasterRouteOffer"));
