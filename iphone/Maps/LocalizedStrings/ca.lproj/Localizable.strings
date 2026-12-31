@@ -914,8 +914,8 @@
 "indoor_outside" = "Outside";
 "indoor_outside_hint" = "Hides the floor plan and shows the map outside.";
 "auto_appearance_alert_title" = "Nou estil de mode fosc";
-"auto_appearance_alert_message" = "L'estil de mapa fosc ha sigut revisat per a incrementar-ne el contrast i la brillantor.\n\nEls mapes foscos estaven abans desactivats per defecte. Canvieu-ho a Automàtic i CoMaps seguirà la configuració del vostre sistema operatiu.\n\nPodreu canviar açò després als Paràmetres.";
+"auto_appearance_alert_message" = "L'estil de mapa fosc ha sigut revisat per a incrementar-ne el contrast i la brillantor.\n\nEls mapes foscos estaven abans desactivats per defecte. Canvieu-ho a Automàtic i Shortcut seguirà la configuració del vostre sistema operatiu.\n\nPodreu canviar açò després als Paràmetres.";
 "auto_appearance_alert_confirm" = "Switch to Auto";
 "auto_appearance_alert_keep" = "Keep Current";
 "minimum_version_notice_title" = "Your iOS version will become unsupported";
-"minimum_version_notice_message" = "Una propera actualització de CoMaps requerirà iOS 18 o posterior.\n\nL'apliació continuarà funcionant, però haurer d'actualitzar l'iOS per a rebre noves actualitzacions.";
+"minimum_version_notice_message" = "Una propera actualització de Shortcut requerirà iOS 18 o posterior.\n\nL'apliació continuarà funcionant, però haurer d'actualitzar l'iOS per a rebre noves actualitzacions.";

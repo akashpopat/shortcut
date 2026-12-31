@@ -935,8 +935,8 @@
 "indoor_outside" = "Außerhalb";
 "indoor_outside_hint" = "Versteckt den Flurplan und zeigt die Outdoor-Karte an.";
 "auto_appearance_alert_title" = "Neuer Dunkler-Modus-Stil";
-"auto_appearance_alert_message" = "Der dunkle Modus wurde bearbeitet für erhöhten Kontrast und erhöhte Helligkeit.\n\nDunkle Karten sind stanardmäßig deaktiviert. Wechsel zu Auto und CoMaps wird deine Systemeinstellung übernehmen.\n\nDu kannst das in den Einstellungen ändern.";
+"auto_appearance_alert_message" = "Der dunkle Modus wurde bearbeitet für erhöhten Kontrast und erhöhte Helligkeit.\n\nDunkle Karten sind stanardmäßig deaktiviert. Wechsel zu Auto und Shortcut wird deine Systemeinstellung übernehmen.\n\nDu kannst das in den Einstellungen ändern.";
 "auto_appearance_alert_confirm" = "Wechsel zu Auto";
 "auto_appearance_alert_keep" = "Aktuelle beibehalten";
 "minimum_version_notice_title" = "Deine iOS-Version wird künftig nicht mehr unterstützt";
-"minimum_version_notice_message" = "Eine kommende CoMaps-Veröffentlichung benötigt iOS 18 oder höher.\n\nDie App wird weiter funktionieren, aber du musst iOS aktualisieren um neuere Versionen zu erhalten.";
+"minimum_version_notice_message" = "Eine kommende Shortcut-Veröffentlichung benötigt iOS 18 oder höher.\n\nDie App wird weiter funktionieren, aber du musst iOS aktualisieren um neuere Versionen zu erhalten.";

@@ -914,8 +914,8 @@
 "indoor_outside" = "Udendørs";
 "indoor_outside_hint" = "Skjuler etageplanen og viser kortet udenfor.";
 "auto_appearance_alert_title" = "Ny stil for mørk tilstand";
-"auto_appearance_alert_message" = "Den mørke kortstil er blevet tilpasset for at give større kontrast og lysstyrke.\n\nMørke kort var tidligere slået fra som standard. Skift til Auto og CoMaps vil følge din enheds systemindstilling.\n\nDu kan ændre dette senere under Indstillinger.";
+"auto_appearance_alert_message" = "Den mørke kortstil er blevet tilpasset for at give større kontrast og lysstyrke.\n\nMørke kort var tidligere slået fra som standard. Skift til Auto og Shortcut vil følge din enheds systemindstilling.\n\nDu kan ændre dette senere under Indstillinger.";
 "auto_appearance_alert_confirm" = "Skift til Auto";
 "auto_appearance_alert_keep" = "Behold nuværende stil";
 "minimum_version_notice_title" = "Din iOS-version understøttes snart ikke længere";
-"minimum_version_notice_message" = "En kommende CoMaps-version vil kræve iOS 18 eller nyere.\n\nAppen vil fortsat virke, men iOS skal opdateres for at modtage nye versioner.";
+"minimum_version_notice_message" = "En kommende Shortcut-version vil kræve iOS 18 eller nyere.\n\nAppen vil fortsat virke, men iOS skal opdateres for at modtage nye versioner.";

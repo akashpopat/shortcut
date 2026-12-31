@@ -915,8 +915,8 @@
 "indoor_outside" = "Exterior";
 "indoor_outside_hint" = "Oculta a planta baixa e mostra o mapa do exterior.";
 "auto_appearance_alert_title" = "Novo estilo de mapa escuro";
-"auto_appearance_alert_message" = "O estilo de mapa escuro foi reformulado para oferecer maior contraste e brilho.\n\nAnteriormente, os mapas escuros vinham desativados por padrão. Selecione a opção Automático para que o CoMaps siga a configuração do seu dispositivo.\n\nVocê pode alterar isso posteriormente nas Configurações.";
+"auto_appearance_alert_message" = "O estilo de mapa escuro foi reformulado para oferecer maior contraste e brilho.\n\nAnteriormente, os mapas escuros vinham desativados por padrão. Selecione a opção Automático para que o Shortcut siga a configuração do seu dispositivo.\n\nVocê pode alterar isso posteriormente nas Configurações.";
 "auto_appearance_alert_confirm" = "Mudar a Automático";
 "auto_appearance_alert_keep" = "Manter Atual";
 "minimum_version_notice_title" = "Sua versão do iOS deixará de ser compatível";
-"minimum_version_notice_message" = "Uma futura versão do CoMaps exigirá o iOS 18 ou posterior.\n\nO aplicativo continuará funcionando, mas você precisará atualizar o iOS para receber novas versões.";
+"minimum_version_notice_message" = "Uma futura versão do Shortcut exigirá o iOS 18 ou posterior.\n\nO aplicativo continuará funcionando, mas você precisará atualizar o iOS para receber novas versões.";

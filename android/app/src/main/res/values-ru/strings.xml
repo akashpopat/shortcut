@@ -1005,10 +1005,10 @@
     <string name="add_review">Добавить отзыв в %1$s</string>
     <string name="add_review_url_resolution_failed">Место не найдено в актуальных картах OpenStreetMap.</string>
     <string name="add_review_url_resolution_failed_dev">Место не найдено в DEV OpenStreetMap.</string>
-    <string name="crashed">CoMaps требуется перезапуск</string>
-    <string name="restart">Перезапустить CoMaps сейчас</string>
-    <string name="crash_explainer"><![CDATA[В приложении CoMaps произошла ошибка. Пожалуйста, рассмотрите возможность отправить отчёт об ошибках нашим разработчикам, это поможет нам исправить проблему. Все отчёты об ошибках содержат вашу текущую позицию и недавние поисковые запросы. Отправленный по электронной почте отчёт об ошибках будет обработан в соответствии с нашей <a href="https://www.comaps.app/privacy/">политикой конфиденциальности</a>.]]></string>
-    <string name="crash_enable_logging">Вы также можете включить запись логов, что предоставит больше информации в случае последующей ошибки. Логи остаются на вашем устройстве, пока вы не решите отправить его нам. Запись логов можно снова выключить в настройках CoMaps.</string>
+    <string name="crashed">Shortcut требуется перезапуск</string>
+    <string name="restart">Перезапустить Shortcut сейчас</string>
+    <string name="crash_explainer"><![CDATA[В приложении Shortcut произошла ошибка. Пожалуйста, рассмотрите возможность отправить отчёт об ошибках нашим разработчикам, это поможет нам исправить проблему. Все отчёты об ошибках содержат вашу текущую позицию и недавние поисковые запросы. Отправленный по электронной почте отчёт об ошибках будет обработан в соответствии с нашей <a href="https://www.comaps.app/privacy/">политикой конфиденциальности</a>.]]></string>
+    <string name="crash_enable_logging">Вы также можете включить запись логов, что предоставит больше информации в случае последующей ошибки. Логи остаются на вашем устройстве, пока вы не решите отправить его нам. Запись логов можно снова выключить в настройках Shortcut.</string>
     <string name="category_picnic">Пикник</string>
     <string name="category_shelter">Укрытие</string>
     <string name="route_preview_previous_turn">Предыдущий поворот</string>

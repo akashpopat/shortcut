@@ -895,7 +895,7 @@
     <string name="backup_interval_every_week">毎週</string>
     <string name="backup_interval_manual_only">オフ(手動のみ)</string>
     <string name="dialog_report_error_missing_folder">選択されたバックアップ先は利用できないか、書き込みができません。別の場所を選択してください。</string>
-    <string name="dialog_report_error_with_logs">エラーレポートをお送りください:\n - 「設定」から「高度な設定」を選択します\n - 「ログを有効化」を有効にします\n - 問題を再現させます\n - 「CoMapsについて」画面の「バグを報告」ボタンをタップし、メールまたはチャットで送信します\n - 「ログを有効化」を無効に戻します</string>
+    <string name="dialog_report_error_with_logs">エラーレポートをお送りください:\n - 「設定」から「高度な設定」を選択します\n - 「ログを有効化」を有効にします\n - 問題を再現させます\n - 「Shortcutについて」画面の「バグを報告」ボタンをタップし、メールまたはチャットで送信します\n - 「ログを有効化」を無効に戻します</string>
     <string name="closed_now">営業時間外</string>
     <string name="open_now">営業中</string>
     <string name="delete_track_dialog_title">%sを削除しますか?</string>
@@ -904,9 +904,9 @@
     <string name="location_privacy_info">アプリはOSの位置情報サービスから位置情報を受け取りますが、このサービスによって、お使いの端末の位置情報がGoogleや端末メーカーと共有される場合があります。これを避けるには、プライバシー保護を重視したAndroid OSを使用してください。</string>
     <string name="offline_explanation_text">そのエリアを表示あるいは移動するには、マップをダウンロードする必要があります。.\n訪れたいエリアのマップをダウンロードしてください。</string>
     <string name="pref_aa_support_summary_yes">アプリはGoogle Playからインストールされており、車内で利用できます。</string>
-    <string name="pref_aa_support_summary_no">このアプリはGoogle Playからインストールされていないため、車内で利用できません。詳細は「CoMapsについて」画面の「よくある質問」(FAQ)をご確認ください。</string>
+    <string name="pref_aa_support_summary_no">このアプリはGoogle Playからインストールされていないため、車内で利用できません。詳細は「Shortcutについて」画面の「よくある質問」(FAQ)をご確認ください。</string>
     <string name="pref_enable_auto_reroute_description">この機能を有効にすると、設定したルートから外れた際に、新しいルートが自動的に作成されます。</string>
     <string name="permission_read_navigation_description">次の曲がり角や現在通っている道路名など、リアルタイムのナビゲーション情報を読み取る</string>
-    <string name="crash_explainer"><![CDATA[CoMapsでエラーが発生しました。問題解決のため、開発チームへのバグ報告の送信をご検討ください。バグ報告には、現在地と最近の検索履歴が含まれます。メールでお送りいただいたログファイルは、当社の<a href="https://www.comaps.app/privacy/">プライバシーポリシー</a>に従って取り扱われます。]]></string>
-    <string name="crash_enable_logging">ログを有効化しておくと、次回クラッシュが発生した際により多くの情報を確認できるようになります。ログは、送信を選択するまでデバイス上に保存されます。有効化したログは、CoMapsの設定からいつでも無効にできます。</string>
+    <string name="crash_explainer"><![CDATA[Shortcutでエラーが発生しました。問題解決のため、開発チームへのバグ報告の送信をご検討ください。バグ報告には、現在地と最近の検索履歴が含まれます。メールでお送りいただいたログファイルは、当社の<a href="https://www.comaps.app/privacy/">プライバシーポリシー</a>に従って取り扱われます。]]></string>
+    <string name="crash_enable_logging">ログを有効化しておくと、次回クラッシュが発生した際により多くの情報を確認できるようになります。ログは、送信を選択するまでデバイス上に保存されます。有効化したログは、Shortcutの設定からいつでも無効にできます。</string>
 </resources>

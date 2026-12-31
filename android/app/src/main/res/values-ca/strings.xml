@@ -1011,7 +1011,7 @@
     <string name="crashed">Shortcut necessita reiniciar-se</string>
     <string name="restart">Reiniciar Shortcut ara</string>
     <string name="send_report">Enviar l\'informe d\'error</string>
-    <string name="crash_explainer"><![CDATA[S\'ha produït un error a CoMaps. Per resoldre el problema, ens ajudaria molt si poguessis enviar un informe d\'errors als nostres desenvolupadors. Tots els informes d\'errors contenen la teva ubicació actual i l\'historial de cerca recent. L\'informe enviat per correu electrònic es gestionarà d\'acord amb les nostres <a href="https://www.comaps.app/ca/privacy/">normes de privadesa</a>.]]></string>
-    <string name="crash_enable_logging">També pots activar el registre per tal que hi hagi més informació disponible la propera vegada que es produeixi un error. Els registres romandran al dispositiu fins que decideixis enviar-los. Pots tornar a desactivar el registre a la configuració de CoMaps.</string>
+    <string name="crash_explainer"><![CDATA[S\'ha produït un error a Shortcut. Per resoldre el problema, ens ajudaria molt si poguessis enviar un informe d\'errors als nostres desenvolupadors. Tots els informes d\'errors contenen la teva ubicació actual i l\'historial de cerca recent. L\'informe enviat per correu electrònic es gestionarà d\'acord amb les nostres <a href="https://www.comaps.app/ca/privacy/">normes de privadesa</a>.]]></string>
+    <string name="crash_enable_logging">També pots activar el registre per tal que hi hagi més informació disponible la propera vegada que es produeixi un error. Els registres romandran al dispositiu fins que decideixis enviar-los. Pots tornar a desactivar el registre a la configuració de Shortcut.</string>
     <string name="pref_indoor_mapping_title">Mostra habitacions d\'interior</string>
 </resources>

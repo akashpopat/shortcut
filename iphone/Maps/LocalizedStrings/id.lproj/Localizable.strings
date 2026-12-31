@@ -107,7 +107,7 @@
 "category_water" = "Air";
 /* Search category for RV facilities; any changes should be duplicated in categories.txt @category_rv! */
 "category_rv" = "Fasilitas Karavan";
-"share_bookmarks_email_body" = "Halo!\n\nYang tercantum adalah tempat yang kusimpan; mohon untuk membukanya di CoMaps. Jika Anda belum memasangnya, Anda dapat mengunduhnya di sini: https://www.comaps.app/download/\n\nSelamat menikmati perjalanan dengan CoMaps!";
+"share_bookmarks_email_body" = "Halo!\n\nYang tercantum adalah tempat yang kusimpan; mohon untuk membukanya di Shortcut. Jika Anda belum memasangnya, Anda dapat mengunduhnya di sini: https://github.com/akashpopat/shortcut\n\nSelamat menikmati perjalanan dengan Shortcut!";
 /* message title of loading file */
 "load_kmz_title" = "Memuat Favorit";
 /* Kmz file successful loading */
@@ -806,7 +806,7 @@
 /* Title for the "iCloud Is Disabled" alert. */
 "icloud_disabled_title" = "iCloud Dinonaktifkan";
 /* Message for the "iCloud is Disabled" alert. */
-"icloud_disabled_message" = "Mohon aktifkan iCloud untuk CoMaps di pengaturan Akun Apple Anda untuk menggunakan fitur ini.";
+"icloud_disabled_message" = "Mohon aktifkan iCloud untuk Shortcut di pengaturan Akun Apple Anda untuk menggunakan fitur ini.";
 /* Title for the "Enable iCloud Synchronization" alert's "Enable" action button. */
 "enable" = "Aktifkan";
 /* Title for the "Enable iCloud Synchronization" alert's "Backup" action button. */
@@ -901,20 +901,20 @@
 "custom_map_server_error_scheme" = "URL harus diawali dengan http:// atau https://";
 "stars_4" = "4 bintang";
 "stars_2" = "2 bintang";
-"custom_map_server_map_series" = "Versi CoMaps ini menggunakan seri peta %@.";
+"custom_map_server_map_series" = "Versi Shortcut ini menggunakan seri peta %@.";
 "not_set" = "Belum diatur";
 "custom_map_server" = "Server Peta Khusus";
 "stars_3" = "3 bintang";
 "stars_1" = "1 bintang";
-"custom_map_server_message" = "Ganti server unduhan peta bawaan yang digunakan untuk pengunduhan peta. Biarkan kosong untuk menggunakan server bawaan CoMaps.";
+"custom_map_server_message" = "Ganti server unduhan peta bawaan yang digunakan untuk pengunduhan peta. Biarkan kosong untuk menggunakan server bawaan Shortcut.";
 "category_picnic" = "Meja Piknik";
 "category_shelter" = "Tempat Berlindung";
 "indoor_floor" = "Floor %@";
 "indoor_outside" = "Outside";
 "indoor_outside_hint" = "Hides the floor plan and shows the map outside.";
 "auto_appearance_alert_title" = "New dark mode style";
-"auto_appearance_alert_message" = "The dark map style has been reworked for increased contrast and brightness.\n\nDark maps were previously disabled by default. Switch to Auto and CoMaps will follow your device's system setting.\n\nYou can change this later in Settings.";
+"auto_appearance_alert_message" = "The dark map style has been reworked for increased contrast and brightness.\n\nDark maps were previously disabled by default. Switch to Auto and Shortcut will follow your device's system setting.\n\nYou can change this later in Settings.";
 "auto_appearance_alert_confirm" = "Switch to Auto";
 "auto_appearance_alert_keep" = "Keep Current";
 "minimum_version_notice_title" = "Your iOS version will become unsupported";
-"minimum_version_notice_message" = "An upcoming CoMaps release will require iOS 18 or later.\n\nThe app will continue working, but you need to update iOS to receive new versions.";
+"minimum_version_notice_message" = "An upcoming Shortcut release will require iOS 18 or later.\n\nThe app will continue working, but you need to update iOS to receive new versions.";

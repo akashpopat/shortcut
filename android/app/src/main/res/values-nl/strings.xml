@@ -965,7 +965,7 @@
     <string name="prefs_group_route_summary">Eenheden, gesproken aanwijzingen, route-instellingen</string>
     <string name="prefs_group_privacy_summary">Zoekgeschiedenis</string>
     <string name="prefs_group_power_summary">Schermuitschakeling, mobiel internet</string>
-    <string name="permission_read_navigation_label">CoMaps-navigatiegegevens lezen</string>
+    <string name="permission_read_navigation_label">Shortcut-navigatiegegevens lezen</string>
     <string name="permission_read_navigation_description">lees live navigatie-informatie, zoals aankomende bochten of de naam van de weg waarop je je bevindt</string>
     <string name="prefs_group_map_appearance">Kaartuiterlijk</string>
     <string name="prefs_group_map_appearance_summary">Kaarttaal, labelgrootte, 2D/3D-gebouwen</string>
@@ -1006,7 +1006,7 @@
     <string name="crashed">Shortcut moet herstarten</string>
     <string name="restart">Shortcut nu herstarten</string>
     <string name="send_report">Foutrapport versturen</string>
-    <string name="crash_explainer"><![CDATA[Er is een fout opgetreden in CoMaps. Overweeg om een foutrapport te sturen naar onze ontwikkelaars om te helpen het probleem op te lossen. Alle foutrapporten bevatten je huidige locatie en recente zoekgeschiedenis. Je logbestand wordt volgens ons <a href="https://www.comaps.app/nl/privacy/">privacybeleid</a> behandeld.]]></string>
-    <string name="crash_enable_logging">Je kunt ook logboekregistratie inschakelen zodat er meer informatie beschikbaar is als zich weer een crash voordoet. Logboeken blijven op je apparaat tot je besluit om ze te versturen. Logboekregistratie kan weer uitgeschakeld worden in de instellingen van CoMaps.</string>
+    <string name="crash_explainer"><![CDATA[Er is een fout opgetreden in Shortcut. Overweeg om een foutrapport te sturen naar onze ontwikkelaars om te helpen het probleem op te lossen. Alle foutrapporten bevatten je huidige locatie en recente zoekgeschiedenis. Je logbestand wordt volgens ons <a href="https://www.comaps.app/nl/privacy/">privacybeleid</a> behandeld.]]></string>
+    <string name="crash_enable_logging">Je kunt ook logboekregistratie inschakelen zodat er meer informatie beschikbaar is als zich weer een crash voordoet. Logboeken blijven op je apparaat tot je besluit om ze te versturen. Logboekregistratie kan weer uitgeschakeld worden in de instellingen van Shortcut.</string>
     <string name="pref_indoor_mapping_title">Binnenruimtes weergeven</string>
 </resources>

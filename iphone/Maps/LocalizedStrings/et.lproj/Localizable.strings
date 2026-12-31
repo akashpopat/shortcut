@@ -914,8 +914,8 @@
 "indoor_outside" = "Väljaspool";
 "indoor_outside_hint" = "Peidab põrandaplaani ja kuvab kaardi väljaspool hoonet.";
 "auto_appearance_alert_title" = "Uus tumeda kujunduse variant";
-"auto_appearance_alert_message" = "Tumedas kujunduses kaardistiil on ümber töötatud, et suurendada kontrasti ja heledust.\n\nVarem olid tumedad kaardid vaikimisi välja lülitatud. Vali režiim „Auto“ ja CoMaps järgib sinu nutiseadme süsteemiseadistusi.\n\nSeda saad hiljem seadistustest muuta.";
+"auto_appearance_alert_message" = "Tumedas kujunduses kaardistiil on ümber töötatud, et suurendada kontrasti ja heledust.\n\nVarem olid tumedad kaardid vaikimisi välja lülitatud. Vali režiim „Auto“ ja Shortcut järgib sinu nutiseadme süsteemiseadistusi.\n\nSeda saad hiljem seadistustest muuta.";
 "auto_appearance_alert_confirm" = "Kasuta automaatset valikut";
 "auto_appearance_alert_keep" = "Säilita senine";
 "minimum_version_notice_title" = "Sinu iOS-i versiooni tugi lõppeb õige pea";
-"minimum_version_notice_message" = "CoMapsi järgmine versioon nõuab iOS-i versiooni 18 või uuemat.\n\nRakendus jätkab töötamist, kuid uute versioonide saamiseks pead iOS-i uuendama.";
+"minimum_version_notice_message" = "Shortcuti järgmine versioon nõuab iOS-i versiooni 18 või uuemat.\n\nRakendus jätkab töötamist, kuid uute versioonide saamiseks pead iOS-i uuendama.";

@@ -858,7 +858,7 @@
     <string name="backup_interval_every_week">Semanalmente</string>
     <string name="backup_interval_manual_only">Apagado (Solo manual)</string>
     <string name="panoramax">Imagen de Panoramax</string>
-    <string name="dialog_report_error_with_logs">Por favor, envíanos un informe de error:\n - Ve a Configuración y selecciona «Opciones avanzadas»\n .- «Activar registros»\n - En la pantalla «Acerca de CoMaps», pulsa el botón «Informar de un fallo» y envíalo por correo electrónico o chat\n - Desactiva los registros</string>
+    <string name="dialog_report_error_with_logs">Por favor, envíanos un informe de error:\n - Ve a Configuración y selecciona «Opciones avanzadas»\n .- «Activar registros»\n - En la pantalla «Acerca de Shortcut», pulsa el botón «Informar de un fallo» y envíalo por correo electrónico o chat\n - Desactiva los registros</string>
     <string name="open_now">Abierto ahora</string>
     <string name="closed_now">Cerrado ahora</string>
     <string name="at">a las %s</string>
