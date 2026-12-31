@@ -242,8 +242,9 @@ public class RoutingController
 
   private final RoutingLoadPointsListener mRoutingLoadPointsListener = success ->
   {
+    // Shortcut: a restored route keeps the order of the stops the user chose (#349).
     if (success)
-      prepare(getStartPoint(), getEndPoint());
+      prepareKeepingStopOrder(getStartPoint(), getEndPoint());
   };
 
   @VisibleForTesting
@@ -449,7 +450,8 @@ public class RoutingController
   {
     setState(State.NONE);
     setBuildState(BuildState.NONE);
-    prepare(getStartPoint(), getEndPoint());
+    // The same route with other options (or another router): the stops keep their order.
+    prepareKeepingStopOrder(getStartPoint(), getEndPoint());
   }
 
   public void prepare(@Nullable MapObject startPoint, @Nullable MapObject endPoint)
@@ -457,6 +459,17 @@ public class RoutingController
     Logger.d(TAG, "prepare (" + (endPoint == null ? "route)" : "p2p)"));
     initLastRouteType(startPoint, endPoint);
     prepare(startPoint, endPoint, mLastRouterType);
+  }
+
+  /**
+   * Like {@link #prepare(MapObject, MapObject)} for the start and finish of the current route points, but the
+   * intermediate stops keep their order instead of being sorted by distance from the start.
+   */
+  private void prepareKeepingStopOrder(@Nullable MapObject startPoint, @Nullable MapObject endPoint)
+  {
+    Logger.d(TAG, "prepareKeepingStopOrder");
+    initLastRouteType(startPoint, endPoint);
+    prepare(startPoint, endPoint, mLastRouterType, false /* reorderIntermediatePoints */);
   }
 
   private void initLastRouteType(@Nullable MapObject startPoint, @Nullable MapObject endPoint)
@@ -467,6 +480,12 @@ public class RoutingController
 
   public void prepare(final @Nullable MapObject startPoint, final @Nullable MapObject endPoint, Router routerType)
   {
+    prepare(startPoint, endPoint, routerType, true /* reorderIntermediatePoints */);
+  }
+
+  private void prepare(final @Nullable MapObject startPoint, final @Nullable MapObject endPoint, Router routerType,
+                       boolean reorderIntermediatePoints)
+  {
     cancel();
     mCachedRoutingInfo = null;
     mCachedRoutePlan = null;
@@ -476,7 +495,7 @@ public class RoutingController
     Router.set(mLastRouterType);
 
     if (startPoint != null || endPoint != null)
-      setPointsInternal(startPoint, endPoint);
+      setPointsInternal(startPoint, endPoint, reorderIntermediatePoints);
 
     startPlanning(startPoint, endPoint);
   }
