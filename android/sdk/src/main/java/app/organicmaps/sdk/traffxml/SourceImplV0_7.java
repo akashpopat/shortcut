@@ -41,7 +41,7 @@ public class SourceImplV0_7 extends SourceImpl
     IntentFilter traffFilter07 = new IntentFilter();
     traffFilter07.addAction(AndroidTransport.ACTION_TRAFF_PUSH);
 
-    this.context.registerReceiver(this, traffFilter07);
+    registerReceiver(traffFilter07);
 
     // Broadcast a poll intent to all TraFF 0.7-only receivers
     Intent outIntent = new Intent(AndroidTransport.ACTION_TRAFF_POLL);
@@ -82,11 +82,13 @@ public class SourceImplV0_7 extends SourceImpl
 
   /**
    * Unsubscribes from a traffic source we are subscribed to.
+   *
+   * <p>Unregisters the receiver; doing so again, or without having subscribed, does nothing.
    */
   @Override
   public void unsubscribe()
   {
-    this.context.unregisterReceiver(this);
+    unregisterReceiver();
   }
 
   /**

@@ -26,9 +26,8 @@ public:
   virtual ~AndroidTraffSourceV0_7() override;
 
   /**
-   * @brief Prepares the traffic source for unloading.
+   * @brief Prepares the traffic source for unloading: unregisters the broadcast receiver, if it is registered.
    */
-  // TODO do we need a close operation here?
   // TODO move this to the parent class and override it here?
   void Close();
 
@@ -54,7 +53,7 @@ public:
    * @brief Unsubscribes from a traffic service we are subscribed to.
    *
    * TraFF 0.7 does not support subscriptions. This implementation unregisters the broadcast
-   * receiver which was registered by `Subscribe()`.
+   * receiver which was registered by `Subscribe()`, if it is registered.
    */
   virtual void Unsubscribe() override;
 
@@ -84,8 +83,18 @@ protected:
    */
   AndroidTraffSourceV0_7(TraffSourceManager & manager);
 
+  /**
+   * @brief Whether `Subscribe()` registered the broadcast receiver and `Unsubscribe()` hasn't been called since.
+   *
+   * The base class keys off a subscription ID, which TraFF 0.7 doesn't have. Must be called with `m_mutex` held.
+   */
+  bool IsSubscribed() override { return m_subscribed; }
+
 private:
-  // TODO “subscription” (i.e. broadcast receiver) state
+  /**
+   * @brief Whether we are subscribed, see `IsSubscribed()`. Protected by `m_mutex`.
+   */
+  bool m_subscribed = false;
 
   /**
    * @brief The Java implementation class instance.
@@ -177,8 +186,21 @@ protected:
    */
   AndroidTraffSourceV0_8(TraffSourceManager & manager, std::string const & packageId);
 
+  /**
+   * @brief Whether `Subscribe()` registered the broadcast receiver and asked the source for a subscription, and
+   * `Unsubscribe()` hasn't been called since.
+   *
+   * The subscription ID is kept by the Java side (it arrives in a broadcast), so the base class, which keys off
+   * `m_subscriptionId`, would always see this source as unsubscribed and subscribe again on every change of the
+   * active MWMs. Must be called with `m_mutex` held.
+   */
+  bool IsSubscribed() override { return m_subscribed; }
+
 private:
-  // TODO subscription state
+  /**
+   * @brief Whether we are subscribed, see `IsSubscribed()`. Protected by `m_mutex`.
+   */
+  bool m_subscribed = false;
 
   /**
    * @brief The Java implementation class instance.

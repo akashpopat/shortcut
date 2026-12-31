@@ -39,10 +39,19 @@ public class SourceImplV0_8 extends SourceImpl
   /**
    * Subscribes to a traffic source.
    *
+   * <p>Registers the feed receiver, unless it is registered already, and asks the source for a subscription. The
+   * subscription ID arrives later, in the result of the ordered broadcast.
+   *
    * @param filterList The filter list in XML format
    */
   @Override
   public void subscribe(String filterList)
+  {
+    registerReceiver(createFeedFilter());
+    sendSubscribe(filterList);
+  }
+
+  private static IntentFilter createFeedFilter()
   {
     IntentFilter filter = new IntentFilter();
     filter.addAction(AndroidTransport.ACTION_TRAFF_PUSH);
@@ -57,9 +66,11 @@ public class SourceImplV0_8 extends SourceImpl
       // TODO revisit logging
       e.printStackTrace();
     }
+    return filter;
+  }
 
-    context.registerReceiver(this, filter);
-
+  private void sendSubscribe(String filterList)
+  {
     Bundle extras = new Bundle();
     extras.putString(AndroidTransport.EXTRA_PACKAGE, context.getPackageName());
     extras.putString(AndroidTransport.EXTRA_FILTER_LIST, filterList);
@@ -75,8 +86,15 @@ public class SourceImplV0_8 extends SourceImpl
   @Override
   public void changeSubscription(String filterList)
   {
+    final String id = subscriptionId;
+    if (id == null)
+    {
+      // The source hasn't confirmed a subscription (no answer yet, or it failed): ask again with the new filter.
+      subscribe(filterList);
+      return;
+    }
     Bundle extras = new Bundle();
-    extras.putString(AndroidTransport.EXTRA_SUBSCRIPTION_ID, subscriptionId);
+    extras.putString(AndroidTransport.EXTRA_SUBSCRIPTION_ID, id);
     extras.putString(AndroidTransport.EXTRA_FILTER_LIST, filterList);
     AndroidConsumer.sendTraffIntent(context, AndroidTransport.ACTION_TRAFF_SUBSCRIPTION_CHANGE, null, extras,
                                     packageName, Manifest.permission.ACCESS_COARSE_LOCATION, this);
@@ -84,16 +102,46 @@ public class SourceImplV0_8 extends SourceImpl
 
   /**
    * Unsubscribes from a traffic source we are subscribed to.
+   *
+   * <p>Unsubscribing without a subscription, or again, only makes sure the receiver is unregistered.
    */
   @Override
   public void unsubscribe()
   {
+    final String id = subscriptionId;
+    subscriptionId = null;
+    if (id != null)
+      sendUnsubscribe(id);
+    unregisterReceiver();
+  }
+
+  /**
+   * Keeps the subscription the source confirmed. Subscribing again before the source answered (see
+   * {@link #changeSubscription}) may get a second one: the older one is cancelled.
+   */
+  private void onSubscribed(String id)
+  {
+    final String old = subscriptionId;
+    subscriptionId = id;
+    if (old != null && !old.equals(id))
+      sendUnsubscribe(old);
+  }
+
+  private void sendUnsubscribe(String id)
+  {
     Bundle extras = new Bundle();
-    extras.putString(AndroidTransport.EXTRA_SUBSCRIPTION_ID, subscriptionId);
+    extras.putString(AndroidTransport.EXTRA_SUBSCRIPTION_ID, id);
     AndroidConsumer.sendTraffIntent(this.context, AndroidTransport.ACTION_TRAFF_UNSUBSCRIBE, null, extras, packageName,
                                     Manifest.permission.ACCESS_COARSE_LOCATION, this);
+  }
 
-    this.context.unregisterReceiver(this);
+  /**
+   * @return The subscription ID the source confirmed, null if there is none.
+   */
+  @Nullable
+  String getSubscriptionId()
+  {
+    return subscriptionId;
   }
 
   @Override
@@ -152,18 +200,25 @@ public class SourceImplV0_8 extends SourceImpl
         Logger.e(this.getClass().getSimpleName(), "subscription failed: no package name");
         return;
       }
+      else if (!isRegistered())
+      {
+        // Unsubscribed while the source was answering: don't keep a subscription nobody listens to.
+        Logger.d(this.getClass().getSimpleName(), "subscription " + subscriptionId + " arrived after unsubscribing");
+        sendUnsubscribe(subscriptionId);
+        return;
+      }
       else if (data == null)
       {
         Logger.w(this.getClass().getSimpleName(),
                  String.format("subscription to %s successful (ID: %s) but no content URI was supplied. "
                                    + "This is an issue with the source and may result in delayed message retrieval.",
                                packageName, subscriptionId));
-        this.subscriptionId = subscriptionId;
+        onSubscribed(subscriptionId);
         return;
       }
       Logger.d(this.getClass().getSimpleName(),
                "subscription to " + packageName + " successful, ID: " + subscriptionId);
-      this.subscriptionId = subscriptionId;
+      onSubscribed(subscriptionId);
       fetchMessages(context, Uri.parse(data));
     }
     else if (intent.getAction().equals(AndroidTransport.ACTION_TRAFF_SUBSCRIPTION_CHANGE))
@@ -209,6 +264,7 @@ public class SourceImplV0_8 extends SourceImpl
     }
     else if (intent.getAction().equals(AndroidTransport.ACTION_TRAFF_UNSUBSCRIBE))
     {
+      // unsubscribe() has already dropped our subscription ID: nothing to do unless it is still ours.
       String subscriptionId = getStringExtra(intent, AndroidTransport.EXTRA_SUBSCRIPTION_ID);
       if (subscriptionId != null && subscriptionId.equals(this.subscriptionId))
         this.subscriptionId = null;

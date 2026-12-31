@@ -2,6 +2,10 @@ package app.organicmaps.sdk.traffxml;
 
 import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.IntentFilter;
+import androidx.annotation.NonNull;
+import androidx.core.content.ContextCompat;
+import app.organicmaps.sdk.util.log.Logger;
 
 /**
  * Abstract superclass for TraFF source implementations.
@@ -26,6 +30,54 @@ public abstract class SourceImpl extends BroadcastReceiver
    * The native `TraffSourceManager` instance.
    */
   protected long nativeManager;
+
+  /**
+   * Whether this receiver is registered with {@link #context}. Guarded by {@code this}.
+   */
+  private boolean registered = false;
+
+  /**
+   * Registers this receiver for {@code filter}, unless it is registered already.
+   *
+   * <p>The receiver is exported: TraFF feeds come from other apps. Without the flag, registering throws a
+   * {@link SecurityException} on Android 14+ for apps that target it.
+   *
+   * <p>Called from the native traffic thread, or from the main thread when a source is added.
+   */
+  protected synchronized void registerReceiver(@NonNull IntentFilter filter)
+  {
+    if (registered)
+      return;
+    ContextCompat.registerReceiver(context, this, filter, ContextCompat.RECEIVER_EXPORTED);
+    registered = true;
+  }
+
+  /**
+   * Unregisters this receiver if it is registered. Calling it again, or before {@link #registerReceiver}, does
+   * nothing.
+   */
+  protected synchronized void unregisterReceiver()
+  {
+    if (!registered)
+      return;
+    registered = false;
+    try
+    {
+      context.unregisterReceiver(this);
+    }
+    catch (IllegalArgumentException e)
+    {
+      Logger.w(getClass().getSimpleName(), "Receiver was not registered", e);
+    }
+  }
+
+  /**
+   * @return Whether this receiver is registered.
+   */
+  public synchronized boolean isRegistered()
+  {
+    return registered;
+  }
 
   /**
    * Subscribes to a traffic source.
