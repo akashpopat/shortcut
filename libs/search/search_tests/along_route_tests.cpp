@@ -280,6 +280,8 @@ UNIT_TEST(AlongRoute_MergeDuplicates)
       make("Aire de Capellen", "Q8", 10350.0, 180.0, Side::Right),
       // Same brand on the other carriageway: another place.
       make("Q8", "Q8", 10100.0, 900.0, Side::Left, true /* far */),
+      // Same brand and side, but on the far carriageway (e.g. services reached only by turning around): another place.
+      make("Q8", "Q8", 10120.0, 950.0, Side::Right, true /* far */),
       // Same brand on the other side of an ordinary road: another place.
       make("Q8", "Q8", 10050.0, 300.0, Side::Left),
       // Same brand 2 km further: another place.
@@ -297,7 +299,32 @@ UNIT_TEST(AlongRoute_MergeDuplicates)
   for (auto const & r : rs)
     scores.push_back(r.m_score);
   // In score order; 200 and 180 merged into 150, 110 into 100.
-  TEST_EQUAL(scores, (std::vector<double>{100.0, 150.0, 250.0, 300.0, 400.0, 410.0, 900.0}), ());
+  TEST_EQUAL(scores, (std::vector<double>{100.0, 150.0, 250.0, 300.0, 400.0, 410.0, 900.0, 950.0}), ());
+}
+
+UNIT_TEST(AlongRoute_MergeDuplicatesKeepsDetails)
+{
+  // The area has the better score, the node the opening hours and the sockets.
+  Result area;
+  area.m_brand = "Ionity";
+  area.m_distAlongM = area.m_distAheadM = 5000.0;
+  area.m_score = 100.0;
+  area.m_type = 7;
+  Result node = area;
+  node.m_name = "Ionity Capellen";
+  node.m_openingHours = "24/7";
+  node.m_chargeSockets = "type2_combo|4|350";
+  node.m_type = 9;
+  node.m_score = 120.0;
+  std::vector<Result> rs = {node, area};
+
+  MergeDuplicates(rs);
+  TEST_EQUAL(rs.size(), 1, ());
+  TEST_EQUAL(rs[0].m_score, 100.0, ());
+  TEST_EQUAL(rs[0].m_type, 7, ());
+  TEST_EQUAL(rs[0].m_name, "Ionity Capellen", ());
+  TEST_EQUAL(rs[0].m_openingHours, "24/7", ());
+  TEST_EQUAL(rs[0].m_chargeSockets, "type2_combo|4|350", ());
 }
 
 UNIT_TEST(AlongRoute_ProjectTieGoesToTheEarlierPass)

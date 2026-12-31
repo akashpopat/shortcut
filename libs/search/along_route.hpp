@@ -283,8 +283,9 @@ void RankResults(std::vector<Result> & results, Params const & params, double fr
 
 // Merges results that are the same place: the same brand or name (e.g. a fuel station mapped as a
 // node and as an area, or a services area mapped twice), at most |maxGapM| apart along the route, on
-// the same side and carriageway. Keeps the best-scored one of each place; m_score must be set (see
-// RankResults). Results without a name and a brand are kept. Leaves the results in score order.
+// the same side and carriageway. Keeps the best-scored one of each place, with the details it lacks
+// (name, brand, opening hours, charge sockets, type) taken from the merged copies; m_score must be set
+// (see RankResults). Results without a name and a brand are kept. Leaves the results in score order.
 void MergeDuplicates(std::vector<Result> & results, double maxGapM = 250.0);
 
 // Recomputes scores, marks the best result, and orders for display: by distance ahead, with

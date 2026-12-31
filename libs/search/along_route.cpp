@@ -482,11 +482,26 @@ void MergeDuplicates(std::vector<Result> & results, double maxGapM)
   };
   std::vector<Result> kept;
   kept.reserve(results.size());
+  auto const fillIfEmpty = [](std::string & to, std::string & from)
+  {
+    if (to.empty())
+      to = std::move(from);
+  };
   for (auto & r : results)
   {
-    bool const duplicate = std::any_of(kept.begin(), kept.end(), [&](Result const & k) { return samePlace(k, r); });
-    if (!duplicate)
+    auto const it = std::find_if(kept.begin(), kept.end(), [&](Result const & k) { return samePlace(k, r); });
+    if (it == kept.end())
+    {
       kept.push_back(std::move(r));
+      continue;
+    }
+    // The node and the area of one place often carry different tags: keep what the kept copy lacks.
+    fillIfEmpty(it->m_name, r.m_name);
+    fillIfEmpty(it->m_brand, r.m_brand);
+    fillIfEmpty(it->m_openingHours, r.m_openingHours);
+    fillIfEmpty(it->m_chargeSockets, r.m_chargeSockets);
+    if (it->m_type == 0)
+      it->m_type = r.m_type;
   }
   results = std::move(kept);
 }
