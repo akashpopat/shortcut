@@ -3,6 +3,7 @@
 #include "routing/absent_regions_finder.hpp"
 #include "routing/async_router.hpp"
 #include "routing/checkpoints.hpp"
+#include "routing/faster_route.hpp"
 #include "routing/position_accumulator.hpp"
 #include "routing/route_step.hpp"
 #include "routing/router.hpp"
@@ -334,6 +335,42 @@ public:
   SpeedCameraManager & GetSpeedCamManager() { return m_speedCameraManager; }
   SpeedCameraManager const & GetSpeedCamManager() const { return m_speedCameraManager; }
 
+  /// \name Faster route offers (Shortcut, #362).
+  /// While the user follows a car route with live traffic, a traffic update may start a search for a faster route on
+  /// a second router (see faster_route.hpp for the policy). A faster route found is offered through the callback;
+  /// the driver accepts or declines it, or it times out and the current route stays.
+  ///@{
+  /// Sets the factory of the router which searches for faster routes, or nullptr for no searches (not a car route).
+  /// Drops the router made by the previous factory.
+  void SetFasterRouteRouterFactory(FasterRouteRouterFactory factory);
+  void SetFasterRouteCallback(FasterRouteCallback callback);
+  /// Switch to faster routes without asking. Off by default.
+  void SetFasterRouteAutoAccept(bool autoAccept);
+  bool GetFasterRouteAutoAccept() const { return m_fasterRouteAutoAccept; }
+  /// Switches to the offered faster route: no "Recalculating", the trip progress and the stops stay.
+  /// \returns false if |offerId| is not the offer pending, or it no longer applies (then it is withdrawn).
+  bool AcceptFasterRoute(uint64_t offerId);
+  /// Keeps the current route. \returns false if |offerId| is not the offer pending.
+  bool DeclineFasterRoute(uint64_t offerId);
+  /// The offer waiting for an answer, if any.
+  std::optional<FasterRouteOffer> GetFasterRouteOffer() const;
+  /// Ends the pending offer if its time is up. Called on every location update and by a timer.
+  void CheckFasterRouteOfferTimeout();
+  /// Cancels the search in progress and drops the router of the searches with its caches (maps changed, low memory).
+  /// The next search makes a new one.
+  void DropFasterRouteRouter();
+
+  /// The clock of the faster route policy (search interval, cool-downs, offer timeout).
+  void SetFasterRouteClockForTesting(std::function<std::chrono::steady_clock::time_point()> clock)
+  {
+    m_fasterRouteClock = std::move(clock);
+  }
+  uint32_t GetFasterRouteSearchCountForTesting() const { return m_fasterRouteSearchCount; }
+  /// The number of searches which ended (with or without a route) and were evaluated or dropped.
+  uint32_t GetFasterRouteResultCountForTesting() const { return m_fasterRouteResultCount; }
+  bool IsFasterRouteSearchInFlightForTesting() const { return m_fasterRouteRequest.has_value(); }
+  ///@}
+
   /// Returns the current route plan, if available
   std::optional<routing::RoutePlan> GetRoutePlan(std::string const & locale) const;
 
@@ -421,6 +458,25 @@ private:
   /// checkpoint before it if it is removed.
   size_t ToPendingCheckpointIdx(size_t idx) const;
 
+  // Faster route offers (#362).
+  struct FasterRouteRequest;
+  std::chrono::steady_clock::time_point FasterRouteNow() const;
+  /// Whether the session is in a state where a faster route may be searched for and offered: following a car route
+  /// with traffic, on the route, no stop edit or rebuild pending.
+  bool CanOfferFasterRoute() const;
+  /// Starts a search for a faster route if the policy allows it, or restarts the search in progress so that it uses
+  /// the traffic which just changed. Called after a traffic update has been applied to the route.
+  void MaybeSearchFasterRoute();
+  void OnFasterRouteFound(uint64_t requestId, std::shared_ptr<RoutesResult> const & result, RouterResultCode code);
+  /// Switches to the route of the pending offer. \returns false if the offer no longer applies.
+  bool SwitchToFasterRoute(FasterRouteEvent event);
+  /// Ends the pending offer with |event| and starts the hold which follows it.
+  void EndFasterRouteOffer(FasterRouteEvent event, std::chrono::steady_clock::duration hold);
+  /// Cancels the search in progress and withdraws the pending offer: the route or the state changed.
+  void CancelFasterRoute();
+  /// \returns true if the pending offer still applies to the followed route.
+  bool IsFasterRouteOfferValid() const;
+
 private:
   std::unique_ptr<AsyncRouter> m_router;
   std::shared_ptr<Route> m_route;
@@ -499,6 +555,43 @@ private:
   int m_routingRebuildCount = -1;         // -1 for the first rebuild called in BuildRoute().
   int m_routingRebuildAnnounceCount = 0;  // track TTS announcement state (ignore the first build)
   mutable double m_lastCompletionPercent = 0.0;
+
+  // Faster route offers (#362). GUI thread only.
+  struct FasterRouteRequest
+  {
+    uint64_t m_id = 0;
+    /// The followed route, the user's segment on it and the distance driven along it when the search started.
+    uint64_t m_routeId = 0;
+    size_t m_fromSegIdx = 0;
+    double m_passedDistanceM = 0.0;
+    size_t m_passedCheckpointIdx = 0;
+    /// m_trafficChangeCount when the search started: a later traffic change makes its result stale.
+    uint32_t m_trafficChangeCount = 0;
+  };
+  struct PendingFasterRoute
+  {
+    FasterRouteOffer m_offer;
+    FasterRouteRequest m_request;
+    std::shared_ptr<RoutesResult> m_result;
+    std::chrono::steady_clock::time_point m_deadline;
+  };
+  FasterRouteRouterFactory m_fasterRouteRouterFactory;
+  FasterRouteCallback m_fasterRouteCallback;
+  bool m_fasterRouteAutoAccept = false;
+  /// Made on the first search. Its router is made by |m_fasterRouteRouterFactory| when it is needed.
+  std::unique_ptr<AsyncRouter> m_fasterRouteRouter;
+  bool m_fasterRouteRouterIsSet = false;
+  std::optional<FasterRouteRequest> m_fasterRouteRequest;
+  std::optional<PendingFasterRoute> m_fasterRouteOffer;
+  uint64_t m_fasterRouteRequestCounter = 0;
+  uint64_t m_fasterRouteOfferCounter = 0;
+  std::chrono::steady_clock::time_point m_nextFasterRouteSearchTime;
+  std::chrono::steady_clock::time_point m_noFasterRouteOfferBefore;
+  std::function<std::chrono::steady_clock::time_point()> m_fasterRouteClock;
+  uint32_t m_fasterRouteSearchCount = 0;
+  uint32_t m_fasterRouteResultCount = 0;
+  /// Tasks posted to the GUI thread check that the session still exists.
+  std::shared_ptr<int> m_lifetime = std::make_shared<int>(0);
 
   DECLARE_THREAD_CHECKER(m_threadChecker);
 };

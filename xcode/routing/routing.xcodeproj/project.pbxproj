@@ -61,6 +61,8 @@
 		349D1CE01E3F589900A878FD /* restrictions_serialization.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 349D1CDE1E3F589900A878FD /* restrictions_serialization.cpp */; };
 		349D1CE11E3F589900A878FD /* restrictions_serialization.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 349D1CDF1E3F589900A878FD /* restrictions_serialization.hpp */; };
 		40576F781F7A788B000B593B /* fake_vertex.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 40576F771F7A788B000B593B /* fake_vertex.hpp */; };
+		5C3620001F00A36200000003 /* faster_route.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5C3620001F00A36200000001 /* faster_route.cpp */; };
+		5C3620001F00A36200000004 /* faster_route.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 5C3620001F00A36200000002 /* faster_route.hpp */; };
 		405F48DC1F6AD01C005BA81A /* routing_result.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 405F48DB1F6AD01C005BA81A /* routing_result.hpp */; };
 		405F48E91F75231E005BA81A /* fake_graph.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 405F48E81F75231E005BA81A /* fake_graph.hpp */; };
 		40655E741F8BA46B0065305E /* fake_feature_ids.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 40655E731F8BA46B0065305E /* fake_feature_ids.hpp */; };
@@ -357,6 +359,8 @@
 		34F558361DBF2A2600A4FC11 /* common-release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = "common-release.xcconfig"; path = "../common-release.xcconfig"; sourceTree = "<group>"; };
 		40576F751F791360000B593B /* fake_graph_test.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = fake_graph_test.cpp; sourceTree = "<group>"; };
 		40576F771F7A788B000B593B /* fake_vertex.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = fake_vertex.hpp; sourceTree = "<group>"; };
+		5C3620001F00A36200000001 /* faster_route.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = faster_route.cpp; sourceTree = "<group>"; };
+		5C3620001F00A36200000002 /* faster_route.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = faster_route.hpp; sourceTree = "<group>"; };
 		405F48DB1F6AD01C005BA81A /* routing_result.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = routing_result.hpp; sourceTree = "<group>"; };
 		405F48E81F75231E005BA81A /* fake_graph.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = fake_graph.hpp; sourceTree = "<group>"; };
 		40655E731F8BA46B0065305E /* fake_feature_ids.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = fake_feature_ids.hpp; sourceTree = "<group>"; };
@@ -785,6 +789,8 @@
 				405F48E81F75231E005BA81A /* fake_graph.hpp */,
 				D51A9C13242E379C00F750F8 /* fake_graph.cpp */,
 				40576F771F7A788B000B593B /* fake_vertex.hpp */,
+				5C3620001F00A36200000001 /* faster_route.cpp */,
+				5C3620001F00A36200000002 /* faster_route.hpp */,
 				674F9BBD1B0A580E00704FFA /* features_road_graph.hpp */,
 				674F9BBC1B0A580E00704FFA /* features_road_graph.cpp */,
 				560A273A233BB18900B20E8F /* following_info.hpp */,
@@ -1003,6 +1009,7 @@
 				0C5FEC6A1DDE193F0017688C /* road_index.hpp in Headers */,
 				674F9BCD1B0A580E00704FFA /* features_road_graph.hpp in Headers */,
 				40576F781F7A788B000B593B /* fake_vertex.hpp in Headers */,
+				5C3620001F00A36200000004 /* faster_route.hpp in Headers */,
 				670EE5741B664796001E8064 /* pedestrian_directions.hpp in Headers */,
 				44642D2D29CDA44700F8813A /* ruler_router.hpp in Headers */,
 				56CBED5522E9CE2600D51AF7 /* position_accumulator.hpp in Headers */,
@@ -1359,6 +1366,7 @@
 				6753441E1A3F644F00A0A8C3 /* turns.cpp in Sources */,
 				4065EA851F8260010094DEF3 /* transit_graph_loader.cpp in Sources */,
 				674F9BCC1B0A580E00704FFA /* features_road_graph.cpp in Sources */,
+				5C3620001F00A36200000003 /* faster_route.cpp in Sources */,
 				0C5FEC5E1DDE192A0017688C /* geometry.cpp in Sources */,
 				AC53BEF1282BE95B00E6DE59 /* turns_generator_utils.cpp in Sources */,
 				5610731C221ABF96008447B2 /* speed_camera_prohibition.cpp in Sources */,

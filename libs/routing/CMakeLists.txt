@@ -58,6 +58,8 @@ set(SRC
   fake_graph.cpp
   fake_graph.hpp
   fake_vertex.hpp
+  faster_route.cpp
+  faster_route.hpp
   features_road_graph.cpp
   features_road_graph.hpp
   following_info.hpp
