@@ -437,6 +437,10 @@ void SearchAPI::Search(SearchIntent & intent)
 
   intent.m_handle = m_engine.Search(intent.m_params);
   intent.m_isDelayed = false;
+  // The engine has its copy. Don't keep the route snapshot and the callbacks of AlongRouteSearch after the request:
+  // a search along the route is never delayed or repeated from here.
+  if (intent.m_params.m_mode == Mode::AlongRoute)
+    intent.m_params.m_alongRoute.reset();
 }
 
 void SearchAPI::SetViewportIfPossible(SearchParams & params)

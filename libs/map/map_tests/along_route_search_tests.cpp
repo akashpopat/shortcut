@@ -654,6 +654,23 @@ UNIT_CLASS_TEST(AlongRouteSearchTest, RouteChangedAndNoCarRoute)
   TEST_EQUAL(m_search->Search(MakeRequest(updates)), 0, ());
 }
 
+// SearchAPI doesn't keep the request (the route snapshot, the callbacks) after the search.
+UNIT_CLASS_TEST(AlongRouteSearchTest, RequestIsReleased)
+{
+  std::vector<AlongRouteSearch::Update> updates;
+  std::weak_ptr<sar::RouteSnapshot const> snapshot = m_source->m_snapshot;
+  m_search->Search(MakeRequest(updates));
+  // The route stays the same, the source keeps another copy of it.
+  m_source->m_snapshot = std::make_shared<sar::RouteSnapshot>(*m_source->m_snapshot);
+  TEST(m_gui.PumpUntil([&] { return HasFinal(updates); }), ());
+  TEST_EQUAL(updates.back().m_status, AlongRouteSearch::Status::Ok, ());
+  // The search thread drops its copy when it is done with the request.
+  auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+  while (!snapshot.expired() && std::chrono::steady_clock::now() < deadline)
+    m_gui.PumpFor(std::chrono::milliseconds(50));
+  TEST(snapshot.expired(), ());
+}
+
 UNIT_CLASS_TEST(AlongRouteSearchTest, Lifetime)
 {
   // Destroyed with results still to come: the queued GUI tasks do nothing.
