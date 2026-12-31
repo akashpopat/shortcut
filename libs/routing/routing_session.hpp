@@ -311,6 +311,11 @@ public:
   uint32_t GetTrafficChangeCountForTesting() const { return m_trafficChangeCount; }
   int GetRoutingRebuildCountForTesting() const { return m_routingRebuildCount; }
   SessionState GetStateForTesting() const { return m_state; }
+  /// A build which runs for longer is not restarted on a traffic update, 10 s by default.
+  void SetMaxBuildAgeForTrafficRestartForTesting(std::chrono::steady_clock::duration age)
+  {
+    m_maxBuildAgeForTrafficRestart = age;
+  }
 
   /**
    * @brief Sets whether live traffic is enabled. May be called from any thread.
@@ -364,7 +369,11 @@ private:
   /// Posts one OnTrafficChanged() for any number of traffic updates posted before it runs. GUI thread only.
   void ScheduleTrafficChanged();
 
-  /// Restarts the route build in progress with the same parameters, so it uses the current traffic.
+  /// Restarts the route build in progress with traffic, unless it runs for long already: then its route gets the
+  /// current traffic when it is ready.
+  void OnTrafficChangedDuringBuild();
+  /// Restarts the route build in progress with the same parameters (from the current position if it started at the
+  /// user's position), so it uses the current traffic.
   void RestartBuildOnTrafficUpdate();
   /// Called when the route build in progress is over, whatever the result.
   void OnBuildFinished();
@@ -388,6 +397,10 @@ private:
     /// Distance along the followed route to where the user is when the build starts: driven already, it is added
     /// to m_passedDistanceOnRouteMeters when the new route replaces the followed one.
     double m_passedDistanceM = 0.0;
+    /// Whether the build starts at the user's position: a restart starts at the current one.
+    bool m_fromUserPosition = false;
+    /// When the build was started, before any restart.
+    std::chrono::steady_clock::time_point m_firstStartTime;
   };
   /// \returns BuildRequest::m_passedDistanceM for a build which leaves the session in |routeRebuildingState|.
   double GetPassedDistanceForRebuild(SessionState routeRebuildingState) const;
@@ -423,6 +436,9 @@ private:
   std::optional<BuildRequest> m_lastBuildRequest;
   // Whether a route build is in progress: its callbacks have not been called yet.
   bool m_buildInFlight = false;
+  // Traffic changed during a build which is not restarted (see OnTrafficChangedDuringBuild()).
+  bool m_trafficChangedDuringBuild = false;
+  std::chrono::steady_clock::duration m_maxBuildAgeForTrafficRestart = std::chrono::seconds(10);
   // Set while a reroute around a closure is being built: the state to return to if it fails.
   std::optional<SessionState> m_stateBeforeTrafficReroute;
   // Consecutive failed reroutes around closures, and the time before which no new one is started.

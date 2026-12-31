@@ -113,7 +113,8 @@ void RoutingSession::RebuildRoute(m2::PointD const & startPoint, ReadyCallback c
   m_stateBeforeTrafficReroute.reset();
   ++m_routingRebuildCount;
   StartBuild(BuildRequest{startPoint, readyCallback, needMoreMapsCallback, removeRouteCallback, timeoutSec,
-                          routeRebuildingState, adjustToPrevRoute, GetPassedDistanceForRebuild(routeRebuildingState)});
+                          routeRebuildingState, adjustToPrevRoute, GetPassedDistanceForRebuild(routeRebuildingState),
+                          routeRebuildingState == SessionState::RouteRebuilding /* fromUserPosition */});
 }
 
 double RoutingSession::GetPassedDistanceForRebuild(SessionState routeRebuildingState) const
@@ -140,6 +141,8 @@ void RoutingSession::StartBuild(BuildRequest const & request)
   SetState(request.m_state);
   // Recorded with the callbacks as passed, before the wrapping below: a restart wraps them once again, never twice.
   m_lastBuildRequest = request;
+  if (m_lastBuildRequest->m_firstStartTime == std::chrono::steady_clock::time_point())
+    m_lastBuildRequest->m_firstStartTime = std::chrono::steady_clock::now();
   // Not the session state: it goes back to OnRoute when the user drives along the old route during a rebuild.
   m_buildInFlight = true;
 
@@ -286,6 +289,7 @@ void RoutingSession::CancelBuildAtFinish()
   m_lastBuildRequest.reset();
   m_stateBeforeTrafficReroute.reset();
   m_buildInFlight = false;
+  m_trafficChangedDuringBuild = false;
 }
 
 void RoutingSession::SetPendingCheckpointsFailedCallback(RemoveRouteCallback const & callback)
@@ -345,10 +349,36 @@ void RoutingSession::RemoveRoute()
   m_speedCameraManager.SetRoute(m_route);
 }
 
+void RoutingSession::OnTrafficChangedDuringBuild()
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ());
+  ASSERT(m_buildInFlight, ());
+  if (!m_lastBuildRequest)
+    return;
+
+  // A router without traffic (walking, cycling) builds the same route.
+  if (!m_router->IsTrafficAware())
+    return;
+
+  // Traffic updates come every minute while navigating: restarting a long build on each would never finish it.
+  // Let an older build finish, then apply the traffic to its route like to a followed one.
+  if (std::chrono::steady_clock::now() - m_lastBuildRequest->m_firstStartTime > m_maxBuildAgeForTrafficRestart)
+  {
+    m_trafficChangedDuringBuild = true;
+    return;
+  }
+  RestartBuildOnTrafficUpdate();
+}
+
 void RoutingSession::OnBuildFinished()
 {
   CHECK_THREAD_CHECKER(m_threadChecker, ());
   m_buildInFlight = false;
+  if (m_trafficChangedDuringBuild)
+  {
+    m_trafficChangedDuringBuild = false;
+    ScheduleTrafficChanged();
+  }
 }
 
 void RoutingSession::RestartBuildOnTrafficUpdate()
@@ -358,13 +388,18 @@ void RoutingSession::RestartBuildOnTrafficUpdate()
   if (!m_lastBuildRequest)
     return;
 
-  // Restart with the parameters the build was launched with: a reroute from the current position must not
-  // turn into a build from the start of the old route.
+  // Restart with the parameters the build was launched with: a reroute from the user's position must not
+  // turn into a build from the start of the old route. The user may have moved on since then.
   // Not a new rebuild: neither m_routingRebuildCount (the "Recalculating" prompt) nor a pending traffic reroute
   // (m_stateBeforeTrafficReroute) change.
   // Not ClearState(): starting a build cancels the one in progress, and ClearState() would also make the router
   // forget the route variant the user picked.
-  BuildRequest const request = *m_lastBuildRequest;
+  BuildRequest request = *m_lastBuildRequest;
+  if (request.m_fromUserPosition && m_userCurrentPositionValid)
+  {
+    request.m_startPoint = m_userCurrentPosition;
+    request.m_passedDistanceM = GetPassedDistanceForRebuild(SessionState::RouteRebuilding);
+  }
   StartBuild(request);
 }
 
@@ -384,7 +419,8 @@ void RoutingSession::RerouteAroundClosure()
   StartBuild(BuildRequest{startPoint, m_rebuildReadyCallback, nullptr /* needMoreMapsCallback */,
                           [this](RouterResultCode code) { OnTrafficRerouteFailed(code); }, RouterDelegate::kNoTimeout,
                           SessionState::RouteRebuilding, false /* adjustToPrevRoute */,
-                          navigating ? GetPassedDistanceForRebuild(SessionState::RouteRebuilding) : 0.0});
+                          navigating ? GetPassedDistanceForRebuild(SessionState::RouteRebuilding) : 0.0,
+                          navigating /* fromUserPosition */});
 }
 
 bool RoutingSession::OnTrafficRerouteFailed(RouterResultCode code)
@@ -453,7 +489,7 @@ void RoutingSession::OnTrafficChanged()
   // A closure on the old route must not start another reroute.
   if (m_buildInFlight)
   {
-    RestartBuildOnTrafficUpdate();
+    OnTrafficChangedDuringBuild();
     return;
   }
   // A failed build left the state behind: no route to update.
@@ -567,6 +603,7 @@ void RoutingSession::Reset()
   m_pendingCheckpoints.reset();
   m_lastBuildRequest.reset();
   m_buildInFlight = false;
+  m_trafficChangedDuringBuild = false;
 
   m_passedDistanceOnRouteMeters = 0.0;
   m_isFollowing = false;

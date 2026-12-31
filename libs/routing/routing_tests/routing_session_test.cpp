@@ -1724,13 +1724,15 @@ class RecordingRouter : public IRouter
 {
 public:
   RecordingRouter(chrono::milliseconds delay, size_t failFrom = numeric_limits<size_t>::max(),
-                  RouterResultCode failingCode = RouterResultCode::RouteNotFound)
+                  RouterResultCode failingCode = RouterResultCode::RouteNotFound, bool trafficAware = true)
     : m_delay(delay)
     , m_failFrom(failFrom)
     , m_failingCode(failingCode)
+    , m_trafficAware(trafficAware)
   {}
 
   string GetName() const override { return "recording"; }
+  bool IsTrafficAware() const override { return m_trafficAware; }
   void ClearState() override {}
   void SetGuides(GuidesTracks && /* guides */) override {}
 
@@ -1773,6 +1775,7 @@ private:
   chrono::milliseconds const m_delay;
   size_t const m_failFrom;
   RouterResultCode const m_failingCode;
+  bool const m_trafficAware;
   mutable mutex m_mutex;
   vector<m2::PointD> m_starts;
 };
@@ -1785,6 +1788,7 @@ public:
   explicit VariantRouter(chrono::milliseconds delay) : m_delay(delay) {}
 
   string GetName() const override { return "variant"; }
+  bool IsTrafficAware() const override { return true; }
   void ClearState() override
   {
     lock_guard<mutex> lock(m_mutex);
@@ -2013,7 +2017,8 @@ UNIT_CLASS_TEST(TrafficSessionTest, TestTrafficUpdatesForSeveralMwmsDuringRerout
   WaitForBuilds();
 
   auto const starts = recorder->GetStarts();
-  TEST_GREATER_OR_EQUAL(starts.size(), 2, (starts));
+  // The route, the reroute and its restart.
+  TEST_EQUAL(starts.size(), 3, (starts));
   TEST(AlmostEqualAbs(starts.front(), routeStart, 1e-9), (starts));
   for (size_t i = 1; i < starts.size(); ++i)
   {
@@ -2207,6 +2212,7 @@ UNIT_CLASS_TEST(TrafficSessionTest, TestDrivingOnOldRouteDuringTrafficReroute)
   auto router = make_unique<RecordingRouter>(chrono::milliseconds(500));
   auto const * recorder = router.get();
   Build(std::move(router));
+  RunOnGui([&]() { m_session->SetMaxBuildAgeForTrafficRestartForTesting(chrono::hours(1)); });
   DriveTo({0.001, 0.0015});
   int rebuildCountBefore = 0;
   RunOnGui([&]() { rebuildCountBefore = m_session->GetRoutingRebuildCountForTesting(); });
@@ -2216,7 +2222,7 @@ UNIT_CLASS_TEST(TrafficSessionTest, TestDrivingOnOldRouteDuringTrafficReroute)
   DriveTo({0.0017, 0.002});
   TEST_EQUAL(GetState(), SessionState::OnRoute, ());
 
-  // The closure is still reported: the reroute is restarted, not started again.
+  // The closure is still reported: the reroute is restarted (from where the user is now), not started again.
   m_session->OnTrafficInfoAdded(MakeInfo(m_mwmA, 2, traffic::SpeedGroup::TempBlock));
   RunOnGui([]() {});
   WaitForBuilds();
@@ -2228,6 +2234,50 @@ UNIT_CLASS_TEST(TrafficSessionTest, TestDrivingOnOldRouteDuringTrafficReroute)
   auto const starts = recorder->GetStarts();
   TEST_EQUAL(starts.size(), 3, (starts));
   TEST(AlmostEqualAbs(starts[1], mercator::FromLatLon(0.0015, 0.0), 1e-9), (starts));
+  TEST(AlmostEqualAbs(starts[2], mercator::FromLatLon(0.002, 0.0), 1e-9), (starts));
+}
+
+// S4 from the review of #370: a traffic update doesn't restart a build which doesn't use traffic.
+UNIT_CLASS_TEST(TrafficSessionTest, TestTrafficUpdateDoesntRestartBuildWithoutTraffic)
+{
+  auto router = make_unique<RecordingRouter>(chrono::milliseconds(300), numeric_limits<size_t>::max(),
+                                             RouterResultCode::RouteNotFound, false /* trafficAware */);
+  auto const * recorder = router.get();
+  Build(std::move(router));
+  RunOnGui([&]()
+  {
+    m_session->RebuildRoute(kTrafficRoute.front(), [](RoutesResult const &, RouterResultCode) {},
+                            nullptr /* needMoreMapsCallback */, nullptr /* removeRouteCallback */,
+                            RouterDelegate::kNoTimeout, SessionState::RouteRebuilding, false /* adjustToPrevRoute */);
+  });
+  m_session->OnTrafficInfoAdded(MakeInfo(m_mwmA, 1, traffic::SpeedGroup::G3));
+  RunOnGui([]() {});
+  WaitForBuilds();
+  TEST_EQUAL(recorder->GetStarts().size(), 2, ());
+}
+
+// S4 from the review of #370: a build which runs for long already is not restarted by a traffic update, which could
+// restart it forever. Its route gets the traffic when it is ready.
+UNIT_CLASS_TEST(TrafficSessionTest, TestTrafficUpdateDoesntRestartOldBuild)
+{
+  auto router = make_unique<RecordingRouter>(chrono::milliseconds(500));
+  auto const * recorder = router.get();
+  Build(std::move(router));
+  RunOnGui([&]()
+  {
+    m_session->SetMaxBuildAgeForTrafficRestartForTesting(chrono::milliseconds(100));
+    m_session->RebuildRoute(kTrafficRoute.front(), [](RoutesResult const &, RouterResultCode) {},
+                            nullptr /* needMoreMapsCallback */, nullptr /* removeRouteCallback */,
+                            RouterDelegate::kNoTimeout, SessionState::RouteRebuilding, false /* adjustToPrevRoute */);
+  });
+  this_thread::sleep_for(chrono::milliseconds(200));
+  m_session->OnTrafficInfoAdded(MakeInfo(m_mwmA, 1, traffic::SpeedGroup::G3));
+  RunOnGui([]() {});
+  WaitForBuilds();
+  RunOnGui([]() {});  // The traffic refresh posted when the build is over.
+  TEST_EQUAL(recorder->GetStarts().size(), 2, ());
+  RunOnGui([&]()
+  { TEST_ALMOST_EQUAL_ABS(m_session->GetRouteForTests()->GetTotalTimeSec(), 10.0 + 5.0 / 0.58, 1e-6, ()); });
 }
 
 }  // namespace routing_session_test

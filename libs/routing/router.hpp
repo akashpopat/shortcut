@@ -85,6 +85,9 @@ public:
   /// picks an alternative variant so subsequent adjustments and full rebuilds (off-route rebuilds)
   /// keep the selected variant rather than the original primary. Default: no-op.
   virtual void SwapAltRouteToActive() {}
+
+  /// \returns true if routes are built with live traffic, so a change of traffic data may change them.
+  virtual bool IsTrafficAware() const { return false; }
 };
 
 }  // namespace routing

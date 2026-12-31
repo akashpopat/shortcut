@@ -124,6 +124,7 @@ public:
                                    EdgeProj & proj) override;
 
   void SwapAltRouteToActive() override;
+  bool IsTrafficAware() const override { return m_trafficStash != nullptr; }
 
   bool GetBestOutgoingEdges(m2::PointD const & checkpoint, WorldGraph & graph, std::vector<Edge> & edges);
 

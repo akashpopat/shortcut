@@ -61,6 +61,8 @@ public:
   void ClearState();
   /// Interrupts the route calculation in progress: its callbacks are not called. Keeps the state of the router.
   void CancelCalculation();
+  /// Forwards to the underlying IRouter: false if there is none.
+  bool IsTrafficAware();
   /// Forward to the underlying IRouter. See IRouter::SwapAltRouteToActive.
   /// Refuses pending/running calculations and result IDs that do not match the cached adjustment state.
   bool SwapAltRouteToActive(uint64_t routesId);

@@ -221,6 +221,12 @@ void AsyncRouter::ClearState()
   ResetDelegate();
 }
 
+bool AsyncRouter::IsTrafficAware()
+{
+  unique_lock ul(m_guard);
+  return m_router && m_router->IsTrafficAware();
+}
+
 void AsyncRouter::CancelCalculation()
 {
   unique_lock ul(m_guard);
