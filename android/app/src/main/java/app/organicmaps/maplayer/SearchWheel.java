@@ -3,6 +3,7 @@ package app.organicmaps.maplayer;
 import android.animation.Animator;
 import android.animation.AnimatorInflater;
 import android.content.Context;
+import android.graphics.drawable.Drawable;
 import android.text.TextUtils;
 import android.util.DisplayMetrics;
 import android.view.View;
@@ -13,7 +14,9 @@ import androidx.annotation.IdRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
+import androidx.core.util.Consumer;
 import app.organicmaps.R;
+import app.organicmaps.routing.alongroute.AlongRouteGroup;
 import app.organicmaps.sdk.routing.RoutingController;
 import app.organicmaps.sdk.search.SearchEngine;
 import app.organicmaps.sdk.util.concurrency.UiThread;
@@ -35,6 +38,15 @@ public class SearchWheel implements View.OnClickListener
   @NonNull
   private final View.OnClickListener mOnSearchCanceledListener;
   private final MapButtonsViewModel mMapButtonsViewModel;
+  @NonNull
+  private final Consumer<AlongRouteGroup> mOnAlongRouteSearchListener;
+  // The buttons search along the route while navigating by car (#359).
+  private boolean mAlongRoute;
+  // The look of the buttons for the viewport search, to restore it.
+  @Nullable
+  private Drawable[] mDefaultImages;
+  @Nullable
+  private CharSequence[] mDefaultDescriptions;
 
   private static final long CLOSE_DELAY_MILLIS = 5000L;
   private final Runnable mCloseRunnable = new Runnable() {
@@ -83,13 +95,52 @@ public class SearchWheel implements View.OnClickListener
     }
   }
 
+  /**
+   * The buttons while navigating by car: search along the route. They take the places of the SearchOption buttons:
+   * fuel and charging, rest areas and toilets, food, parking, and more (the normal search, where ATM is).
+   */
+  private enum AlongRouteOption
+  {
+    FUEL(SearchOption.FUEL, R.drawable.ic_routing_fuel_on, AlongRouteGroup.FUEL),
+    REST(SearchOption.PARKING, R.drawable.ic_along_route_rest, AlongRouteGroup.REST),
+    FOOD(SearchOption.EAT, R.drawable.ic_routing_eat_on, AlongRouteGroup.FOOD),
+    PARKING(SearchOption.FOOD, R.drawable.ic_routing_parking_on, AlongRouteGroup.PARKING),
+    MORE(SearchOption.ATM, R.drawable.ic_along_route_more, null);
+
+    @NonNull
+    private final SearchOption mSlot;
+    @DrawableRes
+    private final int mDrawable;
+    // Null for "more".
+    @Nullable
+    private final AlongRouteGroup mGroup;
+
+    AlongRouteOption(@NonNull SearchOption slot, @DrawableRes int drawable, @Nullable AlongRouteGroup group)
+    {
+      mSlot = slot;
+      mDrawable = drawable;
+      mGroup = group;
+    }
+
+    @NonNull
+    static AlongRouteOption fromSlot(@NonNull SearchOption slot)
+    {
+      for (AlongRouteOption option : values())
+        if (option.mSlot == slot)
+          return option;
+      throw new IllegalArgumentException("No along-route search for " + slot);
+    }
+  }
+
   public SearchWheel(View frame, @NonNull View.OnClickListener onSearchPressedListener,
-                     @NonNull View.OnClickListener onSearchCanceledListener, MapButtonsViewModel mapButtonsViewModel)
+                     @NonNull View.OnClickListener onSearchCanceledListener, MapButtonsViewModel mapButtonsViewModel,
+                     @NonNull Consumer<AlongRouteGroup> onAlongRouteSearchListener)
   {
     mFrame = frame;
     mMapButtonsViewModel = mapButtonsViewModel;
     mOnSearchPressedListener = onSearchPressedListener;
     mOnSearchCanceledListener = onSearchCanceledListener;
+    mOnAlongRouteSearchListener = onAlongRouteSearchListener;
     mTouchInterceptor = mFrame.findViewById(R.id.touch_interceptor);
     if (mTouchInterceptor != null)
       mTouchInterceptor.setOnClickListener(this);
@@ -121,9 +172,43 @@ public class SearchWheel implements View.OnClickListener
         mSearchLayout.setPivotY(mSearchLayout.getMeasuredHeight() / 2f);
       });
     }
-    for (SearchOption searchOption : SearchOption.values())
-      mFrame.findViewById(searchOption.mResId).setOnClickListener(this);
+    final SearchOption[] options = SearchOption.values();
+    mDefaultImages = new Drawable[options.length];
+    mDefaultDescriptions = new CharSequence[options.length];
+    for (int i = 0; i < options.length; ++i)
+    {
+      final ImageView button = mFrame.findViewById(options[i].mResId);
+      button.setOnClickListener(this);
+      mDefaultImages[i] = button.getDrawable();
+      mDefaultDescriptions[i] = button.getContentDescription();
+    }
     return true;
+  }
+
+  /** Shows the along-route buttons while navigating by car, the viewport search buttons otherwise. */
+  private void updateButtons()
+  {
+    final boolean alongRoute = RoutingController.get().isVehicleNavigation();
+    if (alongRoute == mAlongRoute || !initSearchLayout() || mDefaultImages == null || mDefaultDescriptions == null)
+      return;
+    mAlongRoute = alongRoute;
+    final SearchOption[] options = SearchOption.values();
+    for (int i = 0; i < options.length; ++i)
+    {
+      final ImageView button = mFrame.findViewById(options[i].mResId);
+      if (alongRoute)
+      {
+        final AlongRouteOption option = AlongRouteOption.fromSlot(options[i]);
+        button.setImageResource(option.mDrawable);
+        button.setContentDescription(button.getContext().getString(
+            option.mGroup != null ? option.mGroup.description : R.string.placepage_more_button));
+      }
+      else
+      {
+        button.setImageDrawable(mDefaultImages[i]);
+        button.setContentDescription(mDefaultDescriptions[i]);
+      }
+    }
   }
 
   public void show(boolean show)
@@ -169,6 +254,7 @@ public class SearchWheel implements View.OnClickListener
       else
       {
         animRes = R.animator.show_zoom_in_alpha;
+        updateButtons();
         UiUtils.show(mSearchLayout);
       }
       mIsExpanded = !mIsExpanded;
@@ -228,7 +314,12 @@ public class SearchWheel implements View.OnClickListener
       toggleSearchLayout();
     else if (id == R.id.search_fuel || id == R.id.search_parking || id == R.id.search_eat || id == R.id.search_food
              || id == R.id.search_atm)
-      startSearch(SearchOption.fromResId(id));
+    {
+      if (mAlongRoute && RoutingController.get().isVehicleNavigation())
+        startAlongRouteSearch(AlongRouteOption.fromSlot(SearchOption.fromResId(id)));
+      else
+        startSearch(SearchOption.fromResId(id));
+    }
   }
 
   private void onSearchButtonClick(View v)
@@ -264,6 +355,18 @@ public class SearchWheel implements View.OnClickListener
     mOnSearchPressedListener.onClick(mSearchButton);
     mIsExpanded = false;
     refreshSearchVisibility();
+  }
+
+  private void startAlongRouteSearch(@NonNull AlongRouteOption option)
+  {
+    if (option.mGroup == null)
+    {
+      // More: the normal search, with all the categories.
+      showSearchInParent();
+      return;
+    }
+    toggleSearchLayout();
+    mOnAlongRouteSearchListener.accept(option.mGroup);
   }
 
   private void startSearch(SearchOption searchOption)

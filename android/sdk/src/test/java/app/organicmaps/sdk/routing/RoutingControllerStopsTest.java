@@ -1,6 +1,7 @@
 package app.organicmaps.sdk.routing;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
@@ -128,5 +129,33 @@ public final class RoutingControllerStopsTest
     assertEquals(1, stops.mRemoved.size());
     assertSame(info, stops.mRemoved.get(0));
     assertEquals(List.of("refreshNavigation", "removedStop"), container.mEvents);
+  }
+
+  // Search along the route adds a stop through the core and undoes it by index (#359).
+  @Test
+  public void undoingAStopFromSearchAlongTheRouteKeepsNavigating()
+  {
+    final FakeNavigationStops stops = new FakeNavigationStops();
+    final RecordingContainer container = new RecordingContainer();
+    final RoutingController controller = navigatingController(stops, container);
+
+    controller.onStopAddedWhileNavigating();
+    assertTrue(controller.removeStopWhileNavigating(3));
+
+    assertTrue(controller.isNavigating());
+    assertEquals(1, stops.mRemoved.size());
+    assertEquals(RouteMarkType.Intermediate, stops.mRemoved.get(0).mMarkType);
+    assertEquals(3, stops.mRemoved.get(0).mIntermediateIndex);
+    assertEquals(List.of("refreshNavigation", "addedStop", "refreshNavigation", "removedStop"), container.mEvents);
+  }
+
+  @Test
+  public void noUndoWhenNotNavigating()
+  {
+    final FakeNavigationStops stops = new FakeNavigationStops();
+    final RoutingController controller = new RoutingController(stops);
+
+    assertFalse(controller.removeStopWhileNavigating(0));
+    assertTrue(stops.mRemoved.isEmpty());
   }
 }

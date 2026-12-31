@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A result of a search along the route. Tap: add as a stop. Long press: the place page. -->
+<LinearLayout
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:app="http://schemas.android.com/apk/res-auto"
+  xmlns:tools="http://schemas.android.com/tools"
+  android:layout_width="match_parent"
+  android:layout_height="wrap_content"
+  android:background="?selectableItemBackground"
+  android:gravity="center_vertical"
+  android:minHeight="72dp"
+  android:orientation="horizontal"
+  android:paddingVertical="@dimen/margin_half"
+  android:paddingStart="@dimen/margin_base"
+  android:paddingEnd="@dimen/margin_half">
+
+  <LinearLayout
+    android:layout_width="0dp"
+    android:layout_height="wrap_content"
+    android:layout_weight="1"
+    android:orientation="vertical">
+
+    <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:gravity="center_vertical"
+      android:orientation="horizontal">
+
+      <com.google.android.material.textview.MaterialTextView
+        android:id="@+id/along_route_item_title"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textAppearance="?textAppearanceHeadline6"
+        tools:text="Aral" />
+
+      <com.google.android.material.textview.MaterialTextView
+        android:id="@+id/along_route_item_best"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/margin_half"
+        android:background="@drawable/along_route_best_badge"
+        android:maxLines="1"
+        android:paddingHorizontal="@dimen/margin_half"
+        android:paddingVertical="2dp"
+        android:text="@string/along_route_best"
+        android:textColor="?colorOnSecondary"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:visibility="gone"
+        tools:visibility="visible" />
+    </LinearLayout>
+
+    <com.google.android.material.textview.MaterialTextView
+      android:id="@+id/along_route_item_details"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="2dp"
+      android:ellipsize="end"
+      android:maxLines="2"
+      android:textAppearance="?textAppearanceSubtitle1"
+      android:textColor="?android:textColorSecondary"
+      tools:text="42 km · +3 min · 24/7" />
+  </LinearLayout>
+
+  <com.google.android.material.imageview.ShapeableImageView
+    android:id="@+id/along_route_item_add"
+    android:layout_width="48dp"
+    android:layout_height="48dp"
+    android:layout_marginStart="@dimen/margin_half"
+    android:importantForAccessibility="no"
+    android:padding="10dp"
+    app:srcCompat="@drawable/ic_plus"
+    app:tint="?colorSecondary" />
+</LinearLayout>

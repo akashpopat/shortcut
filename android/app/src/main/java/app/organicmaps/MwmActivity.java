@@ -84,6 +84,8 @@ import app.organicmaps.routing.RoutingErrorDialogFragment;
 import app.organicmaps.routing.RoutingPlanFragment;
 import app.organicmaps.routing.RoutingPlanInplaceController;
 import app.organicmaps.routing.StopEditMessages;
+import app.organicmaps.routing.alongroute.AlongRouteGroup;
+import app.organicmaps.routing.alongroute.AlongRouteSheet;
 import app.organicmaps.sdk.ChoosePositionMode;
 import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.Map;
@@ -926,6 +928,14 @@ public class MwmActivity extends BaseMwmFragmentActivity
   public void onSearchCanceled()
   {
     closeSearchToolbar(true, true);
+  }
+
+  @Override
+  public void onAlongRouteSearch(@NonNull AlongRouteGroup group)
+  {
+    // The viewport search results of an earlier category search would cover the map.
+    closeSearchToolbar(true, true);
+    AlongRouteSheet.show(getSupportFragmentManager(), group);
   }
 
   @Override

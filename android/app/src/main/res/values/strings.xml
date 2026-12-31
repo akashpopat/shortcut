@@ -674,6 +674,25 @@
     <string name="navigation_remove_stop_failed">Couldn\'t remove the stop. The route wasn\'t changed.</string>
     <!-- Toast when a stop is added or removed during navigation while the previous change is still applied -->
     <string name="navigation_stop_edit_busy">The route is still being updated. Try again in a moment.</string>
+    <!-- Shortcut: search along the route while navigating (#359). -->
+    <string name="along_route_fuel_and_charging">Gas and charging along the route</string>
+    <string name="along_route_rest_and_toilets">Rest areas and toilets along the route</string>
+    <string name="along_route_food">Food along the route</string>
+    <string name="along_route_parking">Parking along the route</string>
+    <!-- The extra time to stop at a place and get back on the route, in minutes. -->
+    <string name="along_route_detour">+%d min</string>
+    <!-- The same, estimated until the detour is routed. -->
+    <string name="along_route_detour_estimate">~+%d min</string>
+    <!-- Motorway services on the other side of the motorway: reachable only by turning around. -->
+    <string name="along_route_other_carriageway">other side</string>
+    <!-- A badge on the result with the best trade-off between detour and distance. -->
+    <string name="along_route_best">Best</string>
+    <string name="along_route_empty">Nothing found ahead on the route</string>
+    <string name="along_route_timed_out">The search took too long. Some places may be missing.</string>
+    <string name="along_route_no_route">Search along the route works while navigating by car.</string>
+    <!-- %s is the name of the place. Also spoken by the voice instructions. -->
+    <string name="along_route_stop_added">Stop added: %s</string>
+    <string name="along_route_undo">Undo</string>
     <string name="saved">Saved</string>
     <string name="dialog_error_storage_title">Storage access problem</string>
     <string name="dialog_error_storage_message">External storage is not accessible. The SD card may have been removed, damaged, or the file system is read-only. Please, check your SD card or contact us at https://github.com/akashpopat/shortcut/issues</string>

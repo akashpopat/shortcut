@@ -30,6 +30,7 @@ import app.organicmaps.MwmActivity;
 import app.organicmaps.R;
 import app.organicmaps.leftbutton.LeftButton;
 import app.organicmaps.leftbutton.LeftToggleButton;
+import app.organicmaps.routing.alongroute.AlongRouteGroup;
 import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.downloader.MapManager;
 import app.organicmaps.sdk.downloader.UpdateInfo;
@@ -46,9 +47,9 @@ import app.organicmaps.util.WindowInsetUtils;
 import app.organicmaps.widget.menu.MyPositionButton;
 import app.organicmaps.widget.placepage.PlacePageViewModel;
 import com.google.android.material.badge.BadgeDrawable;
-import com.google.android.material.button.MaterialButton;
 import com.google.android.material.badge.BadgeUtils;
 import com.google.android.material.badge.ExperimentalBadgeUtils;
+import com.google.android.material.button.MaterialButton;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.google.android.material.shape.CornerFamily;
 import com.google.android.material.shape.RelativeCornerSize;
@@ -181,7 +182,9 @@ public class MapButtonsController extends Fragment
     mSearchWheel = new SearchWheel(mFrame,
                                    (v)
                                        -> mMapButtonClickListener.onMapButtonClick(MapButtons.search),
-                                   (v) -> mMapButtonClickListener.onSearchCanceled(), mMapButtonsViewModel);
+                                   (v)
+                                       -> mMapButtonClickListener.onSearchCanceled(),
+                                   mMapButtonsViewModel, (group) -> mMapButtonClickListener.onAlongRouteSearch(group));
 
     // Get the maximum height the buttons can occupy
     mFrame.addOnLayoutChangeListener(new MapButtonsController.ContentViewLayoutChangeListener(mFrame));
@@ -769,6 +772,9 @@ public class MapButtonsController extends Fragment
     void onMapButtonClick(MapButtons button);
 
     void onSearchCanceled();
+
+    /** A search along the route from the in-drive search buttons, while navigating by car. */
+    void onAlongRouteSearch(@NonNull AlongRouteGroup group);
   }
 
   private class ContentViewLayoutChangeListener implements View.OnLayoutChangeListener

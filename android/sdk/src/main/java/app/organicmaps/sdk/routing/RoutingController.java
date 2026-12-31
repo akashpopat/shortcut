@@ -122,6 +122,8 @@ public class RoutingController
   @Nullable
   private RouteMarkType mWaitingPoiPickType = null;
   private int mLastBuildProgress;
+  // Stop edits while navigating that failed or were refused because another one was building.
+  private int mStopEditFailureCount;
   private Router mLastRouterType;
 
   private boolean mHasContainerSavedState;
@@ -377,6 +379,7 @@ public class RoutingController
     }));
     Framework.nativeSetRoutingLoadPointsListener(mRoutingLoadPointsListener);
     Framework.nativeSetStopEditFailedListener((isAdd, resultCode) -> UiThread.run(() -> {
+      ++mStopEditFailureCount;
       if (mContainer != null)
         mContainer.onStopEditFailed(isAdd, resultCode);
     }));
@@ -537,6 +540,44 @@ public class RoutingController
     if (mContainer != null)
       mContainer.onAddedStop();
     resetToPlanningStateIfNavigating();
+  }
+
+  /**
+   * A stop was added while navigating by search along the route: refreshes the panel as {@link #addStop} does.
+   */
+  public void onStopAddedWhileNavigating()
+  {
+    if (mContainer == null)
+      return;
+    mContainer.refreshNavigationController();
+    mContainer.onAddedStop();
+  }
+
+  /**
+   * The number of stop edits while navigating that failed so far. A failure the core reports while handling an edit
+   * (another edit is still building) comes before the edit call returns, so comparing this before and after the call
+   * tells whether the edit was refused.
+   */
+  public int getStopEditFailureCount()
+  {
+    return mStopEditFailureCount;
+  }
+
+  /**
+   * Removes the intermediate stop |intermediateIndex| without leaving navigation, e.g. to undo adding it.
+   * @return false if not navigating or the route can't be changed while navigating now.
+   */
+  public boolean removeStopWhileNavigating(int intermediateIndex)
+  {
+    if (!isNavigating()
+        || !mNavigationStops.remove(new RoutePointInfo(RouteMarkType.Intermediate.ordinal(), intermediateIndex)))
+      return false;
+    if (mContainer != null)
+    {
+      mContainer.refreshNavigationController();
+      mContainer.onRemovedStop();
+    }
+    return true;
   }
 
   public void removeStop(@NonNull MapObject mapObject)

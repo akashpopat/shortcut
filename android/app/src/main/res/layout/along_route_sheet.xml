@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shortcut: results of a search along the route while navigating (#359). Large rows, no text input. -->
+<LinearLayout
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:app="http://schemas.android.com/apk/res-auto"
+  xmlns:tools="http://schemas.android.com/tools"
+  android:layout_width="match_parent"
+  android:layout_height="wrap_content"
+  android:orientation="vertical"
+  android:paddingBottom="@dimen/margin_half">
+
+  <include layout="@layout/bottom_sheet_handle" />
+
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="@dimen/margin_base"
+    android:paddingEnd="@dimen/margin_quarter">
+
+    <com.google.android.material.textview.MaterialTextView
+      android:id="@+id/along_route_title"
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_weight="1"
+      android:ellipsize="end"
+      android:maxLines="1"
+      android:textAppearance="?textAppearanceHeadline6"
+      tools:text="Gas" />
+
+    <ProgressBar
+      android:id="@+id/along_route_progress"
+      style="?android:attr/progressBarStyleSmall"
+      android:layout_width="24dp"
+      android:layout_height="24dp"
+      android:layout_marginEnd="@dimen/margin_half"
+      android:visibility="gone"
+      tools:visibility="visible" />
+
+    <com.google.android.material.button.MaterialButton
+      android:id="@+id/along_route_close"
+      style="@style/Widget.MaterialComponents.Button.TextButton"
+      android:layout_width="56dp"
+      android:layout_height="56dp"
+      android:contentDescription="@string/close"
+      android:insetTop="0dp"
+      android:insetBottom="0dp"
+      android:padding="0dp"
+      app:icon="@drawable/ic_close"
+      app:iconGravity="textStart"
+      app:iconPadding="0dp"
+      app:iconSize="28dp"
+      app:iconTint="?iconTint" />
+  </LinearLayout>
+
+  <com.google.android.material.button.MaterialButtonToggleGroup
+    android:id="@+id/along_route_tabs"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginHorizontal="@dimen/margin_base"
+    android:layout_marginBottom="@dimen/margin_half"
+    android:visibility="gone"
+    app:selectionRequired="true"
+    app:singleSelection="true"
+    tools:visibility="visible">
+
+    <com.google.android.material.button.MaterialButton
+      android:id="@+id/along_route_tab_first"
+      style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+      android:layout_width="0dp"
+      android:layout_height="56dp"
+      android:layout_weight="1"
+      android:letterSpacing="0"
+      android:textAllCaps="false"
+      android:textSize="16sp"
+      tools:text="Gas" />
+
+    <com.google.android.material.button.MaterialButton
+      android:id="@+id/along_route_tab_second"
+      style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+      android:layout_width="0dp"
+      android:layout_height="56dp"
+      android:layout_weight="1"
+      android:letterSpacing="0"
+      android:textAllCaps="false"
+      android:textSize="16sp"
+      tools:text="Charging Station" />
+  </com.google.android.material.button.MaterialButtonToggleGroup>
+
+  <LinearLayout
+    android:id="@+id/along_route_message_frame"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:minHeight="72dp"
+    android:orientation="horizontal"
+    android:paddingHorizontal="@dimen/margin_base"
+    android:visibility="gone"
+    tools:visibility="visible">
+
+    <com.google.android.material.textview.MaterialTextView
+      android:id="@+id/along_route_message"
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_weight="1"
+      android:textAppearance="?textAppearanceSubtitle1"
+      tools:text="Nothing found ahead on the route" />
+
+    <com.google.android.material.button.MaterialButton
+      android:id="@+id/along_route_retry"
+      style="@style/Widget.MaterialComponents.Button.TextButton"
+      android:layout_width="wrap_content"
+      android:layout_height="56dp"
+      android:text="@string/try_again"
+      android:textAllCaps="false"
+      android:textSize="16sp"
+      android:visibility="gone"
+      tools:visibility="visible" />
+  </LinearLayout>
+
+  <androidx.recyclerview.widget.RecyclerView
+    android:id="@+id/along_route_list"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:overScrollMode="never"
+    tools:itemCount="6"
+    tools:listitem="@layout/along_route_item" />
+</LinearLayout>
