@@ -892,6 +892,15 @@ UNIT_TEST(TimeZone_OfMwm)
   // Mountain time in the south, Pacific time in the north.
   checkMainZone("US_Idaho_North", -7 * 3600, -6 * 3600, true);
   TEST_EQUAL(GetMwmTimeZones("US_Idaho_North")->m_other[0]->GetUtcOffset(winter), -8 * 3600, ());
+
+  // The waters of a neighbour across the sea are not a zone of a region (#355): the UK waters of the Strait of
+  // Dover, the French waters around the Channel Islands and the waters of the Channel Islands.
+  checkMainZone("France_Nord-Pas-de-Calais_Pas-de-Calais", 3600, 7200, false);
+  checkMainZone("Belgium_West Flanders", 3600, 7200, false);
+  checkMainZone("France_Lower Normandy_Manche", 3600, 7200, false);
+  checkMainZone("France_Brittany_Cotes-dArmor", 3600, 7200, false);
+  checkMainZone("Jersey", 0, 3600, false);
+  checkMainZone("Guernsey", 0, 3600, false);
 }
 
 /// @return Access to a road with "access:conditional = no @ (|openingHours|)" in the region |mwmName| at |utc|.
@@ -1086,6 +1095,12 @@ UNIT_TEST(TimeZone_OfMwmSmallZones)
   TEST(hasZone("Australia_New South Wales", 12 * 3600), ());         // Norfolk Island.
   TEST(hasZone("US_Alabama_Montgomery", -5 * 3600), ());             // Phenix City, EST.
   TEST(hasZone("Canada_Nunavut_South", -5 * 3600), ());              // Coral Harbour, EST.
+  // Islands: small without their waters.
+  TEST(hasZone("US_Alaska", -10 * 3600), ());                           // Adak, HST.
+  TEST(hasZone("Chile_North", -5 * 3600), ());                          // Easter Island, summer time.
+  TEST(hasZone("New Zealand South_Canterbury", 13 * 3600 + 2700), ());  // Chatham Islands, summer time.
+  TEST(hasZone("French Polynesia", -9 * 3600), ());                     // Gambier Islands.
+  TEST(hasZone("Canada_Quebek_Southeast_Rimouski", -4 * 3600), ());     // Magdalen Islands, AST.
 }
 
 // Planning a trip abroad (#329): the device keeps the time of home, the road is in another region with

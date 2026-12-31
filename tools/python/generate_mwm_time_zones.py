@@ -6,12 +6,20 @@ Inputs:
   * "timezones-now" GeoJSON of https://github.com/evansiroky/timezone-boundary-builder, release
     BOUNDARIES_RELEASE (combined-now.json from timezones-now.geojson.zip): land areas of time zones
     built from OpenStreetMap data, where zones that keep the same time from now on are merged.
-    Licence: ODbL.
+    Licence: ODbL. The areas include territorial waters.
+  * Land polygons of Natural Earth (public domain), ne_10m_land.geojson and
+    ne_10m_minor_islands.geojson of https://github.com/nvkelso/natural-earth-vector, version
+    LAND_VERSION.
   * The IANA time zone database (public domain) of the system, version TZDATA_VERSION: the last
     line of a TZif file is the POSIX TZ string with the current rules of the zone.
 
-For every region the script intersects its border with the areas of time zones and writes the zones
-ordered by the area they cover. Zones which cover less than MIN_SHARE of the region are dropped:
+For every region the script intersects its border with land and with the areas of time zones and
+writes the zones ordered by the land area they cover. Borders of regions reach into the sea and the
+areas of zones include territorial waters, so without land a region gets the zone of the waters of a
+neighbour across the sea: the UK waters of the Strait of Dover made Europe/London a zone of
+Pas-de-Calais and West Flanders. No roads are there, but a device in that zone would use its own time
+for all roads of the region (see RoadAccess::GetTimeZone()). A region without land in the land
+polygons (a small island) is measured by its whole border. Zones which cover less than MIN_SHARE of the region are dropped:
 borders of regions are not exact. At most MAX_ZONES zones are written. Inhabited small zones listed
 in EXTRA_ZONES are written in addition, whatever their area, so the router finds the zone of the
 device among the zones of the region for people who live there (see RoadAccess::GetTimeZone()).
@@ -23,11 +31,13 @@ differ, the region is left out of the table and the router uses the zone of the 
 before roads got time zones. Dropping only a wrong small zone would give its residents the time of
 the main zone.
 
-Usage (takes about 20 minutes):
+Usage (takes a few minutes; land and zone areas are cached in shares_cache.json):
   curl -LO https://github.com/evansiroky/timezone-boundary-builder/releases/download/2026f/timezones-now.geojson.zip
   unzip timezones-now.geojson.zip
-  uv run --with shapely tools/python/generate_mwm_time_zones.py \\
-      data/borders combined-now.json libs/routing/mwm_time_zones.inc [shares_cache.json]
+  NE=https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson
+  curl -LO $NE/ne_10m_land.geojson -LO $NE/ne_10m_minor_islands.geojson
+  uv run --with shapely tools/python/generate_mwm_time_zones.py data/borders combined-now.json \\
+      ne_10m_land.geojson ne_10m_minor_islands.geojson libs/routing/mwm_time_zones.inc [shares_cache.json]
 """
 
 import datetime
@@ -46,6 +56,10 @@ import zoneinfo
 # Pinned versions of the inputs. Update them deliberately together with the generated file.
 TZDATA_VERSION = "2026f"
 BOUNDARIES_RELEASE = "2026f"
+LAND_VERSION = "5.1.2"
+# Size of the cells the land polygons are cut into, in degrees: intersecting a region with a whole
+# continent is slow.
+LAND_CELL_DEG = 2.0
 
 MIN_SHARE = 0.01
 MAX_ZONES = 3
@@ -62,11 +76,18 @@ MAIN_ZONE_OVERRIDES = {
     "Abkhazia": "Europe/Moscow",  # UTC+3 is used in the region, UTC+4 is the time of Georgia.
     # The border of the region covers more of Morocco around Melilla than Melilla itself.
     "Spain_Melilla": "Europe/Madrid",
+    # Most people live in the Gilbert Islands with Tarawa (UTC+12), the Line Islands have more land.
+    "Kiribati": "Pacific/Fiji",
+    # Chuuk and Yap (UTC+10) have more people than Pohnpei and Kosrae, which have more land.
+    "Federated States of Micronesia": "Australia/Brisbane",
+    # Midway (UTC-11) and Wake Island (UTC+12) have people and roads, Navassa Island (UTC-5) has neither.
+    "US_United States Minor Outlying Islands": "Pacific/Pago_Pago",
 }
 
 
 # Inhabited parts of regions with their own time which are too small for MIN_SHARE or don't fit into
-# MAX_ZONES. Each is checked in the source data (the zone of the source data is in the comment).
+# MAX_ZONES. Each is checked in the source data (the zone of the source data and its share of the land
+# of the region are in the comment). Mostly islands: their land is small, without their waters.
 EXTRA_ZONES = {
     "Australia_New South Wales": [
         "Australia/Broken_Hill",  # Broken Hill and the far west, ACST/ACDT (Australia/Adelaide, 0.9%).
@@ -75,8 +96,18 @@ EXTRA_ZONES = {
     ],
     # Phenix City and around keep Eastern time (America/New_York, 0.8%).
     "US_Alabama_Montgomery": ["America/New_York"],
-    # Southampton Island (Coral Harbour) keeps EST all year (America/Lima, 5.2%, the 4th zone).
+    # Southampton Island (Coral Harbour) keeps EST all year (America/Lima, 3.4%, the 4th zone).
     "Canada_Nunavut_South": ["America/Coral_Harbour"],
+    # The Aleutian Islands west of 169.5 W (Adak, Atka), Hawaii-Aleutian time (America/Adak, 0.4%).
+    "US_Alaska": ["America/Adak"],
+    # Easter Island, UTC-6/-5 (Pacific/Easter, 0.06%).
+    "Chile_North": ["Pacific/Easter"],
+    # The Chatham Islands, UTC+12:45/+13:45 (Pacific/Chatham, 0.9%).
+    "New Zealand South_Canterbury": ["Pacific/Chatham"],
+    # The Gambier Islands (Mangareva), UTC-9 (Pacific/Gambier, 1.0% - just below MIN_SHARE).
+    "French Polynesia": ["Pacific/Gambier"],
+    # The Magdalen Islands keep Atlantic time (America/Halifax, 0.7%).
+    "Canada_Quebek_Southeast_Rimouski": ["America/Halifax"],
 }
 
 
@@ -174,9 +205,35 @@ def area(geometry):
     return total
 
 
-def calc_shares(borders_dir, tz_geojson):
+def read_land(land_geojsons):
+    """@return Land polygons cut into cells of LAND_CELL_DEG degrees, and their STRtree."""
+    from shapely import clip_by_rect, make_valid
+    from shapely.geometry import shape
+    from shapely.strtree import STRtree
+
+    cells = []
+    for path in land_geojsons:
+        with open(path) as f:
+            features = json.load(f)["features"]
+        for feature in features:
+            land = make_valid(shape(feature["geometry"]))
+            min_x, min_y, max_x, max_y = land.bounds
+            x = math.floor(min_x / LAND_CELL_DEG) * LAND_CELL_DEG
+            while x < max_x:
+                y = math.floor(min_y / LAND_CELL_DEG) * LAND_CELL_DEG
+                while y < max_y:
+                    cell = clip_by_rect(land, x, y, x + LAND_CELL_DEG, y + LAND_CELL_DEG)
+                    if not cell.is_empty:
+                        cells.append(cell)
+                    y += LAND_CELL_DEG
+                x += LAND_CELL_DEG
+    return cells, STRtree(cells)
+
+
+def calc_shares(borders_dir, tz_geojson, land_geojsons):
     from shapely import make_valid
     from shapely.geometry import shape
+    from shapely.ops import unary_union
     from shapely.strtree import STRtree
 
     with open(tz_geojson) as f:
@@ -184,10 +241,17 @@ def calc_shares(borders_dir, tz_geojson):
     tzids = [f["properties"]["tzid"] for f in features]
     geometries = [make_valid(shape(f["geometry"])) for f in features]
     tree = STRtree(geometries)
+    land_cells, land_tree = read_land(land_geojsons)
 
     shares = {}
     for path in sorted(glob.glob(os.path.join(borders_dir, "*.poly"))):
         region = read_poly(path)
+        land = [land_cells[i] for i in land_tree.query(region)]
+        region_land = region.intersection(unary_union(land)) if land else None
+        if region_land is not None and area(region_land) > 0:
+            region = region_land
+        else:
+            print("No land in", os.path.basename(path), "- its whole border is measured", file=sys.stderr)
         areas = {}
         for i in tree.query(region):
             a = area(region.intersection(geometries[i]))
@@ -218,8 +282,8 @@ def borders_revision(borders_dir):
 
 
 def main():
-    borders_dir, tz_geojson, out_path = sys.argv[1:4]
-    cache_path = sys.argv[4] if len(sys.argv) > 4 else None
+    borders_dir, tz_geojson, land_geojson, islands_geojson, out_path = sys.argv[1:6]
+    cache_path = sys.argv[6] if len(sys.argv) > 6 else None
 
     version = tzdata_version(tzdata_dir())
     if version != TZDATA_VERSION:
@@ -232,7 +296,7 @@ def main():
         with open(cache_path) as f:
             shares_by_region = json.load(f)["shares"]
     else:
-        shares_by_region = calc_shares(borders_dir, tz_geojson)
+        shares_by_region = calc_shares(borders_dir, tz_geojson, [land_geojson, islands_geojson])
         if cache_path:
             with open(cache_path, "w") as f:
                 json.dump({"shares": shares_by_region}, f)
@@ -296,7 +360,11 @@ def main():
             "// - data/borders at commit %s,\n"
             "// - the IANA time zone database %s (public domain),\n"
             "// - timezones-now boundaries %s of timezone-boundary-builder (OpenStreetMap data, ODbL),\n"
-            "//   combined-now.json sha256 %s.\n"
+            "//   combined-now.json sha256 %s,\n"
+            "// - land polygons %s of Natural Earth (public domain), ne_10m_land.geojson sha256\n"
+            "//   %s,\n"
+            "//   ne_10m_minor_islands.geojson sha256\n"
+            "//   %s.\n"
             "// Every string matches its zone in the database hourly till %s. Regions with a zone which\n"
             "// has other rules ahead are not written, the zone of the device is used for them. Such\n"
             "// zones: %s.\n"
@@ -308,6 +376,9 @@ def main():
                 TZDATA_VERSION,
                 BOUNDARIES_RELEASE,
                 sha256(tz_geojson),
+                LAND_VERSION,
+                sha256(land_geojson),
+                sha256(islands_geojson),
                 time.strftime("%Y-%m-%d", time.gmtime(verify_end)),
                 ", ".join(sorted(wrong)) or "none",
             )
