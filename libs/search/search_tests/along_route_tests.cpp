@@ -5,6 +5,7 @@
 #include "geometry/mercator.hpp"
 
 #include <set>
+#include <string>
 #include <vector>
 
 namespace along_route_tests
@@ -255,6 +256,48 @@ UNIT_TEST(AlongRoute_OrderResultsPutsFarCarriagewayLast)
   TEST_EQUAL(rs[2].m_distAheadM, 2000.0, ());
   TEST(rs[2].m_farCarriageway, ());
   TEST(!rs[2].m_best, ());
+}
+
+UNIT_TEST(AlongRoute_MergeDuplicates)
+{
+  auto const make =
+      [](std::string name, std::string brand, double distAlongM, double score, Side side, bool far = false)
+  {
+    Result r;
+    r.m_name = std::move(name);
+    r.m_brand = std::move(brand);
+    r.m_distAlongM = r.m_distAheadM = distAlongM;
+    r.m_score = score;
+    r.m_side = side;
+    r.m_farCarriageway = far;
+    return r;
+  };
+  std::vector<Result> rs = {
+      // A services station mapped twice (node and area): the better score is kept.
+      make("Q8", "Q8", 10000.0, 200.0, Side::Right),
+      make("Q8", "Q8", 10150.0, 150.0, Side::Right),
+      // Same brand, other name, 200 m on: the same place.
+      make("Aire de Capellen", "Q8", 10350.0, 180.0, Side::Right),
+      // Same brand on the other carriageway: another place.
+      make("Q8", "Q8", 10100.0, 900.0, Side::Left, true /* far */),
+      // Same brand on the other side of an ordinary road: another place.
+      make("Q8", "Q8", 10050.0, 300.0, Side::Left),
+      // Same brand 2 km further: another place.
+      make("Q8", "Q8", 12000.0, 250.0, Side::Right),
+      // No name and no brand: never merged.
+      make("", "", 10000.0, 400.0, Side::Right),
+      make("", "", 10010.0, 410.0, Side::Right),
+      // Same name, no brand, within 250 m: merged.
+      make("Rest", "", 20000.0, 100.0, Side::Right),
+      make("Rest", "", 20240.0, 110.0, Side::Right),
+  };
+
+  MergeDuplicates(rs);
+  std::vector<double> scores;
+  for (auto const & r : rs)
+    scores.push_back(r.m_score);
+  // In score order; 200 and 180 merged into 150, 110 into 100.
+  TEST_EQUAL(scores, (std::vector<double>{100.0, 150.0, 250.0, 300.0, 400.0, 410.0, 900.0}), ());
 }
 
 UNIT_TEST(AlongRoute_ProjectTieGoesToTheEarlierPass)

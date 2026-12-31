@@ -281,6 +281,12 @@ Results SearchAlongRoute(DataSource const & dataSource, std::shared_ptr<RouteCor
 // best of each distance band between |fromDistM| and |toDistM|, then the best of the rest.
 void RankResults(std::vector<Result> & results, Params const & params, double fromDistM = 0.0, double toDistM = 0.0);
 
+// Merges results that are the same place: the same brand or name (e.g. a fuel station mapped as a
+// node and as an area, or a services area mapped twice), at most |maxGapM| apart along the route, on
+// the same side and carriageway. Keeps the best-scored one of each place; m_score must be set (see
+// RankResults). Results without a name and a brand are kept. Leaves the results in score order.
+void MergeDuplicates(std::vector<Result> & results, double maxGapM = 250.0);
+
 // Recomputes scores, marks the best result, and orders for display: by distance ahead, with
 // far-carriageway results last.
 void OrderResults(std::vector<Result> & results, Params const & params);

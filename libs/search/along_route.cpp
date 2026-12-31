@@ -465,6 +465,32 @@ void RankResults(std::vector<Result> & results, Params const & params, double fr
   results = std::move(kept);
 }
 
+void MergeDuplicates(std::vector<Result> & results, double maxGapM)
+{
+  std::stable_sort(results.begin(), results.end(), [](Result const & a, Result const & b)
+  {
+    if (a.m_score != b.m_score)
+      return a.m_score < b.m_score;
+    return a.m_distAheadM < b.m_distAheadM;
+  });
+  auto const samePlace = [maxGapM](Result const & a, Result const & b)
+  {
+    bool const sameTitle =
+        (!a.m_brand.empty() && a.m_brand == b.m_brand) || (!a.m_name.empty() && a.m_name == b.m_name);
+    return sameTitle && std::abs(a.m_distAlongM - b.m_distAlongM) <= maxGapM && a.m_side == b.m_side &&
+           a.m_farCarriageway == b.m_farCarriageway;
+  };
+  std::vector<Result> kept;
+  kept.reserve(results.size());
+  for (auto & r : results)
+  {
+    bool const duplicate = std::any_of(kept.begin(), kept.end(), [&](Result const & k) { return samePlace(k, r); });
+    if (!duplicate)
+      kept.push_back(std::move(r));
+  }
+  results = std::move(kept);
+}
+
 void OrderResults(std::vector<Result> & results, Params const & params)
 {
   Result * best = nullptr;
@@ -700,6 +726,9 @@ Results SearchAlongRoute(DataSource const & dataSource, std::shared_ptr<RouteCor
     if (auto ft = guard.GetFeatureByIndex(r.m_id.m_index))
       FillDetails(*ft, r);
   }
+  // Names and brands are known only now. Before the detours are refined, so that one place doesn't
+  // take several refined slots or rows.
+  MergeDuplicates(items);
 
   OrderResults(items, params);
   return results;
