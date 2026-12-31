@@ -13,6 +13,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <string>
 
@@ -26,6 +27,9 @@ namespace traffxml
  * percent-encoding.
  */
 bool IsValidTraffServerUrl(std::string const & url);
+
+/// \returns `s` escaped for an XML attribute value in double quotes.
+std::string EscapeXmlAttribute(std::string const & s);
 
 class TraffSource;
 
@@ -606,6 +610,12 @@ private:
    * @brief The URL for the TraFF service.
    */
   std::string const m_url;
+
+  /// MWMs which became active while a subscribe request was in flight: the subscription is changed to them when
+  /// it arrives. Protected by `m_mutex`.
+  std::optional<std::set<MwmSet::MwmId>> m_mwmsAfterSubscribe;
+  /// Set while a subscribe request is in flight: no second one is sent.
+  std::atomic<bool> m_isSubscribing = false;
 
 public:
   /// Sends requests with `post` instead of HTTP POST requests (nullptr: HTTP again). For tests.

@@ -38,6 +38,25 @@ bool IsValidTraffServerUrl(std::string const & url)
   return true;
 }
 
+std::string EscapeXmlAttribute(std::string const & s)
+{
+  std::string result;
+  result.reserve(s.size());
+  for (char const c : s)
+  {
+    switch (c)
+    {
+    case '&': result += "&amp;"; break;
+    case '<': result += "&lt;"; break;
+    case '>': result += "&gt;"; break;
+    case '"': result += "&quot;"; break;
+    case '\'': result += "&apos;"; break;
+    default: result += c;
+    }
+  }
+  return result;
+}
+
 TraffSource::TraffSource(TraffSourceManager & manager) : m_manager(manager) {}
 
 void TraffSource::SubscribeOrChangeSubscription(std::set<MwmSet::MwmId> const & mwms)
@@ -248,7 +267,7 @@ void HttpTraffSource::Close()
 
     if (m_subscriptionId.empty())
       return;
-    data = "<request operation=\"UNSUBSCRIBE\" subscription_id=\"" + m_subscriptionId + "\"/>";
+    data = "<request operation=\"UNSUBSCRIBE\" subscription_id=\"" + EscapeXmlAttribute(m_subscriptionId) + "\"/>";
     m_subscriptionId.clear();
   }
 
@@ -258,6 +277,15 @@ void HttpTraffSource::Close()
 
 void HttpTraffSource::Subscribe(std::set<MwmSet::MwmId> const & mwms)
 {
+  // Called with m_mutex held. One subscribe request at a time: the subscription is changed to the MWMs which
+  // became active meanwhile when it arrives.
+  if (m_isSubscribing)
+  {
+    m_mwmsAfterSubscribe = mwms;
+    return;
+  }
+  m_isSubscribing = true;
+  m_mwmsAfterSubscribe.reset();
   std::string data =
       "<request operation=\"SUBSCRIBE\">\n<filter_list>\n" + GetMwmFilters(mwms) + "</filter_list>\n" + "</request>";
   // No polls while the subscription request is in flight; the response reschedules.
@@ -278,6 +306,12 @@ void HttpTraffSource::OnSubscribeResponse(TraffResponse const & response)
 {
   m_isWaitingForResponse = false;
   bool subscribed = false;
+  std::optional<std::set<MwmSet::MwmId>> mwmsAfterSubscribe;
+  {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_isSubscribing = false;
+    std::swap(mwmsAfterSubscribe, m_mwmsAfterSubscribe);
+  }
   if (response.m_status == ResponseStatus::Ok || response.m_status == ResponseStatus::PartiallyCovered)
   {
     if (response.m_subscriptionId.empty())
@@ -297,6 +331,12 @@ void HttpTraffSource::OnSubscribeResponse(TraffResponse const & response)
       {
         LOG(LINFO, ("Traffic was disabled while subscribing, unsubscribing"));
         Unsubscribe();
+        return;
+      }
+      if (mwmsAfterSubscribe && m_manager.IsRequestAllowed())
+      {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        ChangeSubscription(*mwmsAfterSubscribe);
         return;
       }
       if (response.m_feed && !response.m_feed.value().empty())
@@ -322,8 +362,9 @@ void HttpTraffSource::OnSubscribeResponse(TraffResponse const & response)
 void HttpTraffSource::ChangeSubscription(std::set<MwmSet::MwmId> const & mwms)
 {
   // Called with m_mutex held (see TraffSource::SubscribeOrChangeSubscription()).
-  std::string data = "<request operation=\"SUBSCRIPTION_CHANGE\" subscription_id=\"" + m_subscriptionId + "\">\n" +
-                     "<filter_list>\n" + GetMwmFilters(mwms) + "</filter_list>\n" + "</request>";
+  std::string data = "<request operation=\"SUBSCRIPTION_CHANGE\" subscription_id=\"" +
+                     EscapeXmlAttribute(m_subscriptionId) + "\">\n" + "<filter_list>\n" + GetMwmFilters(mwms) +
+                     "</filter_list>\n" + "</request>";
   m_isWaitingForResponse = true;
   m_nextRequestTime = std::chrono::steady_clock::now() + kMaxPollInterval;
   PostRequest(std::move(data), &HttpTraffSource::OnChangeSubscriptionResponse);
@@ -367,7 +408,7 @@ void HttpTraffSource::Unsubscribe()
 
     if (m_subscriptionId.empty())
       return;
-    data = "<request operation=\"UNSUBSCRIBE\" subscription_id=\"" + m_subscriptionId + "\"/>";
+    data = "<request operation=\"UNSUBSCRIBE\" subscription_id=\"" + EscapeXmlAttribute(m_subscriptionId) + "\"/>";
   }
 
   PostRequest(std::move(data), &HttpTraffSource::OnUnsubscribeResponse);
@@ -405,7 +446,7 @@ void HttpTraffSource::Poll()
     {
       // Shortcut: renew a failed or lost subscription. Without this, nothing subscribed again until the active
       // MWMs changed or the app was resumed.
-      if (!m_resubscribeNeeded)
+      if (!m_resubscribeNeeded || m_isSubscribing)
         return;
       std::set<MwmSet::MwmId> mwms;
       m_manager.GetActiveMwms(mwms);
@@ -418,7 +459,7 @@ void HttpTraffSource::Poll()
       Subscribe(mwms);
       return;
     }
-    data = "<request operation=\"POLL\" subscription_id=\"" + m_subscriptionId + "\"/>";
+    data = "<request operation=\"POLL\" subscription_id=\"" + EscapeXmlAttribute(m_subscriptionId) + "\"/>";
   }
 
   // Don't poll again while this request is in flight (the HTTP timeout is 30 s); the response reschedules.

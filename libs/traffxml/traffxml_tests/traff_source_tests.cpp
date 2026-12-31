@@ -76,7 +76,7 @@ private:
     if (data.find("operation=\"SUBSCRIBE\"") != string::npos)
     {
       m_cv.wait_for(lock, chrono::seconds(10), [this] { return m_subscribeReleased; });
-      response.m_subscriptionId = "s1";
+      response.m_subscriptionId = "s\"1&2";
     }
     return response;
   }
@@ -114,12 +114,39 @@ UNIT_TEST(HttpTraffSource_SubscriptionAfterDisableIsCancelled)
   TEST_EQUAL(requests.size(), 2, (requests));
   TEST(HasOperation(requests[0], "SUBSCRIBE"), (requests));
   TEST(HasOperation(requests[1], "UNSUBSCRIBE"), (requests));
+  // N5: the subscription ID of the server is escaped.
+  TEST(requests[1].find("subscription_id=\"s&quot;1&amp;2\"") != string::npos, (requests));
 
   // Disabled: no poll, no new subscription.
   manager.m_source->Poll();
   manager.m_source->SubscribeOrChangeSubscription({});
   this_thread::sleep_for(chrono::milliseconds(300));
   TEST_EQUAL(server.GetRequests().size(), 2, ());
+  manager.m_source->Shutdown();
+}
+
+// N5 from the review of #370: no second SUBSCRIBE while one is in flight; the subscription is changed to the MWMs
+// which became active meanwhile instead.
+UNIT_TEST(HttpTraffSource_OneSubscribeAtATime)
+{
+  TestServer server;
+  TestSourceManager manager;
+  HttpTraffSource::Create(manager, "https://traff.example.org/api");
+
+  manager.m_source->SubscribeOrChangeSubscription({});
+  TEST(server.WaitForRequests(1), ());
+  manager.m_source->SubscribeOrChangeSubscription({});
+  this_thread::sleep_for(chrono::milliseconds(200));
+  TEST_EQUAL(server.GetRequests().size(), 1, ());
+  server.ReleaseSubscribe();
+
+  // The change, then the poll after it.
+  TEST(server.WaitForRequests(3), ());
+  this_thread::sleep_for(chrono::milliseconds(300));
+  auto const requests = server.GetRequests();
+  TEST_EQUAL(requests.size(), 3, (requests));
+  TEST(HasOperation(requests[1], "SUBSCRIPTION_CHANGE"), (requests));
+  TEST(HasOperation(requests[2], "POLL"), (requests));
   manager.m_source->Shutdown();
 }
 
