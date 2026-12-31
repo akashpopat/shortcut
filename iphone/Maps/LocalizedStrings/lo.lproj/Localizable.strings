@@ -125,6 +125,8 @@
 "panoramax_picture" = "ຮູບພາບ Panoramax";
 "rate_the_app" = "ໃຫ້ຄະແນນແອັບ";
 "help" = "ຊ່ວຍເຫຼືອ";
+/* Text in menu */
+"about_and_help" = "ກ່ຽວກັບ ແລະ ຊ່ວຍເຫຼືອ";
 "faq" = "ຄຳຖາມທີ່ພົບເລື້ອຍ";
 "donate" = "ບໍລິຈາກ";
 "copyright" = "ລິຂະສິດ";
@@ -372,6 +374,14 @@
 "editor_place_doesnt_exist" = "ບໍ່ມີສະຖານທີ່ນີ້ແລ້ວ";
 "editor_place_doesnt_exist_description" = "ອະທິບາຍວ່າສະຖານທີ່ນັ້ນໃນຕອນນີ້ເປັນແນວໃດ ເພື່ອສົ່ງໝາຍເຫດຂໍ້ຜິດພາດໄປຫາຊຸມຊົນ OpenStreetMap";
 "text_more_button" = "…ຕື່ມອີກ";
+/* Live traffic data */
+"traffic_http" = "Live Traffic";
+"traffic_http_enabled" = "Enable live traffic data";
+"traffic_http_enabled_description" = "When enabled, the app will periodically retrieve traffic information from the configured URL.";
+"traffic_http_url" = "Traffic service URL";
+"traffic_http_url_not_set" = "Not set";
+/* Shown when the entered traffic service URL is not accepted */
+"traffic_http_url_invalid" = "Enter an https:// address, or leave it empty.";
 "error_enter_correct_phone" = "ກະລຸນາປ້ອນເບີໂທລະສັບທີ່ຖືກຕ້ອງ";
 "error_enter_correct_web" = "ກະລຸນາປ້ອນທີ່ຢູ່ເວັບທີ່ຖືກຕ້ອງ";
 "error_enter_correct_email" = "ກະລຸນາປ້ອນອີເມວທີ່ຖືກຕ້ອງ";
@@ -417,6 +427,9 @@
 "placepage_remove_stop" = "ເອົາຈຸດຈອດອອກ";
 "planning_route_remove_title" = "ລາກມາບ່ອນນີ້ເພື່ອລຶບອອກ";
 "placepage_add_stop" = "ເພີ່ມຈຸດຈອດ";
+"navigation_add_stop_failed" = "Couldn't add the stop. The route wasn't changed.";
+"navigation_remove_stop_failed" = "Couldn't remove the stop. The route wasn't changed.";
+"navigation_stop_edit_busy" = "The route is still being updated. Try again in a moment.";
 "start_from_my_position" = "ເລີ່ມຈາກ";
 "saved" = "ບັນທຶກແລ້ວ";
 "core_entrance" = "ທາງເຂົ້າ";

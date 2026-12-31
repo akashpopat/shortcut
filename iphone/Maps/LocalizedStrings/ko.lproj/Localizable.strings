@@ -218,6 +218,8 @@
 "rate_the_app" = "앱 평가";
 /* Text in menu */
 "help" = "도움말";
+/* Text in menu */
+"about_and_help" = "도움말";
 /* Button in the main Help dialog */
 "faq" = "질문과 답변";
 /* Button in the main menu */
@@ -535,6 +537,14 @@
 "editor_place_doesnt_exist" = "존재하지 않는 장소입니다.";
 "editor_place_doesnt_exist_description" = "Describe what the place looks like now to send an error note to the OpenStreetMap community";
 "text_more_button" = "…기타";
+/* Live traffic data */
+"traffic_http" = "Live Traffic";
+"traffic_http_enabled" = "Enable live traffic data";
+"traffic_http_enabled_description" = "When enabled, the app will periodically retrieve traffic information from the configured URL.";
+"traffic_http_url" = "Traffic service URL";
+"traffic_http_url_not_set" = "Not set";
+/* Shown when the entered traffic service URL is not accepted */
+"traffic_http_url_invalid" = "Enter an https:// address, or leave it empty.";
 /* Phone number error message */
 "error_enter_correct_phone" = "올바른 전화 번호 입력";
 "error_enter_correct_web" = "유효한 웹 주소 입력";
@@ -591,6 +601,9 @@
 "placepage_remove_stop" = "정류장 제거";
 "planning_route_remove_title" = "여기로 끌어와서 제거";
 "placepage_add_stop" = "스톱 추가";
+"navigation_add_stop_failed" = "Couldn't add the stop. The route wasn't changed.";
+"navigation_remove_stop_failed" = "Couldn't remove the stop. The route wasn't changed.";
+"navigation_stop_edit_busy" = "The route is still being updated. Try again in a moment.";
 "start_from_my_position" = "시작 위치:";
 /* Title for button when a route was saved. */
 "saved" = "저장됨";

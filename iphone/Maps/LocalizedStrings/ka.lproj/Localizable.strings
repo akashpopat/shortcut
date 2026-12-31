@@ -212,6 +212,14 @@
 "p2p_your_location" = "Your Location";
 "category_transport" = "Transport";
 "text_more_button" = "…more";
+/* Live traffic data */
+"traffic_http" = "Live Traffic";
+"traffic_http_enabled" = "Enable live traffic data";
+"traffic_http_enabled_description" = "When enabled, the app will periodically retrieve traffic information from the configured URL.";
+"traffic_http_url" = "Traffic service URL";
+"traffic_http_url_not_set" = "Not set";
+/* Shown when the entered traffic service URL is not accepted */
+"traffic_http_url_invalid" = "Enter an https:// address, or leave it empty.";
 "downloader_of" = "%1$d of %2$d";
 "offline_explanation_text" = "A map needs to be downloaded to view and navigate the area.\nDownload maps for areas you want to travel.";
 "mobile_data_option_ask" = "Always Ask";
@@ -242,6 +250,8 @@
 "osm_profile_register_promt" = "Don't have an OpenStreetMap account?";
 "placepage_delete_track_confirmation_alert_message" = "Are you sure you want to delete this track?";
 "help" = "Help";
+/* Text in menu */
+"about_and_help" = "About & Help";
 "report_incorrect_map_bug" = "Report or fix incorrect map data";
 "title_error_downloading_bookmarks" = "An error occurred";
 "editor_example_values" = "Example Values";
@@ -444,6 +454,9 @@
 "category_entertainment" = "Entertainment";
 "oh_unknown" = "Opening hours unknown";
 "placepage_add_stop" = "Add Stop";
+"navigation_add_stop_failed" = "Couldn't add the stop. The route wasn't changed.";
+"navigation_remove_stop_failed" = "Couldn't remove the stop. The route wasn't changed.";
+"navigation_stop_edit_busy" = "The route is still being updated. Try again in a moment.";
 "avoid_unpaved" = "Avoid unpaved roads";
 "autodownload" = "Auto-download maps";
 "app_tip_04" = "Tap anywhere on the map to select anything. A long tap is used to hide and show the interface.";

@@ -218,6 +218,8 @@
 "rate_the_app" = "Betygsätt appen";
 /* Text in menu */
 "help" = "Hjälp";
+/* Text in menu */
+"about_and_help" = "Om och hjälp";
 /* Button in the main Help dialog */
 "faq" = "Frågor och svar";
 /* Button in the main menu */
@@ -535,6 +537,14 @@
 "editor_place_doesnt_exist" = "Platsen finns inte";
 "editor_place_doesnt_exist_description" = "Beskriv hur platsen ser ut nu för att skicka en felanmälan till OpenStreetMap-gemenskapen";
 "text_more_button" = "…mer";
+/* Live traffic data */
+"traffic_http" = "Live Traffic";
+"traffic_http_enabled" = "Enable live traffic data";
+"traffic_http_enabled_description" = "When enabled, the app will periodically retrieve traffic information from the configured URL.";
+"traffic_http_url" = "Traffic service URL";
+"traffic_http_url_not_set" = "Not set";
+/* Shown when the entered traffic service URL is not accepted */
+"traffic_http_url_invalid" = "Enter an https:// address, or leave it empty.";
 /* Phone number error message */
 "error_enter_correct_phone" = "Ange ett giltigt telefonnummer";
 "error_enter_correct_web" = "Ange en giltig webbadress";
@@ -591,6 +601,9 @@
 "placepage_remove_stop" = "Ta bort stoppet";
 "planning_route_remove_title" = "Dra hit för att ta bort";
 "placepage_add_stop" = "Lägg till stopp";
+"navigation_add_stop_failed" = "Couldn't add the stop. The route wasn't changed.";
+"navigation_remove_stop_failed" = "Couldn't remove the stop. The route wasn't changed.";
+"navigation_stop_edit_busy" = "The route is still being updated. Try again in a moment.";
 "start_from_my_position" = "Starta från";
 /* Title for button when a route was saved. */
 "saved" = "Sparad";
