@@ -199,6 +199,19 @@ public final class AlongRouteRows
     return true;
   }
 
+  /** At least the header and two rows: in compact height the header is just the tabs (about 80 dp), a row 72-80 dp. */
+  static final int MIN_SHEET_HEIGHT_DP = 250;
+
+  /**
+   * The height of the results sheet: about half the screen, so that the map and the car arrow stay visible, but at
+   * least {@link #MIN_SHEET_HEIGHT_DP} on a short screen (landscape, car mounts), and never more than the screen.
+   */
+  public static int maxSheetHeightPx(int screenHeightPx, float density)
+  {
+    final int min = Math.round(MIN_SHEET_HEIGHT_DP * density);
+    return Math.min(screenHeightPx, Math.max(screenHeightPx / 2, min));
+  }
+
   /** A stable id of the row of |r|, for RecyclerView. */
   public static long stableId(@NonNull AlongRouteResult r)
   {

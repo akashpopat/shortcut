@@ -11,7 +11,9 @@
 
   <include layout="@layout/bottom_sheet_handle" />
 
+  <!-- Hidden in compact height (landscape): room for the rows. -->
   <LinearLayout
+    android:id="@+id/along_route_header"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:gravity="center_vertical"

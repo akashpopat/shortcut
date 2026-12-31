@@ -228,4 +228,15 @@ public final class AlongRouteRowsTest
     assertEquals("5 km · +2 min", after.get(0).details);
     assertFalse(AlongRouteRows.sameRows(before, AlongRouteRows.toRows(List.of(shown.get(1)), 0, STRINGS)));
   }
+
+  @Test
+  public void sheetHeight()
+  {
+    // Portrait, 915 dp at 2.625: half the screen, room for the header and about 3.5 rows.
+    assertEquals(1200, AlongRouteRows.maxSheetHeightPx(2400, 2.625f));
+    // Landscape, 411 dp: half would leave less than one row; at least 250 dp, the tabs and two rows.
+    assertEquals(656, AlongRouteRows.maxSheetHeightPx(1080, 2.625f));
+    // Never more than the screen.
+    assertEquals(500, AlongRouteRows.maxSheetHeightPx(500, 2.625f));
+  }
 }

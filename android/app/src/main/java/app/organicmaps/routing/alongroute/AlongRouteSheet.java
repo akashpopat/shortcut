@@ -3,9 +3,11 @@ package app.organicmaps.routing.alongroute;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.SharedPreferences;
 import android.location.Location;
 import android.os.Bundle;
+import android.util.DisplayMetrics;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -14,6 +16,7 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
+import androidx.fragment.app.DialogFragment;
 import androidx.fragment.app.FragmentManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -50,6 +53,8 @@ public class AlongRouteSheet extends BottomSheetDialogFragment
   // Closes itself without input or new results, so it doesn't stay over the map while driving.
   private static final long AUTO_CLOSE_MILLIS = 20_000;
   private static final float DIM_AMOUNT = 0.2f;
+  // Below this the screen is short (landscape phones, car mounts): the title row is hidden.
+  private static final int COMPACT_HEIGHT_DP = 480;
 
   private AlongRouteGroup mGroup;
   private int mTab;
@@ -58,6 +63,9 @@ public class AlongRouteSheet extends BottomSheetDialogFragment
   @NonNull
   private List<AlongRouteResult> mShown = new ArrayList<>();
   private long mShownRequestId;
+  // The far-carriageway row waiting for the confirmation.
+  @Nullable
+  private AlongRouteRows.Row mPendingFarSide;
 
   private TextView mTitle;
   private View mProgress;
@@ -120,12 +128,18 @@ public class AlongRouteSheet extends BottomSheetDialogFragment
       if (sheet == null)
         return;
       final BottomSheetBehavior<FrameLayout> behavior = BottomSheetBehavior.from(sheet);
-      // At most half the screen, the rows scroll inside: the map and the car arrow stay visible above it.
-      behavior.setMaxHeight(getResources().getDisplayMetrics().heightPixels / 2);
+      // About half the screen, the rows scroll inside: the map and the car arrow stay visible above it. On a short
+      // screen more, so that at least two rows show.
+      behavior.setMaxHeight(getMaxSheetHeight(getResources().getDisplayMetrics()));
       behavior.setSkipCollapsed(true);
       behavior.setState(BottomSheetBehavior.STATE_EXPANDED);
     });
     return dialog;
+  }
+
+  static int getMaxSheetHeight(@NonNull DisplayMetrics metrics)
+  {
+    return AlongRouteRows.maxSheetHeightPx(metrics.heightPixels, metrics.density);
   }
 
   @Override
@@ -138,6 +152,8 @@ public class AlongRouteSheet extends BottomSheetDialogFragment
     mMessageFrame = v.findViewById(R.id.along_route_message_frame);
     mMessage = v.findViewById(R.id.along_route_message);
     mRetry = v.findViewById(R.id.along_route_retry);
+    UiUtils.showIf(getResources().getConfiguration().screenHeightDp >= COMPACT_HEIGHT_DP,
+                   v.findViewById(R.id.along_route_header));
     mRetry.setOnClickListener(btn -> {
       restartAutoClose();
       search();
@@ -196,9 +212,12 @@ public class AlongRouteSheet extends BottomSheetDialogFragment
     AlongRouteSearch.get().cancel(mRequestId);
     mRequestId = 0;
     super.onStop();
-    // Not shown again after a while in the background: the results would be stale. A rotation keeps it.
+    // Not shown again after a while in the background: the results would be stale. A rotation keeps the sheet, but not
+    // the confirmation: the row it is about goes away with the new search.
     if (!requireActivity().isChangingConfigurations())
       dismissAllowingStateLoss();
+    else if (getChildFragmentManager().findFragmentByTag(FarSideConfirmDialog.TAG) instanceof DialogFragment confirm)
+      confirm.dismissAllowingStateLoss();
   }
 
   private void restartAutoClose()
@@ -286,16 +305,70 @@ public class AlongRouteSheet extends BottomSheetDialogFragment
     restartAutoClose();
     if (row.farSide)
     {
-      // Reaching it means turning around at the next junction.
-      new MaterialAlertDialogBuilder(requireContext())
-          .setMessage(
-              getString(R.string.along_route_far_side_confirm, AlongRouteRows.detourMinutes(row.result.detourS)))
-          .setPositiveButton(R.string.placepage_add_stop, (dialog, which) -> addStop(row))
-          .setNegativeButton(R.string.cancel, null)
-          .show();
+      // Reaching it means turning around at the next junction. A child dialog: it goes away with the sheet, and the
+      // sheet doesn't close itself while it asks.
+      mPendingFarSide = row;
+      UiThread.cancelDelayedTasks(mAutoClose);
+      FarSideConfirmDialog.newInstance(AlongRouteRows.detourMinutes(row.result.detourS))
+          .show(getChildFragmentManager(), FarSideConfirmDialog.TAG);
       return;
     }
     addStop(row);
+  }
+
+  void onFarSideConfirmed()
+  {
+    final AlongRouteRows.Row row = mPendingFarSide;
+    mPendingFarSide = null;
+    if (row != null)
+      addStop(row);
+  }
+
+  void onFarSideDialogClosed()
+  {
+    mPendingFarSide = null;
+    if (isAdded() && !isRemoving())
+      restartAutoClose();
+  }
+
+  /** "Other side of the motorway: about +14 min. Add it anyway?" */
+  public static class FarSideConfirmDialog extends DialogFragment
+  {
+    static final String TAG = FarSideConfirmDialog.class.getName();
+    private static final String ARG_MINUTES = "minutes";
+
+    @NonNull
+    static FarSideConfirmDialog newInstance(int minutes)
+    {
+      final FarSideConfirmDialog dialog = new FarSideConfirmDialog();
+      final Bundle args = new Bundle();
+      args.putInt(ARG_MINUTES, minutes);
+      dialog.setArguments(args);
+      return dialog;
+    }
+
+    @NonNull
+    @Override
+    public Dialog onCreateDialog(@Nullable Bundle savedInstanceState)
+    {
+      return new MaterialAlertDialogBuilder(requireContext())
+          .setMessage(getString(R.string.along_route_far_side_confirm, requireArguments().getInt(ARG_MINUTES)))
+          .setPositiveButton(R.string.placepage_add_stop,
+                             (dialog, which) -> {
+                               if (getParentFragment() instanceof AlongRouteSheet sheet)
+                                 sheet.onFarSideConfirmed();
+                             })
+          .setNegativeButton(R.string.cancel, null)
+          .create();
+    }
+
+    @Override
+    public void onDismiss(@NonNull DialogInterface dialog)
+    {
+      super.onDismiss(dialog);
+      if (getParentFragment() instanceof AlongRouteSheet sheet)
+        sheet.onFarSideDialogClosed();
+    }
   }
 
   private void addStop(@NonNull AlongRouteRows.Row row)
