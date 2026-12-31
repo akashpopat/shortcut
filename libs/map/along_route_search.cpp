@@ -434,7 +434,8 @@ void AlongRouteSearch::OnSearchResults(uint64_t requestId, uint64_t routeId, sar
   update.m_refining = refine;
   auto const status = update.m_status;
   Deliver(std::move(update));
-  if (!refine)
+  // The listener may have called Cancel() or started a newer Search() while handling the update.
+  if (!refine || requestId != m_lastRequestId)
     return;
 
   std::weak_ptr<int> const lifetime = m_lifetime;
