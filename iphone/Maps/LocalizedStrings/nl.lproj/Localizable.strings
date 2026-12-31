@@ -619,8 +619,11 @@
 "along_route_empty" = "Nothing found ahead on the route";
 "along_route_timed_out" = "The search took too long. Some places may be missing.";
 "along_route_no_route" = "Search along the route works while navigating by car.";
-/* %@ is the name of the place. Also spoken by the voice instructions. */
-"along_route_stop_added" = "Stop added: %@";
+/* While the route through the new stop is built. %1$@ is the name of the place, %2$@ the distance to it, e.g. "42 km". Also spoken by the voice instructions. */
+"along_route_adding_stop" = "Adding stop: %1$@, in %2$@";
+/* Motorway services on the other carriageway: reaching them means turning around. %d is the extra time in minutes. */
+"along_route_far_side_confirm" = "Other side of the motorway: about +%d min. Add it anyway?";
+"along_route_cancelled" = "The search was stopped.";
 "along_route_undo" = "Undo";
 "start_from_my_position" = "Start vanaf";
 /* Title for button when a route was saved. */

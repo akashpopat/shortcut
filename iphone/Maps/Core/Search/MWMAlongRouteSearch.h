@@ -61,6 +61,8 @@ typedef NS_ENUM(NSInteger, MWMAlongRouteOpenState) {
 
 // The distance from the user along the route. |userDistAlongM| is negative if unknown.
 - (double)distanceAheadForUserDistance:(double)userDistAlongM;
+// YES if |other| is the same feature.
+- (BOOL)isSamePlaceAs:(MWMAlongRouteResult *)other;
 
 @end
 

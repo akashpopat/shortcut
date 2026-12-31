@@ -17,7 +17,10 @@ NSUInteger constexpr kMaxRows = 6;
 double constexpr kPassedToleranceM = 50;
 // Closes itself without input or new results, so it doesn't stay over the map while driving.
 NSTimeInterval constexpr kAutoCloseTimeout = 20;
-NSTimeInterval constexpr kUndoTimeout = 6;
+// Long enough to read it and reach Undo while driving.
+NSTimeInterval constexpr kUndoTimeout = 7;
+// When all the results are on the other carriageway, at most this many of them.
+NSUInteger constexpr kMaxFarOnlyRows = 3;
 // The stop mark appears when the new route is ready. Undo waits for it this long.
 NSTimeInterval constexpr kUndoRetryInterval = 0.5;
 NSInteger constexpr kUndoMaxRetries = 30;
@@ -53,16 +56,22 @@ NSArray<NSString *> * LabelsOf(MWMAlongRouteGroup group)
   }
 }
 
+BOOL IsPassed(MWMAlongRouteResult * r, double userDistAlongM)
+{
+  return [r distanceAheadForUserDistance:userDistAlongM] < -kPassedToleranceM;
+}
+
 // At most kMaxRows results by the core's score (detour against distance ahead), so that a quick stop further on beats a
-// long detour right ahead. If there are far-carriageway results, the best of them takes the last row. Ordered by
-// distance ahead, far-carriageway results last. The same as AlongRouteRows.select() on Android.
+// long detour right ahead. If there are far-carriageway results, the best of them takes the last row; if all are on the
+// far carriageway, at most kMaxFarOnlyRows. Ordered by distance ahead, far-carriageway results last. The same as
+// AlongRouteRows.select() on Android.
 NSArray<MWMAlongRouteResult *> * SelectRows(NSArray<MWMAlongRouteResult *> * results, double userDistAlongM)
 {
   NSMutableArray<MWMAlongRouteResult *> * near = [NSMutableArray array];
   NSMutableArray<MWMAlongRouteResult *> * far = [NSMutableArray array];
   for (MWMAlongRouteResult * r in results)
   {
-    if ([r distanceAheadForUserDistance:userDistAlongM] < -kPassedToleranceM)
+    if (IsPassed(r, userDistAlongM))
       continue;
     [(r.farCarriageway ? far : near) addObject:r];
   }
@@ -81,7 +90,7 @@ NSArray<MWMAlongRouteResult *> * SelectRows(NSArray<MWMAlongRouteResult *> * res
   [near sortWithOptions:NSSortStable usingComparator:byScore];
   [far sortWithOptions:NSSortStable usingComparator:byScore];
   NSUInteger const nearCount = MIN(near.count, kMaxRows - MIN(far.count, 1));
-  NSUInteger const farCount = MIN(far.count, kMaxRows - nearCount);
+  NSUInteger const farCount = MIN(far.count, nearCount == 0 ? kMaxFarOnlyRows : kMaxRows - nearCount);
 
   NSMutableArray<MWMAlongRouteResult *> * shown = [[near subarrayWithRange:NSMakeRange(0, nearCount)] mutableCopy];
   [shown sortWithOptions:NSSortStable usingComparator:byDistance];
@@ -89,6 +98,45 @@ NSArray<MWMAlongRouteResult *> * SelectRows(NSArray<MWMAlongRouteResult *> * res
   [shownFar sortWithOptions:NSSortStable usingComparator:byDistance];
   [shown addObjectsFromArray:shownFar];
   return shown;
+}
+
+// The routed detours of the same request replace the estimates in the same rows: the rows don't move. Places the
+// routing dropped go away; new places wait for the next search. As AlongRouteRows.refine() on Android.
+NSArray<MWMAlongRouteResult *> * RefineRows(NSArray<MWMAlongRouteResult *> * shown,
+                                            NSArray<MWMAlongRouteResult *> * refined)
+{
+  NSMutableArray<MWMAlongRouteResult *> * rows = [NSMutableArray array];
+  for (MWMAlongRouteResult * old in shown)
+  {
+    for (MWMAlongRouteResult * r in refined)
+    {
+      if ([r isSamePlaceAs:old])
+      {
+        [rows addObject:r];
+        break;
+      }
+    }
+  }
+  return rows;
+}
+
+// The place to badge: the lowest score that is reachable directly and not closed at arrival.
+MWMAlongRouteResult * PickBest(NSArray<MWMAlongRouteResult *> * shown, double userDistAlongM)
+{
+  MWMAlongRouteResult * best = nil;
+  for (MWMAlongRouteResult * r in shown)
+  {
+    if (r.farCarriageway || r.openState == MWMAlongRouteOpenStateClosed || IsPassed(r, userDistAlongM))
+      continue;
+    if (!best || r.score < best.score)
+      best = r;
+  }
+  return best;
+}
+
+int DetourMinutes(MWMAlongRouteResult * r)
+{
+  return static_cast<int>(MAX(1, lround(r.detourS / 60.0)));
 }
 
 NSString * OpenStateText(MWMAlongRouteOpenState state)
@@ -107,7 +155,7 @@ NSString * DetailsText(MWMAlongRouteResult * r, double userDistAlongM)
 {
   NSMutableArray<NSString *> * parts = [NSMutableArray array];
   [parts addObject:[MWMAlongRouteSearch formattedDistance:MAX(0, [r distanceAheadForUserDistance:userDistAlongM])]];
-  int const minutes = static_cast<int>(MAX(1, lround(r.detourS / 60.0)));
+  int const minutes = DetourMinutes(r);
   [parts
       addObject:[NSString stringWithFormat:L(r.detourRefined ? @"along_route_detour" : @"along_route_detour_estimate"),
                                            minutes]];
@@ -126,7 +174,8 @@ NSString * TitleText(MWMAlongRouteResult * r)
 
 #pragma mark - Undo bar
 
-// "Stop added: Aral · Undo" over the map, and the same line spoken by the voice instructions.
+// "Adding stop: Aral, in 42 km · Undo" over the map, and the same line spoken by the voice instructions. "Adding": the
+// route is still being rebuilt, and a failure toast may follow.
 @interface MWMAlongRouteUndoBar : UIView
 @property(nonatomic) MWMAlongRouteResult * result;
 @property(nonatomic) NSInteger retries;
@@ -136,7 +185,7 @@ NSString * TitleText(MWMAlongRouteResult * r)
 
 static MWMAlongRouteUndoBar * gUndoBar;
 
-+ (void)showForResult:(MWMAlongRouteResult *)result title:(NSString *)title
++ (void)showForResult:(MWMAlongRouteResult *)result title:(NSString *)title distance:(NSString *)distance
 {
   [gUndoBar removeFromSuperview];
   UIWindow * window = [MapViewController sharedController].view.window;
@@ -154,7 +203,7 @@ static MWMAlongRouteUndoBar * gUndoBar;
 
   UILabel * label = [[UILabel alloc] init];
   label.translatesAutoresizingMaskIntoConstraints = NO;
-  label.text = [NSString stringWithFormat:L(@"along_route_stop_added"), title];
+  label.text = [NSString stringWithFormat:L(@"along_route_adding_stop"), title, distance];
   label.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
   label.textColor = UIColor.labelColor;
   label.numberOfLines = 2;
@@ -187,11 +236,11 @@ static MWMAlongRouteUndoBar * gUndoBar;
   gUndoBar = bar;
   UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, label.text);
   [bar performSelector:@selector(hide) withObject:nil afterDelay:kUndoTimeout];
-  [self speak:title];
+  [self speak:title distance:distance];
 }
 
 // Says nothing when the line isn't in the language of the voice yet, rather than English with a foreign voice.
-+ (void)speak:(NSString *)title
++ (void)speak:(NSString *)title distance:(NSString *)distance
 {
   if (![MWMRouter areTurnNotificationsEnabled])
     return;
@@ -199,7 +248,7 @@ static MWMAlongRouteUndoBar * gUndoBar;
   if (voiceLanguage.length == 0)
     return;
   NSString * language = [voiceLanguage componentsSeparatedByString:@"-"].firstObject;
-  NSString * key = @"along_route_stop_added";
+  NSString * key = @"along_route_adding_stop";
   NSString * path = [NSBundle.mainBundle pathForResource:@"Localizable"
                                                   ofType:@"strings"
                                              inDirectory:nil
@@ -221,7 +270,7 @@ static MWMAlongRouteUndoBar * gUndoBar;
   if (format.length == 0 || [format isEqualToString:key] ||
       (![language isEqualToString:@"en"] && [format isEqualToString:english]))
     return;
-  [[MWMTextToSpeech tts] play:[NSString stringWithFormat:format, title]];
+  [[MWMTextToSpeech tts] play:[NSString stringWithFormat:format, title, distance]];
 }
 
 - (void)hide
@@ -234,9 +283,11 @@ static MWMAlongRouteUndoBar * gUndoBar;
 
 - (void)undo
 {
-  [self hide];
-  self.retries = 0;
-  [self removeStop];
+  // hide drops the last strong reference held by gUndoBar.
+  MWMAlongRouteUndoBar * bar = self;
+  [bar hide];
+  bar.retries = 0;
+  [bar removeStop];
 }
 
 - (void)removeStop
@@ -336,8 +387,9 @@ static MWMAlongRouteUndoBar * gUndoBar;
 @property(nonatomic) MWMAlongRouteGroup group;
 @property(nonatomic) NSInteger tab;
 @property(nonatomic) uint64_t requestId;
-@property(nonatomic, nullable) MWMAlongRouteUpdate * update;
+// The places shown, in their rows, for request shownRequestId. Location updates change only the text of the cells.
 @property(nonatomic) NSArray<MWMAlongRouteResult *> * rows;
+@property(nonatomic) uint64_t shownRequestId;
 @property(nonatomic) double userDistAlongM;
 
 @property(nonatomic) UILabel * titleLabel;
@@ -359,7 +411,9 @@ static MWMAlongRouteUndoBar * gUndoBar;
     return;
   MWMAlongRouteViewController * vc = [[MWMAlongRouteViewController alloc] initWithGroup:group];
   UISheetPresentationController * sheet = vc.sheetPresentationController;
-  sheet.detents = @[UISheetPresentationControllerDetent.mediumDetent, UISheetPresentationControllerDetent.largeDetent];
+  // About half the screen, also in landscape (edge-attached in compact height, not full height): the map and the car
+  // arrow stay visible above it, and the rows scroll inside.
+  sheet.detents = @[UISheetPresentationControllerDetent.mediumDetent];
   sheet.prefersGrabberVisible = YES;
   sheet.prefersEdgeAttachedInCompactHeight = YES;
   // The map stays visible and keeps following above the sheet.
@@ -474,6 +528,11 @@ static MWMAlongRouteUndoBar * gUndoBar;
   [super viewWillAppear:animated];
   [MWMLocationManager addObserver:self];
   [MWMFrameworkListener addObserver:self];
+  // Not shown again after a while in the background: the results would be stale.
+  [NSNotificationCenter.defaultCenter addObserver:self
+                                         selector:@selector(close)
+                                             name:UIApplicationDidEnterBackgroundNotification
+                                           object:nil];
   [self search];
   [self restartAutoClose];
 }
@@ -484,6 +543,7 @@ static MWMAlongRouteUndoBar * gUndoBar;
   [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(close) object:nil];
   [MWMLocationManager removeObserver:self];
   [MWMFrameworkListener removeObserver:self];
+  [NSNotificationCenter.defaultCenter removeObserver:self name:UIApplicationDidEnterBackgroundNotification object:nil];
   if (self.requestId != 0)
     [MWMAlongRouteSearch cancel];
   self.requestId = 0;
@@ -517,8 +577,9 @@ static MWMAlongRouteUndoBar * gUndoBar;
 - (void)search
 {
   self.titleLabel.text = LabelsOf(self.group)[self.tab];
-  self.update = nil;
-  [self renderRows];
+  self.rows = @[];
+  self.shownRequestId = 0;
+  [self.tableView reloadData];
   auto const category = static_cast<MWMAlongRouteCategory>(CategoriesOf(self.group)[self.tab].integerValue);
   __weak __typeof(self) weakSelf = self;
   self.requestId = [MWMAlongRouteSearch searchCategory:category
@@ -542,18 +603,27 @@ static MWMAlongRouteUndoBar * gUndoBar;
     [self search];
     return;
   }
-  self.update = update;
-  // Estimated detours first, then the routed ones in place.
+  // Estimated detours first, then the routed ones in the same rows.
+  BOOL const sameRequest = update.requestId == self.shownRequestId;
+  self.userDistAlongM = [MWMAlongRouteSearch distanceAlongRoute];
+  self.rows = sameRequest ? RefineRows(self.rows, update.results) : SelectRows(update.results, self.userDistAlongM);
+  self.shownRequestId = update.requestId;
   if (update.refining)
     [self.spinner startAnimating];
   else
     [self.spinner stopAnimating];
-  [self renderRows];
+  [self.tableView reloadData];
   // New rows to read: the time without input starts again.
   [self restartAutoClose];
   if (update.refining)
     return;
-  if (update.status == MWMAlongRouteStatusTimedOut || update.status == MWMAlongRouteStatusCancelled)
+  // Cancelled from outside, e.g. by another search: the rows so far stay, or a retry.
+  if (update.status == MWMAlongRouteStatusCancelled)
+  {
+    if (self.rows.count == 0)
+      [self showMessage:L(@"along_route_cancelled") canRetry:YES];
+  }
+  else if (update.status == MWMAlongRouteStatusTimedOut)
     [self showMessage:L(@"along_route_timed_out") canRetry:YES];
   else if (self.rows.count == 0)
     [self showMessage:L(@"along_route_empty") canRetry:YES];
@@ -566,11 +636,17 @@ static MWMAlongRouteUndoBar * gUndoBar;
   self.retryButton.hidden = !canRetry;
 }
 
-- (void)renderRows
+// The same places in the same rows: reconfigures the visible cells in place, so that a tap or a long press in progress
+// is not lost when a location update comes.
+- (void)updateVisibleCells
 {
   self.userDistAlongM = [MWMAlongRouteSearch distanceAlongRoute];
-  self.rows = self.update ? SelectRows(self.update.results, self.userDistAlongM) : @[];
-  [self.tableView reloadData];
+  for (NSIndexPath * indexPath in self.tableView.indexPathsForVisibleRows)
+  {
+    auto cell = static_cast<MWMAlongRouteCell *>([self.tableView cellForRowAtIndexPath:indexPath]);
+    if (cell)
+      [self configureCell:cell atIndexPath:indexPath];
+  }
 }
 
 - (MWMAlongRouteResult *)resultAtIndexPath:(NSIndexPath *)indexPath
@@ -579,6 +655,22 @@ static MWMAlongRouteUndoBar * gUndoBar;
 }
 
 #pragma mark - Actions
+
+- (void)confirmFarSide:(MWMAlongRouteResult *)result
+{
+  // Reaching it means turning around at the next junction.
+  [self restartAutoClose];
+  UIAlertController * alert = [UIAlertController
+      alertControllerWithTitle:nil
+                       message:[NSString stringWithFormat:L(@"along_route_far_side_confirm"), DetourMinutes(result)]
+                preferredStyle:UIAlertControllerStyleAlert];
+  __weak __typeof(self) weakSelf = self;
+  [alert addAction:[UIAlertAction actionWithTitle:L(@"cancel") style:UIAlertActionStyleCancel handler:nil]];
+  [alert addAction:[UIAlertAction actionWithTitle:L(@"placepage_add_stop")
+                                            style:UIAlertActionStyleDefault
+                                          handler:^(UIAlertAction *) { [weakSelf addStop:result]; }]];
+  [self presentViewController:alert animated:YES completion:nil];
+}
 
 - (void)addStop:(MWMAlongRouteResult *)result
 {
@@ -596,9 +688,11 @@ static MWMAlongRouteUndoBar * gUndoBar;
   // Another stop edit is still building: a toast says to try again, and the list stays.
   if ([MWMRouter stopEditFailureCount] != failures)
     return;
+  NSString * distance = [MWMAlongRouteSearch
+      formattedDistance:MAX(0, [result distanceAheadForUserDistance:[MWMAlongRouteSearch distanceAlongRoute]])];
   [self dismissViewControllerAnimated:YES completion:nil];
   if (!alreadyStop)
-    [MWMAlongRouteUndoBar showForResult:result title:title];
+    [MWMAlongRouteUndoBar showForResult:result title:title distance:distance];
 }
 
 - (void)longPress:(UILongPressGestureRecognizer *)recognizer
@@ -607,7 +701,7 @@ static MWMAlongRouteUndoBar * gUndoBar;
     return;
   NSIndexPath * indexPath = [self.tableView indexPathForRowAtPoint:[recognizer locationInView:self.tableView]];
   MWMAlongRouteResult * result = indexPath ? [self resultAtIndexPath:indexPath] : nil;
-  if (!result)
+  if (!result || IsPassed(result, self.userDistAlongM))
     return;
   [self dismissViewControllerAnimated:YES completion:^{ [MWMAlongRouteSearch showPlace:result]; }];
 }
@@ -622,15 +716,24 @@ static MWMAlongRouteUndoBar * gUndoBar;
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath
 {
   MWMAlongRouteCell * cell = [tableView dequeueReusableCellWithIdentifier:@"row" forIndexPath:indexPath];
+  [self configureCell:cell atIndexPath:indexPath];
+  return cell;
+}
+
+- (void)configureCell:(MWMAlongRouteCell *)cell atIndexPath:(NSIndexPath *)indexPath
+{
   MWMAlongRouteResult * r = [self resultAtIndexPath:indexPath];
+  if (!r)
+    return;
+  BOOL const passed = IsPassed(r, self.userDistAlongM);
   cell.titleLabel.text = TitleText(r);
   cell.detailsLabel.text = DetailsText(r, self.userDistAlongM);
-  cell.bestLabel.hidden = !r.best;
-  // Services on the other carriageway are greyed.
-  cell.contentView.alpha = r.farCarriageway ? 0.5 : 1;
+  cell.bestLabel.hidden = r != PickBest(self.rows, self.userDistAlongM);
+  // Services on the other carriageway, and places just passed (they keep their row), are greyed.
+  cell.contentView.alpha = (r.farCarriageway || passed) ? 0.5 : 1;
+  cell.userInteractionEnabled = !passed;
   cell.accessibilityLabel =
       [NSString stringWithFormat:@"%@: %@, %@", L(@"placepage_add_stop"), cell.titleLabel.text, cell.detailsLabel.text];
-  return cell;
 }
 
 #pragma mark - UITableViewDelegate
@@ -643,7 +746,12 @@ static MWMAlongRouteUndoBar * gUndoBar;
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath
 {
   [tableView deselectRowAtIndexPath:indexPath animated:YES];
-  if (MWMAlongRouteResult * result = [self resultAtIndexPath:indexPath])
+  MWMAlongRouteResult * result = [self resultAtIndexPath:indexPath];
+  if (!result || IsPassed(result, self.userDistAlongM))
+    return;
+  if (result.farCarriageway)
+    [self confirmFarSide:result];
+  else
     [self addStop:result];
 }
 
@@ -657,8 +765,7 @@ static MWMAlongRouteUndoBar * gUndoBar;
     return;
   }
   // Keeps "km ahead" current without searching again.
-  if (self.update)
-    [self renderRows];
+  [self updateVisibleCells];
 }
 
 #pragma mark - MWMFrameworkRouteBuilderObserver

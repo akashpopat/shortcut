@@ -105,6 +105,11 @@ NSString * ToNSString(std::string const & s)
   return userDistAlongM < 0 ? _distAheadM : _distAlongM - userDistAlongM;
 }
 
+- (BOOL)isSamePlaceAs:(MWMAlongRouteResult *)other
+{
+  return m_result.m_id == other.result.m_id;
+}
+
 @end
 
 @implementation MWMAlongRouteUpdate
@@ -163,6 +168,9 @@ NSString * ToNSString(std::string const & s)
 
 + (void)addStopAndRebuild:(MWMAlongRouteResult *)result
 {
+  // As MWMPlacePageManager's setRouterByMode: the results come from a car route.
+  if ([MWMRouter type] != MWMRouterTypeVehicle)
+    [MWMRouter setType:MWMRouterTypeVehicle];
   MWMRoutePoint * point = [[MWMRoutePoint alloc] initWithPoint:result.result.m_point
                                                          title:result.title
                                                       subtitle:result.typeName
