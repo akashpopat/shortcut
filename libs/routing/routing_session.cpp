@@ -292,8 +292,9 @@ void RoutingSession::RestartBuildOnTrafficUpdate()
   // turn into a build from the start of the old route.
   // Not a new rebuild: neither m_routingRebuildCount (the "Recalculating" prompt) nor a pending traffic reroute
   // (m_stateBeforeTrafficReroute) change.
+  // Not ClearState(): starting a build cancels the one in progress, and ClearState() would also make the router
+  // forget the route variant the user picked.
   BuildRequest const request = *m_lastBuildRequest;
-  m_router->ClearState();
   StartBuild(request);
 }
 
@@ -308,7 +309,7 @@ void RoutingSession::RerouteAroundClosure()
   // Announce "Recalculating" for the first attempt only, not for retries after failures.
   if (m_failedTrafficReroutes == 0)
     ++m_routingRebuildCount;
-  m_router->ClearState();
+  // Not ClearState(): the router keeps the route variant the user picked (it doesn't adjust to the old route here).
   // AsyncRouter reports most failures through the remove-route callback, not the ready callback.
   StartBuild(BuildRequest{startPoint, m_rebuildReadyCallback, nullptr /* needMoreMapsCallback */,
                           [this](RouterResultCode code) { OnTrafficRerouteFailed(code); }, RouterDelegate::kNoTimeout,

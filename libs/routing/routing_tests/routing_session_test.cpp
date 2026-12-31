@@ -1617,6 +1617,67 @@ private:
   vector<m2::PointD> m_starts;
 };
 
+// Router which answers with two variants of the traffic test route and, like IndexRouter, remembers the variant the
+// user picked (SwapAltRouteToActive()) until ClearState(). Records that variant for every route it is asked for.
+class VariantRouter : public IRouter
+{
+public:
+  explicit VariantRouter(chrono::milliseconds delay) : m_delay(delay) {}
+
+  string GetName() const override { return "variant"; }
+  void ClearState() override
+  {
+    lock_guard<mutex> lock(m_mutex);
+    m_otherVariant = false;
+  }
+  void SwapAltRouteToActive() override
+  {
+    lock_guard<mutex> lock(m_mutex);
+    m_otherVariant = !m_otherVariant;
+  }
+  void SetGuides(GuidesTracks && /* guides */) override {}
+
+  RouterResultCode CalculateRoute(Checkpoints const & /* checkpoints */, m2::PointD const & /* startDirection */,
+                                  bool /* adjust */, bool needAlternatives, RouterDelegate const & delegate,
+                                  RoutesResult & result) override
+  {
+    {
+      lock_guard<mutex> lock(m_mutex);
+      m_variants.push_back(m_otherVariant);
+    }
+    for (auto waited = chrono::milliseconds(0); waited < m_delay; waited += chrono::milliseconds(10))
+    {
+      if (delegate.IsCancelled())
+        return RouterResultCode::Cancelled;
+      this_thread::sleep_for(chrono::milliseconds(10));
+    }
+    Route route;
+    FillTrafficRoute(route);
+    result.MakeFrom(GetName(), Route(route));
+    if (needAlternatives)
+      result.m_routes.emplace_back(std::move(static_cast<RouteBase &>(route)));
+    return RouterResultCode::NoError;
+  }
+
+  bool FindClosestProjectionToRoad(m2::PointD const &, m2::PointD const &, double, EdgeProj &) override
+  {
+    return false;
+  }
+
+  /// \returns for every route asked for whether it was asked for the variant the user picked.
+  vector<bool> GetVariants() const
+  {
+    lock_guard<mutex> lock(m_mutex);
+    return m_variants;
+  }
+
+private:
+  chrono::milliseconds const m_delay;
+  mutable mutex m_mutex;
+  bool m_otherVariant = false;
+  vector<bool> m_variants;
+};
+
 class TrafficSessionTest : public AsyncGuiThreadTestWithRoutingSession
 {
 public:
@@ -1926,6 +1987,39 @@ UNIT_CLASS_TEST(TrafficSessionTest, TestTrafficUpdateIgnoresRouteWithoutTraffic)
     TEST_EQUAL(m_session->GetTrafficRerouteCountForTesting(), 0, ());
     TEST_ALMOST_EQUAL_ABS(m_session->GetRouteForTests()->GetTotalTimeSec(), 15.0, 1e-6, ());
   });
+}
+
+// Picking the other route variant is kept when a traffic update reroutes around a closure or restarts a build:
+// the router must not forget it (issue #13205).
+UNIT_CLASS_TEST(TrafficSessionTest, TestTrafficReroutesKeepChosenVariant)
+{
+  auto router = make_unique<VariantRouter>(chrono::milliseconds(300));
+  auto const * recorder = router.get();
+  Build(std::move(router));
+  RunOnGui([&]() { TEST(m_session->SwapActiveAlternative(1), ()); });
+
+  // A closure: the reroute asks for the picked variant.
+  m_session->OnTrafficInfoAdded(MakeInfo(m_mwmA, 2, traffic::SpeedGroup::TempBlock));
+  RunOnGui([]() {});
+  WaitForBuilds();
+  RunOnGui([&]() { TEST_EQUAL(m_session->GetTrafficRerouteCountForTesting(), 1, ()); });
+  TEST_EQUAL(recorder->GetVariants(), vector<bool>({false, true}), ());
+
+  // A traffic update during a reroute restarts it with the picked variant too.
+  RunOnGui([&]()
+  {
+    m_session->RebuildRoute(kTrafficRoute.front(), [](RoutesResult const &, RouterResultCode) {},
+                            nullptr /* needMoreMapsCallback */, nullptr /* removeRouteCallback */,
+                            RouterDelegate::kNoTimeout, SessionState::RouteRebuilding, false /* adjustToPrevRoute */);
+  });
+  this_thread::sleep_for(chrono::milliseconds(100));
+  m_session->OnTrafficInfoAdded(MakeInfo(m_mwmA, 1, traffic::SpeedGroup::G3));
+  RunOnGui([]() {});
+  WaitForBuilds();
+  auto const variants = recorder->GetVariants();
+  TEST_EQUAL(variants.size(), 4, (variants));
+  for (size_t i = 1; i < variants.size(); ++i)
+    TEST(variants[i], (i, variants));
 }
 
 }  // namespace routing_session_test
