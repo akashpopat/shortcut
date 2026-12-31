@@ -175,29 +175,44 @@ void RoutingSession::StartBuild(BuildRequest const & request)
   }, onNeedMoreMaps, onRemoveRoute, m_progressCallback, request.m_timeoutSec);
 }
 
-void RoutingSession::InsertCheckpointAndRebuild(size_t pointIdx, m2::PointD const & point,
+bool RoutingSession::InsertCheckpointAndRebuild(size_t pointIdx, m2::PointD const & point,
                                                 ReadyCallback const & readyCallback,
                                                 NeedMoreMapsCallback const & needMoreMapsCallback,
                                                 RemoveRouteCallback const & removeRouteCallback)
 {
   CHECK_THREAD_CHECKER(m_threadChecker, ());
+  // After the finish there is no checkpoint ahead to insert before (Checkpoints::InsertPoint() CHECKs it).
+  if (m_state == SessionState::RouteFinished || m_checkpoints.IsFinished() ||
+      pointIdx <= m_checkpoints.GetPassedIdx() || pointIdx >= m_checkpoints.GetPoints().size())
+  {
+    LOG(LWARNING, ("Can't insert a checkpoint before", pointIdx, "into", m_checkpoints, "in state", m_state));
+    return false;
+  }
   m_pendingCheckpoints = m_checkpoints;
   m_pendingCheckpoints->InsertPoint(pointIdx, point);
   m_pendingEditIdx = pointIdx;
   m_pendingEditIsInsertion = true;
   RebuildRouteWithPendingCheckpoints(readyCallback, needMoreMapsCallback, removeRouteCallback);
+  return true;
 }
 
-void RoutingSession::RemoveCheckpointAndRebuild(size_t pointIdx, ReadyCallback const & readyCallback,
+bool RoutingSession::RemoveCheckpointAndRebuild(size_t pointIdx, ReadyCallback const & readyCallback,
                                                 NeedMoreMapsCallback const & needMoreMapsCallback,
                                                 RemoveRouteCallback const & removeRouteCallback)
 {
   CHECK_THREAD_CHECKER(m_threadChecker, ());
+  if (m_state == SessionState::RouteFinished || m_checkpoints.IsFinished() ||
+      pointIdx <= m_checkpoints.GetPassedIdx() || pointIdx + 1 >= m_checkpoints.GetPoints().size())
+  {
+    LOG(LWARNING, ("Can't remove the checkpoint", pointIdx, "from", m_checkpoints, "in state", m_state));
+    return false;
+  }
   m_pendingCheckpoints = m_checkpoints;
   m_pendingCheckpoints->RemovePoint(pointIdx);
   m_pendingEditIdx = pointIdx;
   m_pendingEditIsInsertion = false;
   RebuildRouteWithPendingCheckpoints(readyCallback, needMoreMapsCallback, removeRouteCallback);
+  return true;
 }
 
 void RoutingSession::RebuildRouteWithPendingCheckpoints(ReadyCallback const & readyCallback,
@@ -230,6 +245,20 @@ void RoutingSession::DiscardPendingCheckpoints()
   // Nothing else will leave the rebuilding state: go on along the current route.
   if (m_state == SessionState::RouteRebuilding)
     SetState(IsRouteValid() ? SessionState::OnRoute : SessionState::NoValidRoute);
+}
+
+void RoutingSession::CancelBuildAtFinish()
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ());
+  // A route which comes after the finish (a stop edit, a reroute) would bring the trip back with the passed
+  // checkpoints, and a stop edit then can't find a checkpoint ahead. Drop changed checkpoints silently:
+  // nothing is left to fail at the finish, and RoutingManager sees that they are gone.
+  if (m_pendingCheckpoints)
+    LOG(LINFO, ("Finish reached while changed checkpoints wait for their route: they are dropped."));
+  m_router->CancelCalculation();
+  m_pendingCheckpoints.reset();
+  m_lastBuildRequest.reset();
+  m_stateBeforeTrafficReroute.reset();
 }
 
 void RoutingSession::SetPendingCheckpointsFailedCallback(RemoveRouteCallback const & callback)
@@ -544,6 +573,7 @@ SessionState RoutingSession::OnLocationPositionChanged(GpsInfo const & info)
     if (m_checkpoints.IsFinished())
     {
       m_passedDistanceOnRouteMeters += m_route->GetTotalDistanceMeters();
+      CancelBuildAtFinish();
       SetState(SessionState::RouteFinished);
     }
     else

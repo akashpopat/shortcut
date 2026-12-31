@@ -77,12 +77,13 @@ public:
   /// is ready. A reroute started before then also uses the new checkpoints. If the rebuild that builds
   /// them fails, whichever rebuild it is, they are dropped, the current route and checkpoints stay as
   /// they were, and the callback of SetPendingCheckpointsFailedCallback() is called.
-  void InsertCheckpointAndRebuild(size_t pointIdx, m2::PointD const & point, ReadyCallback const & readyCallback,
+  /// \returns false, changing nothing, if |pointIdx| is not ahead of the user or the route is finished.
+  bool InsertCheckpointAndRebuild(size_t pointIdx, m2::PointD const & point, ReadyCallback const & readyCallback,
                                   NeedMoreMapsCallback const & needMoreMapsCallback,
                                   RemoveRouteCallback const & removeRouteCallback);
   /// \brief Removes the intermediate checkpoint |pointIdx| ahead of the user and rebuilds the route like
-  /// InsertCheckpointAndRebuild().
-  void RemoveCheckpointAndRebuild(size_t pointIdx, ReadyCallback const & readyCallback,
+  /// InsertCheckpointAndRebuild(). Reaching the finish drops the changed checkpoints and the build.
+  bool RemoveCheckpointAndRebuild(size_t pointIdx, ReadyCallback const & readyCallback,
                                   NeedMoreMapsCallback const & needMoreMapsCallback,
                                   RemoveRouteCallback const & removeRouteCallback);
   /// \returns true if checkpoints changed by InsertCheckpointAndRebuild() or RemoveCheckpointAndRebuild()
@@ -391,6 +392,8 @@ private:
 
   void PassCheckpoints();
   void OnPendingCheckpointsFailed(RouterResultCode code);
+  /// Cancels the route build in progress and drops changed checkpoints when the finish is reached.
+  void CancelBuildAtFinish();
   void RebuildRouteWithPendingCheckpoints(ReadyCallback const & readyCallback,
                                           NeedMoreMapsCallback const & needMoreMapsCallback,
                                           RemoveRouteCallback const & removeRouteCallback);

@@ -221,6 +221,12 @@ void AsyncRouter::ClearState()
   ResetDelegate();
 }
 
+void AsyncRouter::CancelCalculation()
+{
+  unique_lock ul(m_guard);
+  ResetDelegate();
+}
+
 bool AsyncRouter::SwapAltRouteToActive(uint64_t routesId)
 {
   lock_guard ul(m_guard);

@@ -1275,6 +1275,7 @@ struct GatedRouterState
   condition_variable m_cv;
   bool m_open = false;
   vector<Call> m_calls;
+  size_t m_returnedCount = 0;
   // Result of every call after the first one.
   RouterResultCode m_rebuildCode = RouterResultCode::NoError;
 };
@@ -1336,6 +1337,10 @@ public:
         subroutes.emplace_back(junction(points[i]), junction(points[i + 1]), i - passedIdx, i - passedIdx + 1);
     route.SetSubroutes(std::move(subroutes), passedIdx);
     result.MakeFrom(GetName(), std::move(route));
+    {
+      lock_guard<mutex> lock(m_state->m_mutex);
+      ++m_state->m_returnedCount;
+    }
     return isFirst ? RouterResultCode::NoError : m_state->m_rebuildCode;
   }
 
@@ -1529,6 +1534,58 @@ UNIT_CLASS_TEST(AsyncGuiThreadTestWithRoutingSession, TestStopEditKeepsTripProgr
     // The new route starts halfway: 1.5 of 3 legs of 0.001 degrees are behind.
     TEST_ALMOST_EQUAL_ABS(m_session->GetCompletionPercent(), 50.0, 1.0, ());
     TEST_EQUAL(m_session->GetIntermediateStopsProgress().size(), 1, ());
+  });
+}
+
+// The user reaches the finish while the route through an added stop is built: the trip stays finished, and stops
+// can't be changed any more.
+UNIT_CLASS_TEST(AsyncGuiThreadTestWithRoutingSession, TestStopEditDroppedAtFinish)
+{
+  m2::PointD const kS = {0.0, 0.001}, kX = {0.0, 0.0015}, kF = {0.0, 0.003};
+  auto const state = make_shared<GatedRouterState>();
+  RunOnGui([this]() { InitRoutingSession(); });
+  BuildAndFollow(*m_session, state, Checkpoints(kS, kF));
+
+  bool readyCalled = false;
+  RunOnGui([&]()
+  {
+    TEST(m_session->InsertCheckpointAndRebuild(1 /* pointIdx */, kX,
+                                               [&readyCalled](RoutesResult const &, RouterResultCode)
+    { readyCalled = true; }, nullptr /* needMoreMapsCallback */, nullptr /* removeRouteCallback */),
+         ());
+    for (auto const & pt : {kS, m2::PointD(0.0, 0.002), m2::PointD(0.0, 0.0025), kF})
+      m_session->OnLocationPositionChanged(MakeGpsInfo(pt));
+    TEST(m_session->IsFinished(), ());
+    TEST(!m_session->HasPendingCheckpoints(), ());
+  });
+
+  // Let the gated build finish: its route must not come.
+  state->Open();
+  auto const deadline = steady_clock::now() + kRouteBuildingMaxDuration;
+  while (steady_clock::now() < deadline)
+  {
+    {
+      lock_guard<mutex> lock(state->m_mutex);
+      if (state->m_returnedCount == 2)
+        break;
+    }
+    this_thread::sleep_for(chrono::milliseconds(10));
+  }
+  this_thread::sleep_for(chrono::milliseconds(300));
+  RunOnGui([]() {});
+
+  RunOnGui([&]()
+  {
+    TEST(!readyCalled, ());
+    TEST(m_session->IsFinished(), ());
+    TEST_EQUAL(m_session->GetCheckpoints().GetPoints().size(), 2, ());
+    TEST(m_session->GetCheckpoints().IsFinished(), ());
+    // No checkpoint is ahead: an edit is refused instead of failing a CHECK.
+    TEST(!m_session->InsertCheckpointAndRebuild(1 /* pointIdx */, kX, nullptr /* readyCallback */,
+                                                nullptr /* needMoreMapsCallback */, nullptr /* removeRouteCallback */),
+         ());
+    TEST(!m_session->HasPendingCheckpoints(), ());
+    TEST(m_session->IsFinished(), ());
   });
 }
 

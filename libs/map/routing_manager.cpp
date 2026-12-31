@@ -1391,11 +1391,16 @@ bool RoutingManager::AddStopWhileNavigating(RouteMarkData && markData)
   size_t const stopIdx = m_routingSession.PredictStopPositionAlongRoute(markData.m_position);
   LOG(LINFO, ("Adding a stop while navigating before checkpoint", stopIdx, "of", points.size()));
   m2::PointD const position = markData.m_position;
-  m_pendingStopEdit = PendingStopEdit{std::move(markData), points.size() - stopIdx};
+  size_t const pointsAfter = points.size() - stopIdx;
   // The same path as a reroute after leaving the route: following, voice and the dashboard stay.
   // A failure is reported through the callback of SetPendingCheckpointsFailedCallback().
-  m_routingSession.InsertCheckpointAndRebuild(stopIdx, position, GetStopEditReadyCallback(),
-                                              nullptr /* needMoreMapsCallback */, nullptr /* removeRouteCallback */);
+  if (!m_routingSession.InsertCheckpointAndRebuild(stopIdx, position, GetStopEditReadyCallback(),
+                                                   nullptr /* needMoreMapsCallback */,
+                                                   nullptr /* removeRouteCallback */))
+  {
+    return false;
+  }
+  m_pendingStopEdit = PendingStopEdit{std::move(markData), pointsAfter};
   return true;
 }
 
@@ -1426,9 +1431,12 @@ bool RoutingManager::RemoveStopWhileNavigating(RouteMarkType type, size_t interm
 
   size_t const stopIdx = pointsCount - 1 - *pointsAfter;
   LOG(LINFO, ("Removing a stop while navigating, checkpoint", stopIdx, "of", pointsCount));
+  if (!m_routingSession.RemoveCheckpointAndRebuild(
+          stopIdx, GetStopEditReadyCallback(), nullptr /* needMoreMapsCallback */, nullptr /* removeRouteCallback */))
+  {
+    return false;
+  }
   m_pendingStopEdit = PendingStopEdit{std::nullopt, *pointsAfter};
-  m_routingSession.RemoveCheckpointAndRebuild(stopIdx, GetStopEditReadyCallback(), nullptr /* needMoreMapsCallback */,
-                                              nullptr /* removeRouteCallback */);
   return true;
 }
 
