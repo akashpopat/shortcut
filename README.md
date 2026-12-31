@@ -12,7 +12,7 @@ Shortcut is a free and open source maps and navigation app for Android, iOS, mac
 for long-distance driving: alternative routes, search along the route, speeding alerts, traffic and more.
 
 Almost everything in this repository was built by the CoMaps and Organic Maps communities and by MAPS.ME before them.
-Shortcut adds its own changes on top and regularly merges upstream CoMaps.
+Shortcut adds its own changes on top and regularly brings in upstream CoMaps changes.
 
 > **Status: early and experimental.** There are no official builds yet. To try it, build it yourself (see below).
 
@@ -79,7 +79,8 @@ cd shortcut
 tools/shortcut/sync-upstream.sh
 ```
 
-This merges the latest CoMaps `main` and re-applies Shortcut branding (`tools/shortcut/rebrand.sh`).
+This cherry-picks the new CoMaps `main` commits and re-applies Shortcut branding (`tools/shortcut/rebrand.sh`);
+see [docs/SHORTCUT.md](docs/SHORTCUT.md#keeping-in-sync-with-comaps).
 Logo and icon assets come from `tools/shortcut/make_icons.py`.
 
 ## Privacy and terms

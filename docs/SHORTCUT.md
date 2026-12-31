@@ -27,7 +27,7 @@ how to keep the fork in sync, and what must happen before any public release.
 | Credits | README, NOTICE and the in-app copyright page credit CoMaps, Organic Maps, MAPS.ME and OpenStreetMap | `README.md`, `NOTICE`, `data/copyright.html` |
 | Funding manifest | CoMaps' `funding.json` removed (it declares CoMaps as owner of the repository). `.github/FUNDING.yml` still points to CoMaps on purpose. | |
 
-Intentionally **not** changed, so upstream merges stay easy: internal code names (`app.organicmaps.*` Java
+Intentionally **not** changed, so upstream syncs stay easy: internal code names (`app.organicmaps.*` Java
 packages, `CoMaps` Xcode product and scheme names, `CoMaps.app` desktop bundle, Linux desktop/AppStream IDs, `omim`),
 store listing metadata (`android/app/src/*/play/`, `iphone/metadata/`, AppStream descriptions), deep link schemes
 (`comaps://`, `cm://`), the Android debug keystore alias (CoMaps' public debug key), and code comments.
@@ -35,11 +35,41 @@ store listing metadata (`android/app/src/*/play/`, `iphone/metadata/`, AppStream
 ## Keeping in sync with CoMaps
 
 ```bash
+git switch -c sync/upstream-<date> origin/main
+tools/shortcut/sync-upstream.sh --dry-run   # what would be picked or skipped
 tools/shortcut/sync-upstream.sh
 ```
 
-Translation conflicts are resolved by taking upstream's text and re-running `rebrand.sh`. After changing the logo,
-re-run `python3 tools/shortcut/make_icons.py`.
+`main` requires linear history, so upstream is never merged. The script cherry-picks each new CoMaps commit with
+`git cherry-pick -x` (upstream authors stay the authors; each commit names the upstream commit it came from):
+
+- `tools/shortcut/UPSTREAM_SYNCED` records the last upstream commit already synced. The script picks
+  `git rev-list --reverse --no-merges <synced>..upstream/main`.
+- **Skipped:** commits patch-equivalent to one already on the branch (`git cherry`), commits picked by an earlier
+  run, and commits that turn out empty because the change is already here (for example ported earlier by hand).
+- **Upstream merge commits are skipped.** The commits on both sides of a merge are already in the list, so a merge
+  only adds something if it resolved conflicts by hand. Picking it with `-m 1` would re-apply the whole merged
+  side a second time. The script checks every merge with `git show --remerge-diff` and stops before picking if one
+  carries changes of its own; port those by hand, then rerun with `--allow-evil-merges`.
+- **Conflicts resolved automatically:** in localized strings and the bundled HTML pages (`data/welcome.html`,
+  `data/copyright.html`) the conflicting hunks take upstream's text and everything that merges cleanly is kept;
+  the script stops if a string key Shortcut added would be lost. `README.md`, `docs/SHORTCUT.md` and
+  `tools/shortcut/` keep Shortcut's version. Each resolved commit gets a
+  `Ported-by: Shortcut. Conflict resolution: <what was done>` line.
+- **Anything else** (code, `NOTICE`, whose upstream attribution notices must be kept) stops the script with
+  instructions: resolve, `git add` the paths, `git cherry-pick --continue` (add a `Ported-by:` line saying what
+  you did), then rerun the script; it continues where it stopped.
+- At the end it runs `rebrand.sh` and makes one Shortcut commit with the branding changes and the new
+  `UPSTREAM_SYNCED`, and prints a summary. `SHORTCUT_COMMIT_TRAILER` adds trailers (for example
+  `Co-Authored-By:`) to that commit.
+
+Then build and run the tests, check that Shortcut's own fixes in the touched code still hold, and open a pull
+request. The code style check covers every changed line, picked upstream lines included: if upstream's lines are
+not clang-formatted, add one formatting-only commit at the end (as in PR #370) rather than editing the picks.
+Check the picked messages for `Fixes #N`/`Closes #N` lines: they refer to Codeberg issues and would close
+unrelated Shortcut issues on GitHub. Land the branch with a fast-forward push like any other pull request.
+
+After changing the logo, re-run `python3 tools/shortcut/make_icons.py`.
 
 ## Before any public release (binaries, app stores, APK downloads)
 
@@ -91,10 +121,9 @@ as pull requests: their [AI policy](https://codeberg.org/comaps/Governance/src/b
 6. Merges use the GitHub noreply address; personal e-mail addresses never go into commits.
 
 ### Notes
-- **Upstream syncs** (`tools/shortcut/sync-upstream.sh`) create a merge commit, which is the right shape for
-  following CoMaps. They are pushed to a branch, go through a pull request for the checks, and are then pushed to
-  `main` by the owner as a fast-forward (the branch rule does not require linear history for that reason; GitHub's
-  merge button stays limited to rebase merges).
+- **Upstream syncs** (`tools/shortcut/sync-upstream.sh`) cherry-pick CoMaps commits instead of merging, because
+  `main` requires linear history (see [Keeping in sync with CoMaps](#keeping-in-sync-with-comaps)). They go
+  through a pull request like any other change and are landed by fast-forward.
 - **History rewrite, 2026-12-25:** `main` was rewritten twice that day to remove a personal e-mail address from
   commit metadata. Commit IDs quoted in issues or pull requests before 17:33 UTC that day (for example in the
   "merged commit" links of PRs #70–#82) no longer exist on any branch; the same changes are on `main` under new IDs.

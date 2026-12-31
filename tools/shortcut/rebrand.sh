@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Re-applies Shortcut branding to user-visible strings inherited from CoMaps.
 #
-# Safe to run repeatedly. Run it after every upstream merge (tools/shortcut/sync-upstream.sh
+# Safe to run repeatedly. Run it after every upstream sync (tools/shortcut/sync-upstream.sh
 # does this for you), because upstream translation updates re-introduce the CoMaps name.
 #
 # Only localized string resources and two bundled HTML pages are touched. Credits and
@@ -41,7 +41,7 @@ perl -0pi -e "
 " data/welcome.html
 
 # In-app credits page: the intro sentence names the app itself; every credit stays, and the CoMaps
-# credit is re-added if an upstream merge dropped it (Apache-2.0 attribution).
+# credit is re-added if an upstream change dropped it (Apache-2.0 attribution).
 perl -pi -e "s#<strong>CoMaps</strong>#<strong>${APP_NAME}</strong>#g" data/copyright.html
 if ! grep -q 'codeberg.org/comaps/comaps">CoMaps</a> (Shortcut is a fork of CoMaps)' data/copyright.html; then
   perl -0pi -e 's#(&copy; 2025 Organic Maps Contributors; <a href="\#apache2-license" class="license">Apache License</a></li>\n)#$1\n    <li><a href="https://codeberg.org/comaps/comaps">CoMaps</a> (Shortcut is a fork of CoMaps)<br>\n      &copy; 2026 CoMaps Contributors; <a href="\#apache2-license" class="license">Apache License</a></li>\n#' data/copyright.html
