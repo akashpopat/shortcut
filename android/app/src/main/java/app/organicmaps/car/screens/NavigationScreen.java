@@ -1,5 +1,6 @@
 package app.organicmaps.car.screens;
 
+import android.widget.Toast;
 import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -28,6 +29,7 @@ import app.organicmaps.car.util.RoutingUtils;
 import app.organicmaps.car.util.ThemeUtils;
 import app.organicmaps.car.util.UiHelpers;
 import app.organicmaps.routing.NavigationService;
+import app.organicmaps.routing.StopEditMessages;
 import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.location.LocationHelper;
 import app.organicmaps.sdk.location.LocationListener;
@@ -128,6 +130,16 @@ public class NavigationScreen extends BaseMapScreen implements RoutingController
     ThemeUtils.update(getCarContext());
     finish();
     getScreenManager().popToRoot();
+  }
+
+  @Override
+  public void onStopEditFailed(boolean isAdd, int resultCode)
+  {
+    // While this screen is the routing container the phone UI isn't told: show the message on the car screen, and
+    // on the phone, where stops are edited.
+    final int message = StopEditMessages.getMessage(isAdd, resultCode);
+    CarToast.makeText(getCarContext(), message, CarToast.LENGTH_LONG).show();
+    Toast.makeText(getCarContext().getApplicationContext(), message, Toast.LENGTH_LONG).show();
   }
 
   @Override
