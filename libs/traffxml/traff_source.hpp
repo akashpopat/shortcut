@@ -28,6 +28,9 @@ namespace traffxml
  */
 bool IsValidTraffServerUrl(std::string const & url);
 
+/// \returns `url` with the user information (`user:password@` after the scheme) replaced by `***@`, for logs.
+std::string RedactUrlUserInfo(std::string const & url);
+
 /// \returns `s` escaped for an XML attribute value in double quotes.
 std::string EscapeXmlAttribute(std::string const & s);
 

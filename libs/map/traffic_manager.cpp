@@ -1194,7 +1194,7 @@ void TrafficManager::SetHttpTraffSource(bool enabled, std::string const & url)
     return;
   if (!traffxml::IsValidTraffServerUrl(url))
   {
-    LOG(LWARNING, ("Ignoring traffic server URL, only https:// URLs are allowed:", url));
+    LOG(LWARNING, ("Ignoring traffic server URL, only https:// URLs are allowed:", traffxml::RedactUrlUserInfo(url)));
     return;
   }
   traffxml::HttpTraffSource::Create(*this, url);

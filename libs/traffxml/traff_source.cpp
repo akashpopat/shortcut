@@ -38,6 +38,19 @@ bool IsValidTraffServerUrl(std::string const & url)
   return true;
 }
 
+std::string RedactUrlUserInfo(std::string const & url)
+{
+  auto const schemeEnd = url.find("://");
+  if (schemeEnd == std::string::npos)
+    return url;
+  auto const authorityBegin = schemeEnd + 3;
+  auto const authorityEnd = url.find_first_of("/?#", authorityBegin);
+  auto const at = url.rfind('@', authorityEnd == std::string::npos ? std::string::npos : authorityEnd - 1);
+  if (at == std::string::npos || at < authorityBegin)
+    return url;
+  return url.substr(0, authorityBegin) + "***" + url.substr(at);
+}
+
 std::string EscapeXmlAttribute(std::string const & s)
 {
   std::string result;

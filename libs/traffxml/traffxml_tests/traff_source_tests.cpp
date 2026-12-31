@@ -150,4 +150,12 @@ UNIT_TEST(HttpTraffSource_OneSubscribeAtATime)
   manager.m_source->Shutdown();
 }
 
+UNIT_TEST(TraffSource_RedactUrlUserInfo)
+{
+  TEST_EQUAL(RedactUrlUserInfo("https://user:secret@traff.example.org/api"), "https://***@traff.example.org/api", ());
+  TEST_EQUAL(RedactUrlUserInfo("https://traff.example.org/api?key=1"), "https://traff.example.org/api?key=1", ());
+  TEST_EQUAL(RedactUrlUserInfo("https://traff.example.org/a@b"), "https://traff.example.org/a@b", ());
+  TEST_EQUAL(RedactUrlUserInfo("https://u@h"), "https://***@h", ());
+  TEST_EQUAL(RedactUrlUserInfo("no url"), "no url", ());
+}
 }  // namespace traff_source_tests

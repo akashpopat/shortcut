@@ -2893,7 +2893,8 @@ bool Framework::SaveTrafficHttpUrl(std::string trafficHttpUrl)
 {
   if (!trafficHttpUrl.empty() && !traffxml::IsValidTraffServerUrl(trafficHttpUrl))
   {
-    LOG(LWARNING, ("Rejecting traffic server URL, only https:// URLs are allowed:", trafficHttpUrl));
+    LOG(LWARNING,
+        ("Rejecting traffic server URL, only https:// URLs are allowed:", traffxml::RedactUrlUserInfo(trafficHttpUrl)));
     return false;
   }
   settings::Set(kTrafficHttpUrlKey, trafficHttpUrl);
