@@ -52,6 +52,7 @@ class QueryParams;
 class Ranker;
 class ReverseGeocoder;
 class StringSliceBase;
+struct AlongRouteRequest;
 struct SearchParams;
 struct Suggest;
 
@@ -86,6 +87,7 @@ public:
   void SearchPostcode();
 
   void SearchBookmarks(bookmarks::GroupId const & groupId);
+  void SearchAlongRoute(AlongRouteRequest const & request);
 
   void InitParams(QueryParams & params) const;
 

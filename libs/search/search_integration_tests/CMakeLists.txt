@@ -1,6 +1,7 @@
 project(search_integration_tests)
 
 set(SRC
+  along_route_test.cpp
   downloader_search_test.cpp
   generate_tests.cpp
   postcode_points_tests.cpp

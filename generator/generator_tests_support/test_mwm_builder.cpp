@@ -37,13 +37,15 @@ using std::string, std::vector;
 
 namespace
 {
-bool WriteRegionDataForTests(string const & path, vector<string> const & languages)
+bool WriteRegionDataForTests(string const & path, vector<string> const & languages, bool leftHandTraffic)
 {
   try
   {
     FilesContainerW writer(path, FileWriter::OP_WRITE_EXISTING);
     RegionData regionData;
     regionData.SetLanguages(languages);
+    if (leftHandTraffic)
+      regionData.Set(RegionData::RD_DRIVING, "l");
     auto w = writer.GetWriter(REGION_INFO_FILE_TAG);
     regionData.Serialize(*w);
   }
@@ -181,8 +183,8 @@ void TestMwmBuilder::Finish()
 
   CHECK(search::SearchRankTableBuilder::CreateIfNotExists(path), ());
 
-  if (!m_languages.empty())
-    CHECK(WriteRegionDataForTests(path, m_languages), ());
+  if (!m_languages.empty() || m_leftHandTraffic)
+    CHECK(WriteRegionDataForTests(path, m_languages, m_leftHandTraffic), ());
 
   m_file.SyncWithDisk();
 }

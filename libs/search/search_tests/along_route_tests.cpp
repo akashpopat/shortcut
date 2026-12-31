@@ -1,0 +1,281 @@
+#include "testing/testing.hpp"
+
+#include "search/along_route.hpp"
+
+#include "geometry/mercator.hpp"
+
+#include <vector>
+
+namespace along_route_tests
+{
+using namespace search::along_route;
+using Side = RouteCorridor::Side;
+
+// A straight route heading east along a parallel near the equator, |lengthM| long, at 25 m/s.
+std::vector<RoutePoint> MakeEastboundRoute(double lengthM, double stepM, RoadClass roadClass)
+{
+  std::vector<RoutePoint> pts;
+  for (double d = 0.0; d <= lengthM + 1e-6; d += stepM)
+  {
+    RoutePoint p;
+    p.m_point = mercator::FromLatLon(0.0, d / 111319.49);  // ~111.3 km per degree at the equator.
+    p.m_distM = d;
+    p.m_timeS = d / 25.0;
+    p.m_roadClass = roadClass;
+    pts.push_back(p);
+  }
+  return pts;
+}
+
+m2::PointD At(double alongM, double northM)
+{
+  return mercator::FromLatLon(northM / 110574.0, alongM / 111319.49);
+}
+
+UNIT_TEST(AlongRoute_ProjectStraightRoute)
+{
+  RouteCorridor const corridor(MakeEastboundRoute(100000.0, 1000.0, RoadClass::Other));
+
+  auto const p = corridor.Project(At(42300.0, 500.0), 2000.0 /* maxOffsetM */, 0.0 /* minDistAlongM */);
+  TEST(p, ());
+  TEST_ALMOST_EQUAL_ABS(p->m_distAlongM, 42300.0, 50.0, ());
+  TEST_ALMOST_EQUAL_ABS(p->m_offsetM, 500.0, 10.0, ());
+  TEST_ALMOST_EQUAL_ABS(p->m_timeAlongS, 42300.0 / 25.0, 5.0, ());
+  TEST_EQUAL(p->m_side, Side::Left, ());  // North of an eastbound road.
+
+  auto const right = corridor.Project(At(10000.0, -300.0), 2000.0, 0.0);
+  TEST(right, ());
+  TEST_EQUAL(right->m_side, Side::Right, ());
+
+  // Too far from the road.
+  TEST(!corridor.Project(At(42300.0, 2500.0), 2000.0, 0.0), ());
+  // Behind the user.
+  TEST(!corridor.Project(At(42300.0, 100.0), 2000.0, 50000.0), ());
+  // Ahead of the user on the same segment counts, behind on the same segment does not.
+  TEST(corridor.Project(At(50600.0, 100.0), 2000.0, 50500.0), ());
+  TEST(!corridor.Project(At(50400.0, 100.0), 2000.0, 50500.0), ());
+}
+
+UNIT_TEST(AlongRoute_ProjectPrefersNearestPassThenEarliest)
+{
+  // East for 10 km, then back west 200 m further north: an out-and-back route.
+  std::vector<RoutePoint> pts;
+  auto add = [&](double alongM, double northM, double distM)
+  {
+    RoutePoint p;
+    p.m_point = At(alongM, northM);
+    p.m_distM = distM;
+    p.m_timeS = distM / 25.0;
+    pts.push_back(p);
+  };
+  add(0.0, 0.0, 0.0);
+  add(10000.0, 0.0, 10000.0);
+  add(10000.0, 200.0, 10200.0);
+  add(0.0, 200.0, 20200.0);
+  RouteCorridor const corridor(std::move(pts));
+
+  // 50 m north of the outbound leg: the outbound leg is nearer.
+  auto const p = corridor.Project(At(3000.0, 50.0), 1000.0, 0.0);
+  TEST(p, ());
+  TEST_ALMOST_EQUAL_ABS(p->m_distAlongM, 3000.0, 50.0, ());
+
+  // Once the outbound leg is behind the user, the same POI projects onto the return leg.
+  auto const back = corridor.Project(At(3000.0, 50.0), 1000.0, 12000.0);
+  TEST(back, ());
+  TEST_ALMOST_EQUAL_ABS(back->m_distAlongM, 10200.0 + 7000.0, 50.0, ());
+  TEST_EQUAL(back->m_side, Side::Left, ());  // South of a westbound road is its left.
+}
+
+UNIT_TEST(AlongRoute_SliceRect)
+{
+  RouteCorridor const corridor(MakeEastboundRoute(100000.0, 1000.0, RoadClass::Other));
+  auto const r = corridor.GetSliceRect(20000.0, 30000.0, 1000.0);
+  TEST(r.IsPointInside(At(25000.0, 900.0)), ());
+  TEST(!r.IsPointInside(At(25000.0, 1500.0)), ());
+  TEST(!r.IsPointInside(At(40000.0, 0.0)), ());
+  TEST(!r.IsPointInside(At(10000.0, 0.0)), ());
+}
+
+UNIT_TEST(AlongRoute_DetourEstimate)
+{
+  DetourModel const model;
+  RouteCorridor::Projection p;
+
+  // On an ordinary road, a POI at the roadside costs nothing.
+  p.m_offsetM = 0.0;
+  p.m_side = Side::On;
+  TEST_ALMOST_EQUAL_ABS(EstimateDetourS(p, false /* leftHandTraffic */, model), 0.0, 1e-9, ());
+
+  // 1 km away from an ordinary road: there and back at 40 km/h with 1.4 tortuosity, about 4 min.
+  p.m_offsetM = 1000.0;
+  p.m_side = Side::Left;
+  TEST_ALMOST_EQUAL_ABS(EstimateDetourS(p, false, model), 2 * 1000.0 * 1.4 / (40.0 / 3.6), 1e-6, ());
+
+  // Motorway services on the driving side are cheap; on the other carriageway they are not.
+  p.m_roadClass = RoadClass::Motorway;
+  p.m_offsetM = 150.0;
+  p.m_side = Side::Right;
+  double const sameSide = EstimateDetourS(p, false, model);
+  p.m_side = Side::Left;
+  double const otherSide = EstimateDetourS(p, false, model);
+  TEST_ALMOST_EQUAL_ABS(sameSide, 2 * 150.0 * 1.4 / (40.0 / 3.6) + model.m_servicesPenaltyS, 1e-6, ());
+  TEST_GREATER(otherSide, sameSide + 500.0, ());
+  TEST(IsOnFarCarriageway(p, false, model), ());
+  // In left-hand traffic it's the other way round.
+  TEST_ALMOST_EQUAL_ABS(EstimateDetourS(p, true /* leftHandTraffic */, model), sameSide, 1e-6, ());
+  TEST(!IsOnFarCarriageway(p, true, model), ());
+
+  // A trunk road may be a single carriageway: no far-carriageway penalty.
+  p.m_roadClass = RoadClass::Trunk;
+  TEST(!IsOnFarCarriageway(p, false, model), ());
+  TEST_ALMOST_EQUAL_ABS(EstimateDetourS(p, false, model), sameSide, 1e-6, ());
+  p.m_roadClass = RoadClass::Motorway;
+
+  // A POI in a town 1.5 km from a motorway: exit penalty applies whatever the side.
+  p.m_offsetM = 1500.0;
+  p.m_side = Side::Left;
+  double const town = EstimateDetourS(p, false, model);
+  TEST_GREATER(town, model.m_motorwayExitPenaltyS, ());
+  p.m_side = Side::Right;
+  TEST_ALMOST_EQUAL_ABS(EstimateDetourS(p, false, model), town, 1e-6, ());
+}
+
+UNIT_TEST(AlongRoute_RankResults)
+{
+  Params params;
+  params.m_maxResults = 2;
+  params.m_maxDetourS = 600.0;
+
+  std::vector<Result> rs(4);
+  // Close but with a 5-minute detour.
+  rs[0].m_timeAheadS = 60.0;
+  rs[0].m_detourS = 300.0;
+  rs[0].m_distAheadM = 1500.0;
+  // 20 minutes ahead, no detour: wins (0 + 0.1 * 1200 = 120 < 306).
+  rs[1].m_timeAheadS = 1200.0;
+  rs[1].m_detourS = 0.0;
+  rs[1].m_distAheadM = 30000.0;
+  // Too big a detour, dropped.
+  rs[2].m_timeAheadS = 10.0;
+  rs[2].m_detourS = 900.0;
+  // Far ahead, small detour: loses to the first two.
+  rs[3].m_timeAheadS = 5400.0;
+  rs[3].m_detourS = 30.0;
+  rs[3].m_distAheadM = 140000.0;
+
+  RankResults(rs, params);
+  TEST_EQUAL(rs.size(), 2, ());
+  TEST_EQUAL(rs[0].m_distAheadM, 30000.0, ());
+  TEST_EQUAL(rs[1].m_distAheadM, 1500.0, ());
+
+  // For display: by distance ahead, the best score marked.
+  OrderResults(rs, params);
+  TEST_EQUAL(rs[0].m_distAheadM, 1500.0, ());
+  TEST(!rs[0].m_best, ());
+  TEST_EQUAL(rs[1].m_distAheadM, 30000.0, ());
+  TEST(rs[1].m_best, ());
+}
+
+UNIT_TEST(AlongRoute_OrderResultsPutsFarCarriagewayLast)
+{
+  Params params;
+  std::vector<Result> rs(3);
+  // Far-carriageway services right ahead with the 10-minute penalty: the best score, but not
+  // reachable directly, so not "best" and shown last.
+  rs[0].m_distAheadM = 2000.0;
+  rs[0].m_timeAheadS = 80.0;
+  rs[0].m_detourS = 20.0;
+  rs[0].m_farCarriageway = true;
+  rs[1].m_distAheadM = 40000.0;
+  rs[1].m_timeAheadS = 1600.0;
+  rs[1].m_detourS = 30.0;
+  rs[2].m_distAheadM = 10000.0;
+  rs[2].m_timeAheadS = 400.0;
+  rs[2].m_detourS = 400.0;
+
+  OrderResults(rs, params);
+  TEST_EQUAL(rs[0].m_distAheadM, 10000.0, ());
+  TEST_EQUAL(rs[1].m_distAheadM, 40000.0, ());
+  TEST(rs[1].m_best, ());  // 30 + 160 < 400 + 40.
+  TEST_EQUAL(rs[2].m_distAheadM, 2000.0, ());
+  TEST(rs[2].m_farCarriageway, ());
+  TEST(!rs[2].m_best, ());
+}
+
+UNIT_TEST(AlongRoute_BehindTheUserNeverSnapsAhead)
+{
+  // The user is at 50.5 km. A POI 300 m behind, 200 m off the road, is nearest to the segment
+  // the user is on, behind them: it must not snap to the start of the next segment.
+  RouteCorridor const corridor(MakeEastboundRoute(100000.0, 1000.0, RoadClass::Other));
+  TEST(!corridor.Project(At(50200.0, 200.0), 2000.0, 50500.0), ());
+  // A POI that lies beside the start of the next segment, but before it, belongs to the current
+  // segment and is behind as well.
+  TEST(!corridor.Project(At(50990.0, -600.0), 2000.0, 50995.0), ());
+  // Just ahead counts.
+  auto const ahead = corridor.Project(At(51200.0, 200.0), 2000.0, 50500.0);
+  TEST(ahead, ());
+  TEST_ALMOST_EQUAL_ABS(ahead->m_distAlongM, 51200.0, 20.0, ());
+}
+
+UNIT_TEST(AlongRoute_TimeAndDistanceLookups)
+{
+  RouteCorridor const corridor(MakeEastboundRoute(100000.0, 1000.0, RoadClass::Other));
+  TEST_ALMOST_EQUAL_ABS(corridor.GetTimeAtDist(42500.0), 1700.0, 1e-6, ());
+  TEST_ALMOST_EQUAL_ABS(corridor.GetDistAtTime(1700.0), 42500.0, 1e-6, ());
+  TEST_ALMOST_EQUAL_ABS(corridor.GetDistAtTime(1e9), 100000.0, 1e-6, ());
+  TEST_ALMOST_EQUAL_ABS(corridor.GetDistAtTime(-5.0), 0.0, 1e-6, ());
+  auto const p = corridor.GetPointAtDist(42500.0);
+  TEST_ALMOST_EQUAL_ABS(mercator::DistanceOnEarth(p, At(42500.0, 0.0)), 0.0, 1.0, ());
+  auto const dir = corridor.GetDirectionAtDist(42500.0);
+  TEST_GREATER(dir.x, 0.0, ());
+  TEST_ALMOST_EQUAL_ABS(dir.y, 0.0, 1e-12, ());
+}
+
+UNIT_TEST(AlongRoute_DetourLeg)
+{
+  RouteCorridor const corridor(MakeEastboundRoute(100000.0, 1000.0, RoadClass::Other));
+  Result r;
+  r.m_distAlongM = 40000.0;
+
+  auto leg = GetDetourLeg(corridor, r, 10000.0 /* fromDistM */);
+  TEST_ALMOST_EQUAL_ABS(mercator::DistanceOnEarth(leg.m_from, At(37000.0, 0.0)), 0.0, 1.0, ());
+  TEST_ALMOST_EQUAL_ABS(mercator::DistanceOnEarth(leg.m_to, At(45000.0, 0.0)), 0.0, 1.0, ());
+  TEST_ALMOST_EQUAL_ABS(leg.m_routeTimeS, 8000.0 / 25.0, 1e-6, ());
+
+  // A never lies behind the user, B never beyond the destination.
+  leg = GetDetourLeg(corridor, r, 39000.0);
+  TEST_ALMOST_EQUAL_ABS(leg.m_routeDistM, 6000.0, 1e-6, ());
+  r.m_distAlongM = 98000.0;
+  leg = GetDetourLeg(corridor, r, 0.0);
+  TEST_ALMOST_EQUAL_ABS(leg.m_routeDistM, 5000.0, 1e-6, ());
+}
+
+UNIT_TEST(AlongRoute_FerryAndHighLatitude)
+{
+  // Near Tromsø (69.6 N) a 2 km grid cell is only ~0.7 km of longitude: the grid must still find
+  // segments within the offset.
+  std::vector<RoutePoint> pts;
+  for (int i = 0; i <= 100; ++i)
+  {
+    RoutePoint p;
+    double const d = i * 1000.0;
+    p.m_point = mercator::FromLatLon(69.6, 18.9 + d / 38800.0);  // ~38.8 km per degree there.
+    p.m_distM = d;
+    p.m_timeS = d / 20.0;
+    // A ferry between 40 and 60 km.
+    p.m_roadClass = (d > 40000.0 && d <= 60000.0) ? RoadClass::Ferry : RoadClass::Other;
+    pts.push_back(p);
+  }
+  RouteCorridor const corridor(std::move(pts));
+
+  auto const north = [](double alongM, double northM)
+  { return mercator::FromLatLon(69.6 + northM / 111000.0, 18.9 + alongM / 38800.0); };
+
+  auto const p = corridor.Project(north(20000.0, 1200.0), 1500.0, 0.0);
+  TEST(p, ());
+  TEST_ALMOST_EQUAL_ABS(p->m_distAlongM, 20000.0, 150.0, ());
+  TEST_ALMOST_EQUAL_ABS(p->m_offsetM, 1200.0, 30.0, ());
+  // Next to the ferry: not reachable from the route.
+  TEST(!corridor.Project(north(50000.0, 300.0), 1500.0, 0.0), ());
+}
+}  // namespace along_route_tests

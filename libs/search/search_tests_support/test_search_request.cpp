@@ -101,7 +101,8 @@ void TestSearchRequest::SetUpResultParams()
     break;
   case Mode::Viewport:    // fallthrough
   case Mode::Downloader:  // fallthrough
-  case Mode::Bookmarks:
+  case Mode::Bookmarks:   // fallthrough
+  case Mode::AlongRoute:
     m_params.m_needAddress = false;
     m_params.m_suggestsEnabled = false;
     m_params.m_needHighlighting = false;

@@ -46,6 +46,7 @@ public:
                         std::shared_ptr<storage::CountryInfoGetter> const & countryInfoGetter);
 
   void SetMwmLanguages(std::vector<std::string> const & languages);
+  void SetLeftHandTraffic(bool leftHandTraffic) { m_leftHandTraffic = leftHandTraffic; }
 
   void Finish();
 
@@ -53,6 +54,7 @@ private:
   platform::LocalCountryFile & m_file;
   feature::DataHeader::MapType m_type;
   std::vector<std::string> m_languages;
+  bool m_leftHandTraffic = false;
   std::unique_ptr<feature::FeaturesCollector> m_collector;
   TestIdToBoundariesTable m_boundariesTable;
 

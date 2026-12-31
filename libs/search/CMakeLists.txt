@@ -2,6 +2,8 @@ project(search)
 
 set(SRC
   algos.hpp
+  along_route.cpp
+  along_route.hpp
   approximate_string_match.cpp
   approximate_string_match.hpp
   base/inverted_list.hpp

@@ -2,6 +2,7 @@ project(search_tests)
 
 set(SRC
   algos_tests.cpp
+  along_route_tests.cpp
   bookmarks_processor_tests.cpp
   feature_offset_match_tests.cpp
   highlighting_tests.cpp

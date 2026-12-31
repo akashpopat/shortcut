@@ -2,6 +2,7 @@
 
 #include "ge0/parser.hpp"
 
+#include "search/along_route.hpp"
 #include "search/cancel_exception.hpp"
 #include "search/common.hpp"
 #include "search/filtering_params.hpp"
@@ -46,6 +47,7 @@
 #include "base/logging.hpp"
 #include "base/stl_helpers.hpp"
 #include "base/string_utils.hpp"
+#include "base/timer.hpp"
 
 #include "defines.hpp"
 
@@ -542,6 +544,13 @@ void Processor::Search(SearchParams params)
   if (params.m_onStarted)
     params.m_onStarted();
 
+  if (params.m_mode == Mode::AlongRoute)
+  {
+    CHECK(params.m_alongRoute, ());
+    SearchAlongRoute(*params.m_alongRoute);
+    return;
+  }
+
   // IsCancelled is not enough here because it depends on PreRanker being initialized.
   if (IsCancelled() && CancellationStatus() == base::Cancellable::Status::CancelCalled)
   {
@@ -619,6 +628,7 @@ void Processor::Search(SearchParams params)
     break;
   }
   case Mode::Bookmarks: SearchBookmarks(params.m_bookmarksGroupId); break;
+  case Mode::AlongRoute:  // Handled above.
   case Mode::Count: ASSERT(false, ("Invalid mode")); break;
   }
 
@@ -797,6 +807,37 @@ void Processor::SearchPostcode()
 
     return;
   }
+}
+
+void Processor::SearchAlongRoute(AlongRouteRequest const & request)
+{
+  // Processor::IsCancelled() ignores the deadline while the pre-ranker is empty, which it always is
+  // here. The along-route search stops at the deadline and returns what it has found.
+  class HardDeadline : public base::Cancellable
+  {
+  public:
+    explicit HardDeadline(Processor const & processor) : m_processor(processor) {}
+    bool IsCancelled() const override { return m_processor.base::Cancellable::IsCancelled(); }
+    Status CancellationStatus() const override { return m_processor.base::Cancellable::CancellationStatus(); }
+
+  private:
+    Processor const & m_processor;
+  };
+
+  along_route::Results results;
+  if (request.m_snapshot && request.m_params)
+  {
+    base::Timer timer;
+    auto corridor = std::make_shared<along_route::RouteCorridor const>(request.m_snapshot->m_points);
+    auto const corridorMs = timer.ElapsedMilliseconds();
+    results = along_route::SearchAlongRoute(m_dataSource, std::move(corridor), *request.m_params, HardDeadline(*this));
+    LOG(LINFO,
+        ("Search along the route:", results.m_items.size(), "results,", results.m_status, "; corridor of",
+         request.m_snapshot->m_points.size(), "points in", corridorMs, "ms, total", timer.ElapsedMilliseconds(), "ms"));
+  }
+
+  if (request.m_onResults)
+    request.m_onResults(results);
 }
 
 void Processor::SearchBookmarks(bookmarks::GroupId const & groupId)

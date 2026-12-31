@@ -21,6 +21,25 @@ namespace search
 class Results;
 class Tracer;
 
+namespace along_route
+{
+struct Params;
+struct Results;
+struct RouteSnapshot;
+}  // namespace along_route
+
+// Shortcut: a search along the remaining route (Mode::AlongRoute).
+struct AlongRouteRequest
+{
+  using OnResults = std::function<void(along_route::Results const &)>;
+
+  // Taken on the routing thread; the search thread builds the corridor from it.
+  std::shared_ptr<along_route::RouteSnapshot const> m_snapshot;
+  std::shared_ptr<along_route::Params const> m_params;
+  // Called once, on the search thread.
+  OnResults m_onResults;
+};
+
 struct SearchParams
 {
   static size_t constexpr kDefaultNumBookmarksResults = 1000;
@@ -81,6 +100,9 @@ struct SearchParams
   TimeDurationT m_timeout = kDefaultTimeout;
 
   std::shared_ptr<Tracer> m_tracer;
+
+  // Used only with Mode::AlongRoute: then |m_onResults| is not called.
+  std::shared_ptr<AlongRouteRequest const> m_alongRoute;
 
   Mode m_mode = Mode::Everywhere;
 

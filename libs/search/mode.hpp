@@ -10,6 +10,8 @@ enum class Mode
   Viewport,
   Downloader,
   Bookmarks,
+  // Shortcut: POIs of given types along the remaining route, see along_route.hpp.
+  AlongRoute,
   Count
 };
 

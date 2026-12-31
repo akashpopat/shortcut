@@ -1,0 +1,236 @@
+#include "testing/testing.hpp"
+
+#include "search/search_tests_support/helpers.hpp"
+
+#include "generator/generator_tests_support/test_feature.hpp"
+#include "generator/generator_tests_support/test_mwm_builder.hpp"
+
+#include "search/along_route.hpp"
+
+#include "indexer/classificator.hpp"
+#include "indexer/feature_meta.hpp"
+
+#include "geometry/mercator.hpp"
+
+#include "base/cancellable.hpp"
+
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace along_route_test
+{
+using namespace generator::tests_support;
+using namespace search::along_route;
+using Side = RouteCorridor::Side;
+
+class AlongRouteTest : public search::tests_support::SearchTest
+{
+public:
+  DataSource const & GetDataSource() const { return m_dataSource; }
+
+  Results Search(std::shared_ptr<RouteCorridor const> const & corridor, Params const & params)
+  {
+    base::Cancellable const cancellable;
+    return SearchAlongRoute(GetDataSource(), corridor, params, cancellable);
+  }
+};
+
+m2::PointD At(double alongM, double northM)
+{
+  return mercator::FromLatLon(northM / 110574.0, alongM / 111319.49);
+}
+
+// 60 km eastbound at 25 m/s; the second half (from 30 km) is a motorway if asked.
+std::shared_ptr<RouteCorridor const> MakeCorridor(bool motorwaySecondHalf = false)
+{
+  std::vector<RoutePoint> pts;
+  for (double d = 0.0; d <= 60000.0; d += 500.0)
+  {
+    RoutePoint p;
+    p.m_point = At(d, 0.0);
+    p.m_distM = d;
+    p.m_timeS = d / 25.0;
+    p.m_roadClass = (motorwaySecondHalf && d > 30000.0) ? RoadClass::Motorway : RoadClass::Other;
+    pts.push_back(p);
+  }
+  return std::make_shared<RouteCorridor const>(std::move(pts));
+}
+
+Params FuelParams()
+{
+  Params params;
+  GetCategoryTypes(Category::Fuel, params.m_types, params.m_excludedTypes);
+  return params;
+}
+
+UNIT_CLASS_TEST(AlongRouteTest, FuelAndChargersAhead)
+{
+  TestPOI fuelNear(At(30000.0, 50.0), "Roadside fuel", "en");
+  fuelNear.SetTypes({{"amenity", "fuel"}});
+  fuelNear.GetMetadata().Set(feature::Metadata::FMD_BRAND, "Aral");
+  TestPOI fuelSoonButOff(At(5000.0, 1200.0), "Village fuel", "en");
+  fuelSoonButOff.SetTypes({{"amenity", "fuel"}});
+  TestPOI fuelBehind(At(1000.0, 20.0), "Fuel behind", "en");
+  fuelBehind.SetTypes({{"amenity", "fuel"}});
+  TestPOI fuelTooFar(At(20000.0, 4000.0), "Fuel off the corridor", "en");
+  fuelTooFar.SetTypes({{"amenity", "fuel"}});
+  TestPOI fuelBeyond(At(59000.0, 0.0), "Fuel beyond the horizon", "en");
+  fuelBeyond.SetTypes({{"amenity", "fuel"}});
+  TestPOI cafe(At(10000.0, 10.0), "Cafe", "en");
+  cafe.SetTypes({{"amenity", "cafe"}});
+
+  TestPOI carCharger(At(15000.0, 100.0), "Car charger", "en");
+  carCharger.SetTypes({{"amenity", "charging_station", "motorcar"}});
+  carCharger.GetMetadata().Set(feature::Metadata::FMD_CHARGE_SOCKETS, "type2_combo|4|300;type2|2|22");
+  TestPOI bikeCharger(At(16000.0, 100.0), "Bike charger", "en");
+  bikeCharger.SetTypes({{"amenity", "charging_station", "bicycle"}});
+
+  BuildCountry("Roadland", [&](TestMwmBuilder & builder)
+  {
+    for (auto const * poi :
+         {&fuelNear, &fuelSoonButOff, &fuelBehind, &fuelTooFar, &fuelBeyond, &cafe, &carCharger, &bikeCharger})
+      builder.Add(*poi);
+  });
+
+  auto const corridor = MakeCorridor();
+
+  {
+    Params params = FuelParams();
+    params.m_fromDistM = 2000.0;
+    params.m_aheadM = 50000.0;
+    params.m_maxOffsetM = 1500.0;
+
+    auto const rs = Search(corridor, params);
+    TEST_EQUAL(rs.m_status, Results::Status::Ok, ());
+    auto const & items = rs.m_items;
+    // fuelSoonButOff (3 km ahead, ~5 min detour) and fuelNear (28 km ahead, ~no detour), in
+    // distance-ahead order.
+    TEST_EQUAL(items.size(), 2, (items));
+
+    TEST_ALMOST_EQUAL_ABS(items[0].m_distAheadM, 3000.0, 100.0, ());
+    TEST_GREATER(items[0].m_detourS, 250.0, ());
+    TEST_EQUAL(items[0].m_side, Side::Left, ());
+    TEST_EQUAL(items[0].m_name, "Village fuel", ());
+    TEST(!items[0].m_best, ());
+
+    // Score: fuelNear = 0.1 * 1120 s + ~13 s = ~125; fuelSoonButOff = 0.1 * 120 + ~302 = ~314.
+    TEST_ALMOST_EQUAL_ABS(items[1].m_distAheadM, 28000.0, 100.0, ());
+    TEST_LESS(items[1].m_detourS, 30.0, ());
+    TEST(items[1].m_best, ());
+    TEST(!items[1].m_detourRefined, ());
+    TEST_EQUAL(items[1].m_name, "Roadside fuel", ());
+    TEST_EQUAL(items[1].m_brand, "Aral", ());
+    TEST_EQUAL(items[1].m_type, classif().GetTypeByPath({"amenity", "fuel"}), ());
+
+    // With a 3-minute detour cap only the roadside station is left.
+    params.m_maxDetourS = 180.0;
+    TEST_EQUAL(Search(corridor, params).m_items.size(), 1, ());
+
+    // A 20-minute horizon (30 km at 25 m/s from 2 km): fuelNear at 30 km is just inside.
+    params.m_maxDetourS = 15 * 60;
+    params.m_aheadS = 20 * 60;
+    TEST_EQUAL(Search(corridor, params).m_items.size(), 2, ());
+    // 10 minutes: only the village station.
+    params.m_aheadS = 10 * 60;
+    auto const soon = Search(corridor, params).m_items;
+    TEST_EQUAL(soon.size(), 1, ());
+    TEST_EQUAL(soon[0].m_name, "Village fuel", ());
+  }
+
+  {
+    Params params;
+    GetCategoryTypes(Category::EvCharging, params.m_types, params.m_excludedTypes);
+    params.m_fromDistM = 0.0;
+
+    auto const rs = Search(corridor, params).m_items;
+    TEST_EQUAL(rs.size(), 1, (rs));
+    TEST_ALMOST_EQUAL_ABS(rs[0].m_distAheadM, 15000.0, 100.0, ());
+    TEST_EQUAL(rs[0].m_chargeSockets, "type2_combo|4|300;type2|2|22", ());
+  }
+
+  {
+    // Cancelled before the start: nothing.
+    base::Cancellable cancellable;
+    cancellable.Cancel();
+    auto const rs = SearchAlongRoute(GetDataSource(), corridor, FuelParams(), cancellable);
+    TEST_EQUAL(rs.m_status, Results::Status::Cancelled, ());
+    TEST(rs.m_items.empty(), ());
+  }
+}
+
+UNIT_CLASS_TEST(AlongRouteTest, MotorwayCorridorAndCarriageways)
+{
+  // Ordinary road up to 30 km, motorway after it. 2 km off is outside the ordinary corridor
+  // (1.5 km) but inside the motorway one (2.5 km).
+  TestPOI townOffRoad(At(10000.0, 2000.0), "Town fuel by the road", "en");
+  townOffRoad.SetTypes({{"amenity", "fuel"}});
+  TestPOI townOffMotorway(At(40000.0, 2000.0), "Town fuel by the motorway", "en");
+  townOffMotorway.SetTypes({{"amenity", "fuel"}});
+  // Services directly on the motorway, on both sides (eastbound: right is south).
+  TestPOI servicesRight(At(45000.0, -80.0), "Services south", "en");
+  servicesRight.SetTypes({{"amenity", "fuel"}});
+  TestPOI servicesLeft(At(46000.0, 80.0), "Services north", "en");
+  servicesLeft.SetTypes({{"amenity", "fuel"}});
+
+  BuildCountry("Motorwayland", [&](TestMwmBuilder & builder)
+  {
+    for (auto const * poi : {&townOffRoad, &townOffMotorway, &servicesRight, &servicesLeft})
+      builder.Add(*poi);
+  });
+
+  auto const corridor = MakeCorridor(true /* motorwaySecondHalf */);
+  Params params = FuelParams();
+  params.m_aheadM = 60000.0;
+
+  auto const rs = Search(corridor, params).m_items;
+  TEST_EQUAL(rs.size(), 3, (rs));
+  // Reachable ones by distance ahead, then the far carriageway.
+  TEST_EQUAL(rs[0].m_name, "Town fuel by the motorway", ());
+  TEST_EQUAL(rs[0].m_roadClass, RoadClass::Motorway, ());
+  TEST_GREATER(rs[0].m_detourS, params.m_detour.m_motorwayExitPenaltyS, ());
+  TEST(!rs[0].m_farCarriageway, ());
+
+  TEST_EQUAL(rs[1].m_name, "Services south", ());
+  TEST_EQUAL(rs[1].m_side, Side::Right, ());
+  TEST_LESS(rs[1].m_detourS, 120.0, ());
+  TEST(!rs[1].m_farCarriageway, ());
+  TEST(rs[1].m_best, ());
+
+  TEST_EQUAL(rs[2].m_name, "Services north", ());
+  TEST_EQUAL(rs[2].m_side, Side::Left, ());
+  TEST(rs[2].m_farCarriageway, ());
+  TEST_GREATER(rs[2].m_detourS, params.m_detour.m_farCarriagewayPenaltyS, ());
+
+  // A narrower motorway corridor drops the town.
+  params.m_maxOffsetMotorwayM = 1500.0;
+  TEST_EQUAL(Search(corridor, params).m_items.size(), 2, ());
+}
+
+UNIT_CLASS_TEST(AlongRouteTest, LeftHandTraffic)
+{
+  TestPOI servicesSouth(At(45000.0, -80.0), "Services south", "en");
+  servicesSouth.SetTypes({{"highway", "services"}});
+  TestPOI servicesNorth(At(46000.0, 80.0), "Services north", "en");
+  servicesNorth.SetTypes({{"highway", "rest_area"}});
+
+  BuildCountry("Lefthandland", [&](TestMwmBuilder & builder)
+  {
+    builder.SetLeftHandTraffic(true);
+    builder.Add(servicesSouth);
+    builder.Add(servicesNorth);
+  });
+
+  Params params;
+  GetCategoryTypes(Category::RestArea, params.m_types, params.m_excludedTypes);
+  auto const rs = Search(MakeCorridor(true /* motorwaySecondHalf */), params).m_items;
+  TEST_EQUAL(rs.size(), 2, (rs));
+  // Driving on the left: the north side (left of an eastbound road) is the near one.
+  TEST_EQUAL(rs[0].m_name, "Services north", ());
+  TEST(rs[0].m_leftHandTraffic, ());
+  TEST(!rs[0].m_farCarriageway, ());
+  TEST(rs[0].m_best, ());
+  TEST_EQUAL(rs[1].m_name, "Services south", ());
+  TEST(rs[1].m_farCarriageway, ());
+}
+}  // namespace along_route_test
