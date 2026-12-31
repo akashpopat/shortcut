@@ -1,5 +1,6 @@
 # Shortcut: checks required before merging a pull request into main.
-# - core-tests: desktop build of the C++ core; runs 8 unit test suites (TZ=UTC), compiles routing_integration_tests
+# - core-tests: desktop build of the C++ core; runs 8 unit test suites (TZ=UTC), compiles routing_integration_tests;
+#   checks that the Xcode projects have every library source CMake compiles (tools/shortcut/check_xcode_sources.sh)
 # - android-java: Android Java/Kotlin compile and JVM unit tests
 # - android-native: full Android build (C++ via NDK) for one ABI, so native/JNI code is compiled
 name: PR checks
@@ -28,6 +29,10 @@ jobs:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 1
+
+      - name: Check that the Xcode projects have the new library sources
+        shell: bash
+        run: tools/shortcut/check_xcode_sources.sh
 
       - name: Submodules (with retries; Codeberg occasionally returns 5xx)
         shell: bash

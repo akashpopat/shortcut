@@ -1,0 +1,38 @@
+# Sources under libs/ that CMake compiles but the iOS app doesn't need, so they are in no Xcode project.
+# Read by tools/shortcut/check_xcode_sources.sh. One file, or a directory ending in /, per line.
+
+# Desktop tools and benchmarks
+libs/drape/fonts_tool/
+libs/kml/kmb_to_kml/
+libs/kml/kml_to_kmb/
+libs/map/benchmark_tool/
+libs/map/extrapolation_benchmark/
+libs/mwm_diff/mwm_diff_tool/
+libs/routing/routes_builder/
+libs/routing/routing_benchmarks/
+libs/routing/routing_quality/
+libs/search/search_quality/
+libs/transit/world_feed/
+
+# Debug helpers that CMake builds for desktop only
+libs/drape/utils/glyph_usage_tracker.cpp
+libs/drape/utils/gpu_mem_tracker.cpp
+libs/map/framework_visualize.cpp
+
+# Android only (iOS has its own versions: platform_ios.mm, ed25519_apple.mm, ...)
+libs/drape/vulkan/vulkan_context_factory.cpp
+libs/platform/crypto/ed25519_monocypher.cpp
+libs/platform/trace_android.cpp
+
+# Desktop only: Qt, curl, Windows and dummy platform parts; iOS downloads maps in the background downloader.
+libs/platform/gui_thread_qt.cpp
+libs/platform/http_client_curl.cpp
+libs/platform/http_thread_qt.cpp
+libs/platform/http_uploader_dummy.cpp
+libs/platform/locale_std.cpp
+libs/platform/localization_dummy.cpp
+libs/platform/location_service/qt_location_service.cpp
+libs/platform/network_policy_dummy.cpp
+libs/platform/platform_win.cpp
+libs/platform/secure_storage_dummy.cpp
+libs/storage/http_map_files_downloader.cpp
