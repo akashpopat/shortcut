@@ -178,6 +178,10 @@ struct Subroute
   // Per-subroute alpha multiplier, applied to all style colors at render time. 1.0 is fully opaque.
   // Used by alternative-route rendering to visually dim non-active alternatives.
   float m_alphaMul = 1.0f;
+
+  // Shortcut (#362): a faster route offered while navigating. Drawn dimmed like an alternative, but also while the
+  // route is followed. RemoveAlternativeSubroutes() removes it too.
+  bool m_isFollowingPreview = false;
 };
 
 using SubrouteConstPtr = std::shared_ptr<Subroute const>;

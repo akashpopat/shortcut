@@ -623,7 +623,8 @@ void RouteRenderer::AddSubrouteData(ref_ptr<dp::GraphicsContext> context, drape_
   // (UpdateMapStyle / context recreation) re-issues AddSubroute for every entry currently in
   // m_subroutes, and on Android the style sync runs before nativeFollowRoute, so the recache
   // can outrace RemoveAlternativeSubroutes and resurrect alts via the resulting FlushSubroute.
-  if (m_followingEnabled && subrouteData->m_subroute->IsAlternative())
+  if (m_followingEnabled && subrouteData->m_subroute->IsAlternative() &&
+      !subrouteData->m_subroute->m_isFollowingPreview)
     return;
 
   auto const it = FindSubroute(m_subroutes, subrouteData->m_subrouteId);

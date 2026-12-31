@@ -85,8 +85,13 @@ using namespace std;
 namespace
 {
 std::string_view constexpr kRouterTypeKey = "router";
+// Shortcut (#362): switch to faster routes without asking.
+std::string_view constexpr kFasterRouteAutoAcceptKey = "FasterRouteAutoAccept";
 
 double constexpr kRouteScaleMultiplier = 1.5;
+
+// Multiplier applied to the alpha channel of subroute colors for alternative (non-active) routes.
+float constexpr kAlternativeRouteAlphaMul = 0.5f;
 
 string const kRoutePointsFile = "route_points.dat";
 
@@ -465,6 +470,12 @@ RoutingManager::RoutingManager(Callbacks && callbacks, Delegate & delegate)
   m_routingSession.SetPendingCheckpointsFailedCallback([this](RouterResultCode code)
   { OnStopEditRebuildFailed(code); });
 
+  m_routingSession.SetFasterRouteCallback([this](FasterRouteEvent event, FasterRouteOffer const & offer)
+  { OnFasterRouteEvent(event, offer); });
+  bool fasterRouteAutoAccept = false;
+  if (settings::Get(kFasterRouteAutoAcceptKey, fasterRouteAutoAccept))
+    m_routingSession.SetFasterRouteAutoAccept(fasterRouteAutoAccept);
+
   m_routingSession.SetSpeedCamShowCallback([this](m2::PointD const & point, double cameraSpeedKmPH)
   {
     GetPlatform().RunTask(Platform::Thread::Gui, [this, point, cameraSpeedKmPH]()
@@ -666,6 +677,112 @@ void RoutingManager::SetRouterImpl(RouterType type)
   m_routingSession.SetRoutingSettings(GetRoutingSettings(vehicleType));
   m_routingSession.SetRouter(std::move(router), std::move(absentFinder));
   m_currentRouterType = type;
+  // Faster routes are searched for car routes only: the others don't use traffic.
+  m_routingSession.SetFasterRouteRouterFactory(type == RouterType::Vehicle ? GetFasterRouteRouterFactory()
+                                                                           : FasterRouteRouterFactory());
+}
+
+FasterRouteRouterFactory RoutingManager::GetFasterRouteRouterFactory() const
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ("GetFasterRouteRouterFactory"));
+  if (!m_numMwmIDs)
+    return {};
+  auto & dataSource = m_callbacks.m_dataSourceGetter();
+  auto const & infoGetter = m_callbacks.m_countryInfoGetter();
+  // The session outlives its routers: its traffic is the live traffic of the followed route.
+  traffic::TrafficCache const & trafficCache = m_routingSession;
+  return [vehicleType = GetVehicleType(m_currentRouterType), loadAltitudes = m_loadAltitudes,
+          parentNameGetter = m_callbacks.m_countryParentNameGetterFn, numMwmIds = m_numMwmIDs,
+          numMwmTree = m_numMwmTree, &dataSource, &infoGetter, &trafficCache]() -> std::unique_ptr<IRouter>
+  {
+    auto const countryFileGetter = [&infoGetter](m2::PointD const & p) { return infoGetter.GetRegionCountryId(p); };
+    auto const getMwmRectByName = [&infoGetter](string const & countryId)
+    { return infoGetter.GetLimitRectForLeaf(countryId); };
+    return make_unique<IndexRouter>(vehicleType, loadAltitudes, parentNameGetter, countryFileGetter, getMwmRectByName,
+                                    numMwmIds, numMwmTree, trafficCache, dataSource);
+  };
+}
+
+void RoutingManager::OnFasterRouteEvent(FasterRouteEvent event, FasterRouteOffer const & offer)
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ("OnFasterRouteEvent"));
+  if (event == FasterRouteEvent::Offered)
+    ShowFasterRoutePreview(offer);
+  else
+    HideFasterRoutePreview();
+  if (m_fasterRouteCallback)
+    m_fasterRouteCallback(event, offer);
+}
+
+void RoutingManager::ShowFasterRoutePreview(FasterRouteOffer const & offer)
+{
+  HideFasterRoutePreview();
+  if (!m_drapeEngine || !offer.m_route)
+    return;
+  auto const & segments = offer.m_route->GetRouteSegments();
+  if (offer.m_divergenceSegIdx == 0 || offer.m_divergenceSegIdx >= segments.size())
+    return;
+
+  // Only the part which differs, from the divergence point on.
+  vector<RouteSegment> const tail(segments.begin() + offer.m_divergenceSegIdx, segments.end());
+  auto subroute = CreateDrapeSubroute(tail, offer.m_divergencePoint,
+                                      segments[offer.m_divergenceSegIdx - 1].GetDistFromBeginningMerc(),
+                                      0.0 /* baseDepth */, RouterType::Vehicle);
+  if (!subroute)
+    return;
+  // In the distances of the followed route, so that the part the user passes is hidden like on the route.
+  subroute->m_baseDistance = offer.m_divergenceMercFromBegin;
+  subroute->m_routeType = df::RouteType::Car;
+  subroute->AddStyle(df::SubrouteStyle(df::kRouteColor, df::kRouteOutlineColor));
+  subroute->m_alphaMul = kAlternativeRouteAlphaMul;
+  subroute->m_isFollowingPreview = true;
+  m_fasterRoutePreviewId =
+      m_drapeEngine.SafeCallWithResult(&df::DrapeEngine::AddSubroute, df::SubrouteConstPtr(subroute.release()));
+}
+
+void RoutingManager::HideFasterRoutePreview()
+{
+  if (m_fasterRoutePreviewId == 0)
+    return;
+  m_drapeEngine.SafeCall(&df::DrapeEngine::RemoveSubroute, m_fasterRoutePreviewId, false /* deactivateFollowing */);
+  m_fasterRoutePreviewId = 0;
+}
+
+bool RoutingManager::AcceptFasterRoute(uint64_t offerId)
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ("AcceptFasterRoute"));
+  return m_routingSession.AcceptFasterRoute(offerId);
+}
+
+bool RoutingManager::DeclineFasterRoute(uint64_t offerId)
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ("DeclineFasterRoute"));
+  return m_routingSession.DeclineFasterRoute(offerId);
+}
+
+std::optional<FasterRouteOffer> RoutingManager::GetFasterRouteOffer() const
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ("GetFasterRouteOffer"));
+  return m_routingSession.GetFasterRouteOffer();
+}
+
+void RoutingManager::SetFasterRouteAutoAccept(bool autoAccept)
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ("SetFasterRouteAutoAccept"));
+  settings::Set(kFasterRouteAutoAcceptKey, autoAccept);
+  m_routingSession.SetFasterRouteAutoAccept(autoAccept);
+}
+
+bool RoutingManager::GetFasterRouteAutoAccept() const
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ("GetFasterRouteAutoAccept"));
+  return m_routingSession.GetFasterRouteAutoAccept();
+}
+
+void RoutingManager::DropFasterRouteRouter()
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ("DropFasterRouteRouter"));
+  m_routingSession.DropFasterRouteRouter();
 }
 
 std::shared_ptr<search::along_route::RouteSnapshot const> RoutingManager::GetRouteSnapshot() const
@@ -735,6 +852,7 @@ void RoutingManager::RemoveRoute(bool deactivateFollowing)
     m_transitReadManager->BlockTransitSchemeMode(false /* isBlocked */);
     // Remove all subroutes.
     m_drapeEngine.SafeCall(&df::DrapeEngine::RemoveSubroute, dp::DrapeID(), true /* deactivateFollowing */);
+    m_fasterRoutePreviewId = 0;
   }
   else
   {
@@ -937,13 +1055,6 @@ void RoutingManager::CreateTrafficLightMarks(vector<std::pair<m2::PointD, Featur
     }
   });
 }
-
-namespace
-{
-// Multiplier applied to the alpha channel of subroute colors for alternative (non-active) routes.
-float constexpr kAlternativeRouteAlphaMul = 0.5f;
-
-}  // namespace
 
 void RoutingManager::CreateRouteAltMarks(routing::RoutesResult const & result)
 {

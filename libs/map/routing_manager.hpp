@@ -286,6 +286,25 @@ public:
   /// (then try again), NeedMoreMaps if maps are missing.
   using StopEditFailedCallback = std::function<void(bool isAdd, routing::RouterResultCode code)>;
   void SetStopEditFailedCallback(StopEditFailedCallback const & callback) { m_stopEditFailedCallback = callback; }
+
+  /// \name Faster route offers while navigating a car route with live traffic (Shortcut, #362). GUI thread.
+  ///@{
+  /// Called for every event of an offer: show a banner on Offered with Switch/Keep buttons and a countdown of
+  /// offer.m_timeout, hide it on any other event, and tell the driver on AutoAccepted. The candidate is drawn on the
+  /// map while it is offered. The phone UI sets it; car screens (Android Auto, CarPlay) can share it later.
+  using FasterRouteCallback =
+      std::function<void(routing::FasterRouteEvent event, routing::FasterRouteOffer const & offer)>;
+  void SetFasterRouteCallback(FasterRouteCallback const & callback) { m_fasterRouteCallback = callback; }
+  /// Switches to / keeps the current route instead of the offer |offerId|. \returns false if it is not pending.
+  bool AcceptFasterRoute(uint64_t offerId);
+  bool DeclineFasterRoute(uint64_t offerId);
+  std::optional<routing::FasterRouteOffer> GetFasterRouteOffer() const;
+  /// "Switch to faster routes automatically", saved in the settings. Off by default.
+  void SetFasterRouteAutoAccept(bool autoAccept);
+  bool GetFasterRouteAutoAccept() const;
+  /// Maps changed or memory is low: the router of the searches must not keep maps or caches.
+  void DropFasterRouteRouter();
+  ///@}
   void ContinueRouteToPoint(RouteMarkData && markData);
   std::vector<RouteMarkData> GetRoutePoints() const;
   size_t GetRoutePointsCount() const;
@@ -403,6 +422,11 @@ public:
 
 private:
   void SetRouterImpl(routing::RouterType type);
+  /// Like GetDetourRouterFactory(), with the live traffic of the session.
+  routing::FasterRouteRouterFactory GetFasterRouteRouterFactory() const;
+  void OnFasterRouteEvent(routing::FasterRouteEvent event, routing::FasterRouteOffer const & offer);
+  void ShowFasterRoutePreview(routing::FasterRouteOffer const & offer);
+  void HideFasterRoutePreview();
 
   struct RoadInfo
   {
@@ -512,6 +536,9 @@ private:
   };
   std::optional<PendingStopEdit> m_pendingStopEdit;
   StopEditFailedCallback m_stopEditFailedCallback;
+  FasterRouteCallback m_fasterRouteCallback;
+  /// The drape subroute of the faster route on offer, or 0 (drape ids start at 1).
+  dp::DrapeID m_fasterRoutePreviewId = 0;
   PreviewedTurnChangedCallback m_previewedTurnChangedCallback;
 
   struct RoadSpeedLimitState;

@@ -1382,6 +1382,7 @@ void Framework::MemoryWarning()
   ClearAllCaches();
   if (m_alongRouteSearch)
     m_alongRouteSearch->OnMemoryWarning();
+  m_routingManager.DropFasterRouteRouter();
   SharedBufferManager::instance().clearReserved();
 }
 
