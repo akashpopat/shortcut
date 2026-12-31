@@ -195,8 +195,8 @@ public:
   AlongRouteSearch(SearchAPI & searchAPI, std::unique_ptr<RouteSource> routeSource, RunOnGuiFn runOnGui);
   ~AlongRouteSearch();
 
-  // Starts a search along the followed (or planned) car route and cancels the previous one.
-  // Returns the request id, or 0 if there is no car route to search along.
+  // Starts a search along the followed (or planned) car route and cancels the previous one, also
+  // when it returns 0: when there is no car route to search along.
   uint64_t Search(Request request);
   // Cancels the request in progress. Its listener is not called any more.
   void Cancel();

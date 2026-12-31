@@ -370,13 +370,15 @@ AlongRouteSearch::~AlongRouteSearch()
 
 uint64_t AlongRouteSearch::Search(Request request)
 {
+  // Also when there is nothing to search along: the previous request must not go on refining for
+  // a listener that was replaced.
+  Cancel();
   if (!m_routeSource->IsCarRoute())
     return 0;
   auto snapshot = m_routeSource->GetRouteSnapshot();
   if (!snapshot || snapshot->m_points.size() < 2)
     return 0;
 
-  Cancel();
   uint64_t const requestId = ++m_lastRequestId;
   uint64_t const routeId = snapshot->m_routeId;
   m_onUpdate = std::move(request.m_onUpdate);

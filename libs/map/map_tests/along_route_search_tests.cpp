@@ -654,6 +654,19 @@ UNIT_CLASS_TEST(AlongRouteSearchTest, RouteChangedAndNoCarRoute)
   TEST_EQUAL(m_search->Search(MakeRequest(updates)), 0, ());
 }
 
+// A search that can't start (no car route) still cancels the previous one.
+UNIT_CLASS_TEST(AlongRouteSearchTest, NoCarRouteCancelsThePreviousSearch)
+{
+  std::vector<AlongRouteSearch::Update> first;
+  TEST_GREATER(m_search->Search(MakeRequest(first)), 0, ());
+  m_source->m_car = false;
+  std::vector<AlongRouteSearch::Update> second;
+  TEST_EQUAL(m_search->Search(MakeRequest(second)), 0, ());
+  m_gui.PumpFor(std::chrono::seconds(2));
+  TEST(first.empty(), ());
+  TEST(second.empty(), ());
+}
+
 // SearchAPI doesn't keep the request (the route snapshot, the callbacks) after the search.
 UNIT_CLASS_TEST(AlongRouteSearchTest, RequestIsReleased)
 {
