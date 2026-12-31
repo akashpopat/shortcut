@@ -866,6 +866,8 @@
     <string name="traffic_http_url">Traffic service URL</string>
     <!-- Status message indicating that user did not set a traffic URL yet. -->
     <string name="traffic_http_url_not_set">Not set</string>
+    <!-- Shown when the entered traffic service URL is not accepted -->
+    <string name="traffic_http_url_invalid">Enter an https:// address, or leave it empty.</string>
     <!-- TraFF 0.8 apps from which to receive data (title) -->
     <string name="traffic_apps">Use data from TraFF applications</string>
     <!-- Status message indicating that no TraFF 0.8 apps are installed -->

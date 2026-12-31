@@ -5,6 +5,7 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.os.Bundle;
 import android.view.View;
+import android.widget.Toast;
 import androidx.annotation.Keep;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -69,14 +70,20 @@ public class TrafficSettingsFragment extends BaseXmlSettingsFragment
     ((EditTextPreference) pref).setText(Config.getTrafficHttpUrl());
     pref.setOnPreferenceChangeListener((preference, newValue) -> {
       final String oldVal = Config.getTrafficHttpUrl();
-      final String newVal = (String) newValue;
+      final String newVal = ((String) newValue).trim();
       // Same rule as traffxml::IsValidTraffServerUrl() in the core, so the shown value is the saved one.
       if (!newVal.isEmpty() && !isValidTrafficServerUrl(newVal))
+      {
+        Toast.makeText(requireContext(), R.string.traffic_http_url_invalid, Toast.LENGTH_LONG).show();
         return false;
+      }
       if (!oldVal.equals(newVal))
         Config.setTrafficHttpUrl(newVal);
 
-      return true;
+      // Show the trimmed value that was saved, rather than letting the preference keep what was typed.
+      ((EditTextPreference) preference).setText(newVal);
+      updateTrafficHttpUrlSummary();
+      return false;
     });
   }
 
