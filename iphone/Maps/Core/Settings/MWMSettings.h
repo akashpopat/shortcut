@@ -9,6 +9,10 @@ NS_SWIFT_NAME(SettingsBridge)
 /// Whether the core accepts the URL as a traffic server: https:// and no unusual characters.
 + (BOOL)isValidLiveTrafficUrl:(NSString *)liveTrafficUrl;
 
+/// Switch to a faster route found with live traffic without asking (#362). Off by default.
++ (BOOL)fasterRouteAutoAcceptEnabled;
++ (void)setFasterRouteAutoAcceptEnabled:(BOOL)enabled;
+
 + (BOOL)perspectiveViewEnabled;
 + (void)setPerspectiveViewEnabled:(BOOL)perspectiveViewEnabled;
 

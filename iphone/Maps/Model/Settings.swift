@@ -493,6 +493,17 @@ import Combine
     }
     
     
+    /// If a faster route found with live traffic should be taken without asking
+    @objc static var shouldSwitchToFasterRoutesAutomatically: Bool {
+        get {
+            return SettingsBridge.fasterRouteAutoAcceptEnabled()
+        }
+        set {
+            SettingsBridge.setFasterRouteAutoAcceptEnabled(newValue)
+        }
+    }
+    
+    
     /// The url of the live traffic data server
     @objc static var liveTrafficServerUrl: URL? {
         get {

@@ -37,6 +37,14 @@ NSString *const kNavigationControlViewXibName = @"NavigationControlView";
 @property(weak, nonatomic) IBOutlet UIView *goButtonsContainer;
 @property(weak, nonatomic) UIView *ownerView;
 
+// Shortcut (#362): the banner of a faster route offer.
+@property(nonatomic) UIView * fasterRouteBanner;
+@property(nonatomic) UIProgressView * fasterRouteCountdown;
+@property(nonatomic) NSTimer * fasterRouteTimer;
+@property(nonatomic) uint64_t fasterRouteOfferId;
+@property(copy, nonatomic) void (^fasterRouteOnSwitch)(uint64_t);
+@property(copy, nonatomic) void (^fasterRouteOnKeep)(uint64_t);
+
 @end
 
 @implementation MWMNavigationDashboardManager
@@ -214,6 +222,7 @@ NSString *const kNavigationControlViewXibName = @"NavigationControlView";
   self.state = MWMNavigationDashboardStateNavigation;
 }
 - (void)onRouteStop {
+  [self hideFasterRouteOffer:0];
   self.state = MWMNavigationDashboardStateHidden;
 }
 - (void)stateNavigation {
@@ -273,6 +282,134 @@ NSString *const kNavigationControlViewXibName = @"NavigationControlView";
   [MWMSearch clear];
   [MWMRouter stopRouting];
   [self.searchManager close];
+}
+
+#pragma mark - Faster route offer
+
+- (void)showFasterRouteOffer:(uint64_t)offerId
+                       title:(NSString *)title
+                     details:(NSString *)details
+                     timeout:(NSTimeInterval)timeout
+                    onSwitch:(void (^)(uint64_t))onSwitch
+                      onKeep:(void (^)(uint64_t))onKeep
+{
+  [self hideFasterRouteOffer:0];
+  UIView * ownerView = self.ownerView;
+  if (!ownerView)
+    return;
+  self.fasterRouteOfferId = offerId;
+  self.fasterRouteOnSwitch = onSwitch;
+  self.fasterRouteOnKeep = onKeep;
+
+  UIView * banner = [[UIView alloc] init];
+  banner.translatesAutoresizingMaskIntoConstraints = NO;
+  banner.backgroundColor = UIColor.systemBackgroundColor;
+  banner.layer.cornerRadius = 12;
+  banner.layer.shadowColor = UIColor.blackColor.CGColor;
+  banner.layer.shadowOpacity = 0.25;
+  banner.layer.shadowRadius = 6;
+  banner.layer.shadowOffset = CGSizeMake(0, 2);
+
+  UILabel * titleLabel = [[UILabel alloc] init];
+  titleLabel.text = title;
+  titleLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
+  titleLabel.adjustsFontForContentSizeCategory = YES;
+  titleLabel.numberOfLines = 0;
+
+  UILabel * detailsLabel = [[UILabel alloc] init];
+  detailsLabel.text = details;
+  detailsLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];
+  detailsLabel.textColor = UIColor.secondaryLabelColor;
+  detailsLabel.adjustsFontForContentSizeCategory = YES;
+  detailsLabel.numberOfLines = 0;
+
+  NSBundle * bundle = NSBundle.mainBundle;
+  UIButton * keepButton = [UIButton buttonWithType:UIButtonTypeSystem];
+  [keepButton setTitle:[bundle localizedStringForKey:@"faster_route_keep" value:@"Keep" table:nil]
+              forState:UIControlStateNormal];
+  [keepButton addTarget:self action:@selector(fasterRouteKeepTapped) forControlEvents:UIControlEventTouchUpInside];
+
+  UIButtonConfiguration * switchConfiguration = [UIButtonConfiguration filledButtonConfiguration];
+  switchConfiguration.title = [bundle localizedStringForKey:@"faster_route_switch" value:@"Switch" table:nil];
+  UIButton * switchButton = [UIButton buttonWithConfiguration:switchConfiguration primaryAction:nil];
+  [switchButton addTarget:self action:@selector(fasterRouteSwitchTapped) forControlEvents:UIControlEventTouchUpInside];
+
+  UIStackView * buttons =
+      [[UIStackView alloc] initWithArrangedSubviews:@[[[UIView alloc] init], keepButton, switchButton]];
+  buttons.axis = UILayoutConstraintAxisHorizontal;
+  buttons.spacing = 12;
+  buttons.alignment = UIStackViewAlignmentCenter;
+
+  UIProgressView * countdown = [[UIProgressView alloc] initWithProgressViewStyle:UIProgressViewStyleDefault];
+  countdown.progress = 1;
+
+  UIStackView * content =
+      [[UIStackView alloc] initWithArrangedSubviews:@[titleLabel, detailsLabel, buttons, countdown]];
+  content.translatesAutoresizingMaskIntoConstraints = NO;
+  content.axis = UILayoutConstraintAxisVertical;
+  content.spacing = 6;
+  [banner addSubview:content];
+  [ownerView addSubview:banner];
+
+  UILayoutGuide * safeArea = ownerView.safeAreaLayoutGuide;
+  NSLayoutConstraint * bottom;
+  // Above the navigation controls at the bottom, which are added to the same view.
+  MWMNavigationControlView * controls = _navigationControlView;
+  if (controls && controls.superview == ownerView)
+    bottom = [banner.bottomAnchor constraintEqualToAnchor:controls.topAnchor constant:-8];
+  else
+    bottom = [banner.bottomAnchor constraintEqualToAnchor:safeArea.bottomAnchor constant:-80];
+  [NSLayoutConstraint activateConstraints:@[
+    [banner.leadingAnchor constraintEqualToAnchor:safeArea.leadingAnchor constant:8],
+    [banner.trailingAnchor constraintEqualToAnchor:safeArea.trailingAnchor constant:-8],
+    [banner.widthAnchor constraintLessThanOrEqualToConstant:500],
+    bottom,
+    [content.leadingAnchor constraintEqualToAnchor:banner.leadingAnchor constant:16],
+    [content.trailingAnchor constraintEqualToAnchor:banner.trailingAnchor constant:-16],
+    [content.topAnchor constraintEqualToAnchor:banner.topAnchor constant:12],
+    [content.bottomAnchor constraintEqualToAnchor:banner.bottomAnchor constant:-12],
+  ]];
+  self.fasterRouteBanner = banner;
+  self.fasterRouteCountdown = countdown;
+
+  NSDate * start = NSDate.date;
+  __weak __typeof(self) weakSelf = self;
+  self.fasterRouteTimer = [NSTimer
+      scheduledTimerWithTimeInterval:0.1
+                             repeats:YES
+                               block:^(NSTimer * timer) {
+                                 NSTimeInterval const left = timeout - [NSDate.date timeIntervalSinceDate:start];
+                                 weakSelf.fasterRouteCountdown.progress = timeout > 0 ? MAX(0, left / timeout) : 0;
+                                 if (left <= 0)
+                                   [timer invalidate];
+                               }];
+}
+
+- (void)hideFasterRouteOffer:(uint64_t)offerId
+{
+  if (offerId != 0 && offerId != self.fasterRouteOfferId)
+    return;
+  [self.fasterRouteTimer invalidate];
+  self.fasterRouteTimer = nil;
+  [self.fasterRouteBanner removeFromSuperview];
+  self.fasterRouteBanner = nil;
+  self.fasterRouteCountdown = nil;
+  self.fasterRouteOnSwitch = nil;
+  self.fasterRouteOnKeep = nil;
+  self.fasterRouteOfferId = 0;
+}
+
+// The banner hides when the core reports the end of the offer.
+- (void)fasterRouteSwitchTapped
+{
+  if (self.fasterRouteOnSwitch)
+    self.fasterRouteOnSwitch(self.fasterRouteOfferId);
+}
+
+- (void)fasterRouteKeepTapped
+{
+  if (self.fasterRouteOnKeep)
+    self.fasterRouteOnKeep(self.fasterRouteOfferId);
 }
 
 #pragma mark - SearchOnMapManagerObserver

@@ -158,6 +158,11 @@ char const *kRenderAltitudeImagesQueueLabel = "mapsme.mwmrouter.renderAltitudeIm
     // A stop added or removed while navigating couldn't be: the route and the stops stay as they were.
     GetFramework().GetRoutingManager().SetStopEditFailedCallback([](bool isAdd, routing::RouterResultCode code)
     { [MWMRouter showStopEditFailedToast:isAdd busy:code == routing::RouterResultCode::Cancelled]; });
+
+    // Shortcut (#362): a faster route offered while navigating with live traffic. Called on the main thread.
+    GetFramework().GetRoutingManager().SetFasterRouteCallback(
+        [](routing::FasterRouteEvent event, routing::FasterRouteOffer const & offer)
+    { [MWMRouter onFasterRouteEvent:event offer:offer]; });
   }
   return self;
 }
@@ -167,6 +172,75 @@ static NSUInteger gStopEditFailureCount = 0;
 + (NSUInteger)stopEditFailureCount
 {
   return gStopEditFailureCount;
+}
+
++ (void)onFasterRouteEvent:(routing::FasterRouteEvent)event offer:(routing::FasterRouteOffer const &)offer
+{
+  // English fallbacks: these strings are not translated yet.
+  NSBundle * bundle = NSBundle.mainBundle;
+  long const minutes = std::max(1L, std::lround(offer.m_savingSec / 60.0));
+  NSString * saving = [NSString stringWithFormat:@"%ld\u00A0%@", minutes, L(@"minute")];
+  MWMNavigationDashboardManager * dashboard = [MWMNavigationDashboardManager sharedManager];
+  switch (event)
+  {
+  case routing::FasterRouteEvent::Offered:
+  {
+    NSString * title = [NSString stringWithFormat:[bundle localizedStringForKey:@"faster_route_saves"
+                                                                          value:@"Faster route: saves %@"
+                                                                          table:nil],
+                                                  saving];
+    NSString * distance = @(platform::Distance::CreateFormatted(offer.m_distanceToDivergenceM).ToString().c_str());
+    NSString * details = [NSString stringWithFormat:[bundle localizedStringForKey:@"faster_route_leaves_route_in"
+                                                                            value:@"Leaves your route in %@"
+                                                                            table:nil],
+                                                    distance];
+    [dashboard showFasterRouteOffer:offer.m_id
+        title:title
+        details:details
+        timeout:static_cast<NSTimeInterval>(offer.m_timeout.count())
+        onSwitch:^(uint64_t offerId) {
+          if (!GetFramework().GetRoutingManager().AcceptFasterRoute(offerId))
+            [[MWMNavigationDashboardManager sharedManager] hideFasterRouteOffer:offerId];
+        }
+        onKeep:^(uint64_t offerId) {
+          if (!GetFramework().GetRoutingManager().DeclineFasterRoute(offerId))
+            [[MWMNavigationDashboardManager sharedManager] hideFasterRouteOffer:offerId];
+        }];
+    [MWMRouter
+        speakFasterRoute:[NSString
+                             stringWithFormat:[bundle
+                                                  localizedStringForKey:@"faster_route_voice_offer"
+                                                                  value:@"Faster route available. It saves %d minutes."
+                                                                  table:nil],
+                                              static_cast<int>(minutes)]];
+    break;
+  }
+  case routing::FasterRouteEvent::AutoAccepted:
+    [dashboard hideFasterRouteOffer:0];
+    [Toast showWithText:[NSString stringWithFormat:[bundle localizedStringForKey:@"faster_route_switched"
+                                                                           value:@"Switched to a faster route: saves %@"
+                                                                           table:nil],
+                                                   saving]];
+    [MWMRouter
+        speakFasterRoute:
+            [NSString stringWithFormat:[bundle localizedStringForKey:@"faster_route_voice_switched"
+                                                               value:@"Switched to a faster route. It saves %d minutes."
+                                                               table:nil],
+                                       static_cast<int>(minutes)]];
+    break;
+  case routing::FasterRouteEvent::Accepted:
+  case routing::FasterRouteEvent::Declined:
+  case routing::FasterRouteEvent::TimedOut:
+  case routing::FasterRouteEvent::Withdrawn: [dashboard hideFasterRouteOffer:offer.m_id]; break;
+  }
+}
+
+// Spoken like turn instructions: only with voice guidance on.
++ (void)speakFasterRoute:(NSString *)text
+{
+  MWMTextToSpeech * tts = [MWMTextToSpeech tts];
+  if ([MWMTextToSpeech isTTSEnabled] && tts.allowsTurnInstructions)
+    [tts play:text];
 }
 
 + (void)showStopEditFailedToast:(BOOL)isAdd busy:(BOOL)busy

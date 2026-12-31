@@ -64,6 +64,10 @@ struct SettingsNavigationView: View {
     @State var hasLiveTraffic: Bool = false
     
     
+    /// If a faster route found with live traffic should be taken without asking
+    @State var shouldSwitchToFasterRoutesAutomatically: Bool = false
+    
+    
     /// The url of the live traffic data server
     @State var liveTrafficServerUrlString: String = ""
     
@@ -270,6 +274,17 @@ struct SettingsNavigationView: View {
                             .foregroundStyle(.red)
                     }
                 }
+                
+                Toggle(isOn: $shouldSwitchToFasterRoutesAutomatically) {
+                    VStack(alignment: .leading) {
+                        Text("pref_faster_route_auto_title")
+                        
+                        Text("pref_faster_route_auto_description")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .tint(.accent)
             } header: {
                 Text("traffic_http")
             }
@@ -292,6 +307,7 @@ struct SettingsNavigationView: View {
             shouldAvoidStepsWhileRouting = Settings.shouldAvoidStepsWhileRouting
             hasLiveTraffic = Settings.hasLiveTraffic
             liveTrafficServerUrlString = Settings.liveTrafficServerUrl?.absoluteString ?? ""
+            shouldSwitchToFasterRoutesAutomatically = Settings.shouldSwitchToFasterRoutesAutomatically
         }
         .onDisappear {
             commitLiveTrafficServerUrl()
@@ -348,6 +364,9 @@ struct SettingsNavigationView: View {
             if changedHasLiveTraffic != Settings.hasLiveTraffic {
                 Settings.hasLiveTraffic = changedHasLiveTraffic
             }
+        }
+        .onChange(of: shouldSwitchToFasterRoutesAutomatically) { changedShouldSwitchToFasterRoutesAutomatically in
+            Settings.shouldSwitchToFasterRoutesAutomatically = changedShouldSwitchToFasterRoutesAutomatically
         }
         .onChange(of: liveTrafficServerUrlString) { _ in
             isLiveTrafficServerUrlInvalid = false

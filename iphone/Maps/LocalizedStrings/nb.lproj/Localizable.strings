@@ -625,6 +625,23 @@
 "along_route_far_side_confirm" = "Other side of the motorway: about +%d min. Add it anyway?";
 "along_route_cancelled" = "The search was stopped.";
 "along_route_undo" = "Undo";
+/* Banner during navigation when live traffic makes another route faster. %@ is a duration, e.g. "7 min" */
+"faster_route_saves" = "Faster route: saves %@";
+/* Second line of the faster route banner. %@ is a distance, e.g. "2.1 km" */
+"faster_route_leaves_route_in" = "Leaves your route in %@";
+/* Button of the faster route banner: take the faster route */
+"faster_route_switch" = "Switch";
+/* Button of the faster route banner: stay on the current route */
+"faster_route_keep" = "Keep";
+/* Toast after switching to a faster route automatically. %@ is a duration, e.g. "7 min" */
+"faster_route_switched" = "Switched to a faster route: saves %@";
+/* Spoken when a faster route is offered. %d is a number of minutes, at least 5 */
+"faster_route_voice_offer" = "Faster route available. It saves %d minutes.";
+/* Spoken after switching to a faster route automatically. %d is a number of minutes, at least 5 */
+"faster_route_voice_switched" = "Switched to a faster route. It saves %d minutes.";
+/* Navigation setting */
+"pref_faster_route_auto_title" = "Switch to faster routes automatically";
+"pref_faster_route_auto_description" = "With live traffic, take a faster route without asking. When off, a faster route is offered and you choose.";
 "start_from_my_position" = "Start fra";
 /* Title for button when a route was saved. */
 "saved" = "Lagret";

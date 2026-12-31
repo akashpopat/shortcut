@@ -42,6 +42,16 @@ NSString * const kUDFileLoggingEnabledKey = @"FileLoggingEnabledKey";
   f.SetTrafficHttpEnabled(liveTrafficEnabled);
 }
 
++ (BOOL)fasterRouteAutoAcceptEnabled
+{
+  return GetFramework().GetRoutingManager().GetFasterRouteAutoAccept();
+}
+
++ (void)setFasterRouteAutoAcceptEnabled:(BOOL)enabled
+{
+  GetFramework().GetRoutingManager().SetFasterRouteAutoAccept(enabled);
+}
+
 + (NSURL *)liveTrafficUrl;
 {
   NSString * link = @(GetFramework().LoadTrafficHttpUrl().c_str());
