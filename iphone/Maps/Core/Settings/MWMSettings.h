@@ -6,6 +6,8 @@ NS_SWIFT_NAME(SettingsBridge)
 
 + (NSURL *)liveTrafficUrl;
 + (void)setLiveTrafficUrl:(NSURL *)liveTrafficUrl;
+/// Whether the core accepts the URL as a traffic server: https:// and no unusual characters.
++ (BOOL)isValidLiveTrafficUrl:(NSString *)liveTrafficUrl;
 
 + (BOOL)perspectiveViewEnabled;
 + (void)setPerspectiveViewEnabled:(BOOL)perspectiveViewEnabled;

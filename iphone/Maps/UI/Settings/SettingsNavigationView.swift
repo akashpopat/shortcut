@@ -68,6 +68,14 @@ struct SettingsNavigationView: View {
     @State var liveTrafficServerUrlString: String = ""
     
     
+    /// If the entered live traffic data server url was rejected
+    @State var isLiveTrafficServerUrlInvalid: Bool = false
+    
+    
+    /// If the live traffic data server url field is being edited
+    @FocusState private var isLiveTrafficServerUrlFocused: Bool
+    
+    
     /// The actual view
     var body: some View {
         List {
@@ -243,8 +251,25 @@ struct SettingsNavigationView: View {
                 }
                 .tint(.accent)
                 
-                TextField("traffic_http_url", text: $liveTrafficServerUrlString, prompt: Text("traffic_http_url_not_set"))
-                    .tint(.accent)
+                VStack(alignment: .leading) {
+                    TextField("traffic_http_url", text: $liveTrafficServerUrlString, prompt: Text("traffic_http_url_not_set"))
+                        .keyboardType(.URL)
+                        .textContentType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.done)
+                        .focused($isLiveTrafficServerUrlFocused)
+                        .onSubmit {
+                            commitLiveTrafficServerUrl()
+                        }
+                        .tint(.accent)
+                    
+                    if isLiveTrafficServerUrlInvalid {
+                        Text("traffic_http_url_invalid")
+                            .font(.footnote)
+                            .foregroundStyle(.red)
+                    }
+                }
             } header: {
                 Text("traffic_http")
             }
@@ -267,6 +292,9 @@ struct SettingsNavigationView: View {
             shouldAvoidStepsWhileRouting = Settings.shouldAvoidStepsWhileRouting
             hasLiveTraffic = Settings.hasLiveTraffic
             liveTrafficServerUrlString = Settings.liveTrafficServerUrl?.absoluteString ?? ""
+        }
+        .onDisappear {
+            commitLiveTrafficServerUrl()
         }
         .onChange(of: scenePhase) { _ in
             forceRefreshDate = Date.now
@@ -316,16 +344,48 @@ struct SettingsNavigationView: View {
             Settings.shouldAvoidStepsWhileRouting = changedShouldAvoidStepsWhileRouting
         }
         .onChange(of: hasLiveTraffic) { changedHasLiveTraffic in
-            Settings.hasLiveTraffic = changedHasLiveTraffic
+            // Setting it restarts the traffic source: not when onAppear loads the saved value.
+            if changedHasLiveTraffic != Settings.hasLiveTraffic {
+                Settings.hasLiveTraffic = changedHasLiveTraffic
+            }
         }
-        .onChange(of: liveTrafficServerUrlString) { changedLiveTrafficServerUrlString in
-            let trimmedLiveTrafficServerUrlString = changedLiveTrafficServerUrlString.trimmingCharacters(in: .whitespacesAndNewlines)
-            if trimmedLiveTrafficServerUrlString.isEmpty {
+        .onChange(of: liveTrafficServerUrlString) { _ in
+            isLiveTrafficServerUrlInvalid = false
+        }
+        .onChange(of: isLiveTrafficServerUrlFocused) { changedIsLiveTrafficServerUrlFocused in
+            if !changedIsLiveTrafficServerUrlFocused {
+                commitLiveTrafficServerUrl()
+            }
+        }
+    }
+    
+    
+    // MARK: Methods
+    
+    /// Save the entered live traffic data server url, if it is valid and changed
+    ///
+    /// Called when editing ends rather than on every keystroke: saving restarts the traffic source.
+    private func commitLiveTrafficServerUrl() {
+        let trimmedLiveTrafficServerUrlString = liveTrafficServerUrlString.trimmingCharacters(in: .whitespacesAndNewlines)
+        let savedLiveTrafficServerUrlString = Settings.liveTrafficServerUrl?.absoluteString ?? ""
+        if trimmedLiveTrafficServerUrlString.isEmpty {
+            isLiveTrafficServerUrlInvalid = false
+            if !savedLiveTrafficServerUrlString.isEmpty {
                 Settings.liveTrafficServerUrl = nil
-            } else if let changedLiveTrafficServerUrl = URL(string: trimmedLiveTrafficServerUrlString), changedLiveTrafficServerUrl.scheme?.lowercased() == "https" {
-                // Only https:// traffic servers are accepted (requests reveal the user's area of interest).
+            }
+        } else if Settings.isValidLiveTrafficServerUrl(trimmedLiveTrafficServerUrlString), let changedLiveTrafficServerUrl = URL(string: trimmedLiveTrafficServerUrlString) {
+            // Only https:// traffic servers are accepted (requests reveal the user's area of interest).
+            isLiveTrafficServerUrlInvalid = false
+            if trimmedLiveTrafficServerUrlString != savedLiveTrafficServerUrlString {
                 Settings.liveTrafficServerUrl = changedLiveTrafficServerUrl
             }
+        } else {
+            // Keep what was typed so it can be corrected; the saved url stays in use.
+            isLiveTrafficServerUrlInvalid = true
+            return
+        }
+        if liveTrafficServerUrlString != trimmedLiveTrafficServerUrlString {
+            liveTrafficServerUrlString = trimmedLiveTrafficServerUrlString
         }
     }
 }

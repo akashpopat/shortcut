@@ -8,6 +8,7 @@
 
 #include "platform/platform.hpp"
 #include "private.h"
+#include "traffxml/traff_source.hpp"
 
 using namespace power_management;
 
@@ -64,6 +65,11 @@ NSString * const kUDFileLoggingEnabledKey = @"FileLoggingEnabledKey";
     if (f.SaveTrafficHttpUrl(liveTrafficUrl.absoluteString.UTF8String))
       f.SetTrafficHttpUrl(liveTrafficUrl.absoluteString.UTF8String);
   }
+}
+
++ (BOOL)isValidLiveTrafficUrl:(NSString *)liveTrafficUrl
+{
+  return traffxml::IsValidTraffServerUrl(liveTrafficUrl.UTF8String);
 }
 
 + (BOOL)perspectiveViewEnabled;

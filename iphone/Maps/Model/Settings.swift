@@ -504,6 +504,14 @@ import Combine
     }
     
     
+    /// If the url is accepted as a live traffic data server (https:// only, the same rule as the core's)
+    /// - Parameter urlString: The url
+    /// - Returns: If it is accepted
+    static func isValidLiveTrafficServerUrl(_ urlString: String) -> Bool {
+        return SettingsBridge.isValidLiveTrafficUrl(urlString)
+    }
+    
+    
     
     // MARK: Methods
     

@@ -577,6 +577,8 @@
 "traffic_http_enabled_description" = "When enabled, the app will periodically retrieve traffic information from the configured URL.";
 "traffic_http_url" = "Traffic service URL";
 "traffic_http_url_not_set" = "Not set";
+/* Shown when the entered traffic service URL is not accepted */
+"traffic_http_url_invalid" = "Enter an https:// address, or leave it empty.";
 
 /* Phone number error message */
 "error_enter_correct_phone" = "Enter a valid phone number";
