@@ -3,13 +3,16 @@ package app.organicmaps.routing;
 import static androidx.core.content.ContextCompat.getString;
 import static app.organicmaps.sdk.util.Utils.dimen;
 
+import android.animation.ObjectAnimator;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.location.Location;
 import android.text.TextUtils;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.LinearInterpolator;
 import android.widget.ImageView;
+import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
@@ -25,8 +28,10 @@ import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.Router;
 import app.organicmaps.sdk.maplayer.traffic.TrafficManager;
 import app.organicmaps.sdk.routing.CarDirection;
+import app.organicmaps.sdk.routing.FasterRouteOffer;
 import app.organicmaps.sdk.routing.RoutingController;
 import app.organicmaps.sdk.routing.RoutingInfo;
+import app.organicmaps.sdk.sound.TtsPlayer;
 import app.organicmaps.sdk.util.StringUtils;
 import app.organicmaps.sdk.widget.roadshield.RoadShieldUtils;
 import app.organicmaps.util.UiUtils;
@@ -37,6 +42,7 @@ import app.organicmaps.widget.LanesView;
 import app.organicmaps.widget.SpeedLimitView;
 import app.organicmaps.widget.menu.NavMenu;
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
+import com.google.android.material.progressindicator.LinearProgressIndicator;
 import com.google.android.material.textview.MaterialTextView;
 
 public class NavigationController implements TrafficManager.TrafficCallback, NavMenu.NavMenuListener
@@ -61,6 +67,19 @@ public class NavigationController implements TrafficManager.TrafficCallback, Nav
   private final CurrentSpeedView mCurrentSpeed;
 
   private final MapButtonsViewModel mMapButtonsViewModel;
+
+  // Shortcut (#362): the banner of a faster route offered while navigating.
+  @NonNull
+  private final View mFasterRouteFrame;
+  @NonNull
+  private final MaterialTextView mFasterRouteTitle;
+  @NonNull
+  private final MaterialTextView mFasterRouteDetails;
+  @NonNull
+  private final LinearProgressIndicator mFasterRouteCountdown;
+  @Nullable
+  private ObjectAnimator mFasterRouteCountdownAnimator;
+  private long mFasterRouteOfferId;
 
   private final NavMenu mNavMenu;
   View.OnClickListener mOnSettingsClickListener;
@@ -111,6 +130,20 @@ public class NavigationController implements TrafficManager.TrafficCallback, Nav
     mCurrentSpeed = topFrame.findViewById(R.id.nav_current_speed);
 
     UiUtils.showIf(mSpeedLimitEnabled, mSpeedLimit);
+
+    mFasterRouteFrame = topFrame.findViewById(R.id.nav_faster_route);
+    mFasterRouteTitle = mFasterRouteFrame.findViewById(R.id.nav_faster_route_title);
+    mFasterRouteDetails = mFasterRouteFrame.findViewById(R.id.nav_faster_route_details);
+    mFasterRouteCountdown = mFasterRouteFrame.findViewById(R.id.nav_faster_route_countdown);
+    // The banner hides when the core reports the end of the offer.
+    mFasterRouteFrame.findViewById(R.id.nav_faster_route_switch).setOnClickListener(v -> {
+      if (!RoutingController.get().acceptFasterRoute(mFasterRouteOfferId))
+        hideFasterRoute();
+    });
+    mFasterRouteFrame.findViewById(R.id.nav_faster_route_keep).setOnClickListener(v -> {
+      if (!RoutingController.get().declineFasterRoute(mFasterRouteOfferId))
+        hideFasterRoute();
+    });
     View mTopbar = topFrame.findViewById(R.id.statutbar);
     ViewCompat.setOnApplyWindowInsetsListener(mTopbar, (v, windowInsets) -> {
       UiUtils.setViewNavigationTopInsetsMargin(v, windowInsets);
@@ -208,6 +241,64 @@ public class NavigationController implements TrafficManager.TrafficCallback, Nav
     if (show && !UiUtils.isVisible(mFrame))
       collapseNavMenu();
     UiUtils.showIf(show, mFrame);
+    if (!show)
+      hideFasterRoute();
+  }
+
+  /**
+   * Shows the banner of a faster route offer, or hides it when the offer ends. The core times the offer out.
+   */
+  public void onFasterRoute(@NonNull FasterRouteOffer offer)
+  {
+    final Context context = mFrame.getContext();
+    final int minutes = offer.getSavingMinutes();
+    final String saving = minutes + "\u00A0" + context.getString(R.string.minute);
+    switch (offer.event)
+    {
+    case FasterRouteOffer.EVENT_OFFERED ->
+    {
+      mFasterRouteOfferId = offer.id;
+      mFasterRouteTitle.setText(context.getString(R.string.faster_route_saves, saving));
+      mFasterRouteDetails.setText(
+          context.getString(R.string.faster_route_leaves_route_in,
+                            StringUtils.nativeFormatDistance(offer.distanceToDivergenceM).toString(context)));
+      UiUtils.show(mFasterRouteFrame);
+      startFasterRouteCountdown(offer.timeoutSec);
+      TtsPlayer.INSTANCE.speak(context.getString(R.string.faster_route_voice_offer, minutes));
+    }
+    case FasterRouteOffer.EVENT_AUTO_ACCEPTED ->
+    {
+      hideFasterRoute();
+      Toast.makeText(context, context.getString(R.string.faster_route_switched, saving), Toast.LENGTH_LONG).show();
+      TtsPlayer.INSTANCE.speak(context.getString(R.string.faster_route_voice_switched, minutes));
+    }
+    default ->
+    {
+      if (offer.id == mFasterRouteOfferId)
+        hideFasterRoute();
+    }
+    }
+  }
+
+  private void startFasterRouteCountdown(int timeoutSec)
+  {
+    if (mFasterRouteCountdownAnimator != null)
+      mFasterRouteCountdownAnimator.cancel();
+    mFasterRouteCountdownAnimator =
+        ObjectAnimator.ofInt(mFasterRouteCountdown, "progress", mFasterRouteCountdown.getMax(), 0);
+    mFasterRouteCountdownAnimator.setDuration(timeoutSec * 1000L);
+    mFasterRouteCountdownAnimator.setInterpolator(new LinearInterpolator());
+    mFasterRouteCountdownAnimator.start();
+  }
+
+  private void hideFasterRoute()
+  {
+    if (mFasterRouteCountdownAnimator != null)
+    {
+      mFasterRouteCountdownAnimator.cancel();
+      mFasterRouteCountdownAnimator = null;
+    }
+    UiUtils.hide(mFasterRouteFrame);
   }
 
   public boolean isNavMenuCollapsed()

@@ -35,6 +35,7 @@ public class NavigationSettingsFragment extends BaseXmlSettingsFragment
     initAutoZoomPrefsCallbacks();
     initAndroidAutoSupportPrefsCallback();
     initAutoRerouteCallback();
+    initFasterRouteAutoCallback();
   }
 
   @Override
@@ -121,6 +122,17 @@ public class NavigationSettingsFragment extends BaseXmlSettingsFragment
     pref.setChecked(autozoomEnabled);
     pref.setOnPreferenceChangeListener((preference, newValue) -> {
       Framework.nativeSetAutoZoomEnabled((boolean) newValue);
+      return true;
+    });
+  }
+
+  // Shortcut (#362): the setting is kept by the core, which also reads it.
+  private void initFasterRouteAutoCallback()
+  {
+    final TwoStatePreference pref = getPreference(getString(R.string.pref_faster_route_auto));
+    pref.setChecked(Framework.nativeGetFasterRouteAutoAccept());
+    pref.setOnPreferenceChangeListener((preference, newValue) -> {
+      Framework.nativeSetFasterRouteAutoAccept((boolean) newValue);
       return true;
     });
   }

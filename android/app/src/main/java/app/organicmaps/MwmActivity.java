@@ -108,6 +108,7 @@ import app.organicmaps.sdk.location.SensorListener;
 import app.organicmaps.sdk.location.TrackRecorder;
 import app.organicmaps.sdk.maplayer.indoor.IndoorManager;
 import app.organicmaps.sdk.maplayer.isolines.IsolinesState;
+import app.organicmaps.sdk.routing.FasterRouteOffer;
 import app.organicmaps.sdk.routing.RouteMarkType;
 import app.organicmaps.sdk.routing.RoutingController;
 import app.organicmaps.sdk.routing.RoutingInfo;
@@ -1856,6 +1857,13 @@ public class MwmActivity extends BaseMwmFragmentActivity
   public void onStopEditFailed(boolean isAdd, int resultCode)
   {
     Toast.makeText(this, StopEditMessages.getMessage(isAdd, resultCode), Toast.LENGTH_LONG).show();
+  }
+
+  @Override
+  public void onFasterRoute(@NonNull FasterRouteOffer offer)
+  {
+    if (mNavigationController != null)
+      mNavigationController.onFasterRoute(offer);
   }
 
   @Override

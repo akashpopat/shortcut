@@ -58,6 +58,11 @@ public class RoutingController
      * @param resultCode {@link ResultCodes#CANCELLED} if another stop change was still being applied.
      */
     default void onStopEditFailed(boolean isAdd, int resultCode) {}
+    /**
+     * Shortcut (#362): a faster route is offered while navigating ({@link FasterRouteOffer#EVENT_OFFERED}), or the
+     * offer ended (any other event). Answer with {@link #acceptFasterRoute} or {@link #declineFasterRoute}.
+     */
+    default void onFasterRoute(@NonNull FasterRouteOffer offer) {}
     default void onResetToPlanningState() {}
     default void onBuiltRoute() {}
     default void onDrivingOptionsWarning() {}
@@ -383,6 +388,30 @@ public class RoutingController
       if (mContainer != null)
         mContainer.onStopEditFailed(isAdd, resultCode);
     }));
+    Framework.nativeSetFasterRouteListener(
+        (event, offerId, savingSec, timeToEndSec, distanceToDivergenceM, timeoutSec) -> UiThread.run(() -> {
+          if (mContainer != null)
+            mContainer.onFasterRoute(
+                new FasterRouteOffer(event, offerId, savingSec, timeToEndSec, distanceToDivergenceM, timeoutSec));
+        }));
+  }
+
+  /**
+   * Switches to the faster route of the offer {@code offerId}. @return False if it is no longer pending.
+   */
+  @MainThread
+  public boolean acceptFasterRoute(long offerId)
+  {
+    return Framework.nativeAcceptFasterRoute(offerId);
+  }
+
+  /**
+   * Keeps the current route instead of the offer {@code offerId}. @return False if it is no longer pending.
+   */
+  @MainThread
+  public boolean declineFasterRoute(long offerId)
+  {
+    return Framework.nativeDeclineFasterRoute(offerId);
   }
 
   public void detach()

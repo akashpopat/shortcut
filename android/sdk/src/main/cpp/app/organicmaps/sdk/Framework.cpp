@@ -44,6 +44,7 @@
 #include "indexer/map_object.hpp"
 #include "indexer/validate_and_format_contacts.hpp"
 
+#include "routing/faster_route.hpp"
 #include "routing/following_info.hpp"
 #include "routing/speed_camera_manager.hpp"
 
@@ -70,6 +71,7 @@
 
 #include "3party/open-location-code/openlocationcode.h"
 
+#include <cmath>
 #include <memory>
 #include <string>
 #include <vector>
@@ -936,6 +938,25 @@ void CallStopEditFailedListener(shared_ptr<jobject> listener, bool isAdd, routin
   env->CallVoidMethod(*listener, methodId, static_cast<jboolean>(isAdd), static_cast<jint>(code));
 }
 
+// The values of FasterRouteOffer.EVENT_*.
+static_assert(static_cast<int>(routing::FasterRouteEvent::Offered) == 0);
+static_assert(static_cast<int>(routing::FasterRouteEvent::Accepted) == 1);
+static_assert(static_cast<int>(routing::FasterRouteEvent::AutoAccepted) == 2);
+static_assert(static_cast<int>(routing::FasterRouteEvent::Declined) == 3);
+static_assert(static_cast<int>(routing::FasterRouteEvent::TimedOut) == 4);
+static_assert(static_cast<int>(routing::FasterRouteEvent::Withdrawn) == 5);
+
+void CallFasterRouteListener(shared_ptr<jobject> listener, routing::FasterRouteEvent event,
+                             routing::FasterRouteOffer const & offer)
+{
+  JNIEnv * env = jni::GetEnv();
+  jmethodID const methodId = jni::GetMethodID(env, *listener, "onFasterRoute", "(IJIIDI)V");
+  env->CallVoidMethod(*listener, methodId, static_cast<jint>(event), static_cast<jlong>(offer.m_id),
+                      static_cast<jint>(std::lround(offer.m_savingSec)),
+                      static_cast<jint>(std::lround(offer.m_timeToEndSec)),
+                      static_cast<jdouble>(offer.m_distanceToDivergenceM), static_cast<jint>(offer.m_timeout.count()));
+}
+
 void CallSetRoutingLoadPointsListener(shared_ptr<jobject> listener, bool success)
 {
   JNIEnv * env = jni::GetEnv();
@@ -1620,6 +1641,35 @@ JNIEXPORT void JNICALL Java_app_organicmaps_sdk_Framework_nativeSetStopEditFaile
   CHECK(g_framework, ("Framework isn't created yet!"));
   frm()->GetRoutingManager().SetStopEditFailedCallback(
       bind(&CallStopEditFailedListener, jni::make_global_ref(listener), _1, _2));
+}
+
+JNIEXPORT void JNICALL Java_app_organicmaps_sdk_Framework_nativeSetFasterRouteListener(JNIEnv * env, jclass,
+                                                                                       jobject listener)
+{
+  CHECK(g_framework, ("Framework isn't created yet!"));
+  frm()->GetRoutingManager().SetFasterRouteCallback(
+      bind(&CallFasterRouteListener, jni::make_global_ref(listener), _1, _2));
+}
+
+JNIEXPORT jboolean JNICALL Java_app_organicmaps_sdk_Framework_nativeAcceptFasterRoute(JNIEnv *, jclass, jlong offerId)
+{
+  return frm()->GetRoutingManager().AcceptFasterRoute(static_cast<uint64_t>(offerId));
+}
+
+JNIEXPORT jboolean JNICALL Java_app_organicmaps_sdk_Framework_nativeDeclineFasterRoute(JNIEnv *, jclass, jlong offerId)
+{
+  return frm()->GetRoutingManager().DeclineFasterRoute(static_cast<uint64_t>(offerId));
+}
+
+JNIEXPORT jboolean JNICALL Java_app_organicmaps_sdk_Framework_nativeGetFasterRouteAutoAccept(JNIEnv *, jclass)
+{
+  return frm()->GetRoutingManager().GetFasterRouteAutoAccept();
+}
+
+JNIEXPORT void JNICALL Java_app_organicmaps_sdk_Framework_nativeSetFasterRouteAutoAccept(JNIEnv *, jclass,
+                                                                                         jboolean autoAccept)
+{
+  frm()->GetRoutingManager().SetFasterRouteAutoAccept(static_cast<bool>(autoAccept));
 }
 
 JNIEXPORT jboolean JNICALL Java_app_organicmaps_sdk_Framework_nativeRemoveStopWhileNavigating(JNIEnv * env, jclass,

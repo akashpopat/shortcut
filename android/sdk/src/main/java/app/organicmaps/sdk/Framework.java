@@ -13,6 +13,7 @@ import app.organicmaps.sdk.bookmarks.data.ChargeSocketDescriptor;
 import app.organicmaps.sdk.bookmarks.data.DistanceAndAzimut;
 import app.organicmaps.sdk.bookmarks.data.FeatureId;
 import app.organicmaps.sdk.bookmarks.data.MapObject;
+import app.organicmaps.sdk.routing.FasterRouteListener;
 import app.organicmaps.sdk.routing.JunctionInfo;
 import app.organicmaps.sdk.routing.RouteMarkData;
 import app.organicmaps.sdk.routing.RouteMarkType;
@@ -277,6 +278,28 @@ public class Framework
    * Sets the listener told when a stop added or removed while navigating couldn't be.
    */
   public static native void nativeSetStopEditFailedListener(@NonNull StopEditFailedListener listener);
+
+  /**
+   * Sets the listener told about faster route offers while navigating with live traffic (#362).
+   */
+  public static native void nativeSetFasterRouteListener(@NonNull FasterRouteListener listener);
+
+  /**
+   * Switches to the offered faster route. @return False if the offer is no longer pending.
+   */
+  public static native boolean nativeAcceptFasterRoute(long offerId);
+
+  /**
+   * Keeps the current route instead of the offered faster one. @return False if the offer is no longer pending.
+   */
+  public static native boolean nativeDeclineFasterRoute(long offerId);
+
+  /**
+   * "Switch to faster routes automatically". Off by default.
+   */
+  public static native boolean nativeGetFasterRouteAutoAccept();
+
+  public static native void nativeSetFasterRouteAutoAccept(boolean autoAccept);
 
   public static native void nativeRemoveRoutePoints();
 

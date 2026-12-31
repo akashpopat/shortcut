@@ -698,6 +698,23 @@
     <string name="along_route_far_side_confirm">Other side of the motorway: about +%d min. Add it anyway?</string>
     <string name="along_route_cancelled">The search was stopped.</string>
     <string name="along_route_undo">Undo</string>
+    <!-- Banner during navigation when live traffic makes another route faster. %s is a duration, e.g. "7 min" -->
+    <string name="faster_route_saves">Faster route: saves %s</string>
+    <!-- Second line of the faster route banner. %s is a distance, e.g. "2.1 km" -->
+    <string name="faster_route_leaves_route_in">Leaves your route in %s</string>
+    <!-- Button of the faster route banner: take the faster route -->
+    <string name="faster_route_switch">Switch</string>
+    <!-- Button of the faster route banner: stay on the current route -->
+    <string name="faster_route_keep">Keep</string>
+    <!-- Toast after switching to a faster route automatically. %s is a duration, e.g. "7 min" -->
+    <string name="faster_route_switched">Switched to a faster route: saves %s</string>
+    <!-- Spoken when a faster route is offered. %d is a number of minutes, at least 5 -->
+    <string name="faster_route_voice_offer">Faster route available. It saves %d minutes.</string>
+    <!-- Spoken after switching to a faster route automatically. %d is a number of minutes, at least 5 -->
+    <string name="faster_route_voice_switched">Switched to a faster route. It saves %d minutes.</string>
+    <!-- Navigation setting -->
+    <string name="pref_faster_route_auto_title">Switch to faster routes automatically</string>
+    <string name="pref_faster_route_auto_description">With live traffic, take a faster route without asking. When off, a faster route is offered and you choose.</string>
     <string name="saved">Saved</string>
     <string name="dialog_error_storage_title">Storage access problem</string>
     <string name="dialog_error_storage_message">External storage is not accessible. The SD card may have been removed, damaged, or the file system is read-only. Please, check your SD card or contact us at https://github.com/akashpopat/shortcut/issues</string>
