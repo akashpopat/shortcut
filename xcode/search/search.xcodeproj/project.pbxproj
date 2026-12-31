@@ -167,7 +167,9 @@
 		671ED3D220D7AA0400D4317E /* libstorage.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 39B2B9671FB462CE00AB85A1 /* libstorage.a */; };
 		675346DC1A40560D00A0A8C3 /* algos.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 675346BE1A40560D00A0A8C3 /* algos.hpp */; };
 		675346DD1A40560D00A0A8C3 /* approximate_string_match.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 675346BF1A40560D00A0A8C3 /* approximate_string_match.cpp */; };
+		7A7E21DEBA2764AE0B8919D3 /* along_route.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 7A3B0B93BF2DFE11767FD07F /* along_route.cpp */; };
 		675346DE1A40560D00A0A8C3 /* approximate_string_match.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 675346C01A40560D00A0A8C3 /* approximate_string_match.hpp */; };
+		7A299207FBF959849CDFFB8A /* along_route.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 7A9ACE0D3E879908C46EE9E7 /* along_route.hpp */; };
 		675346DF1A40560D00A0A8C3 /* feature_offset_match.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 675346C11A40560D00A0A8C3 /* feature_offset_match.hpp */; };
 		675346E01A40560D00A0A8C3 /* geometry_utils.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 675346C21A40560D00A0A8C3 /* geometry_utils.cpp */; };
 		675346E11A40560D00A0A8C3 /* geometry_utils.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 675346C31A40560D00A0A8C3 /* geometry_utils.hpp */; };
@@ -441,7 +443,9 @@
 		675346B01A4055CF00A0A8C3 /* libsearch.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libsearch.a; sourceTree = BUILT_PRODUCTS_DIR; };
 		675346BE1A40560D00A0A8C3 /* algos.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = algos.hpp; sourceTree = "<group>"; };
 		675346BF1A40560D00A0A8C3 /* approximate_string_match.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = approximate_string_match.cpp; sourceTree = "<group>"; };
+		7A3B0B93BF2DFE11767FD07F /* along_route.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = along_route.cpp; sourceTree = "<group>"; };
 		675346C01A40560D00A0A8C3 /* approximate_string_match.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = approximate_string_match.hpp; sourceTree = "<group>"; };
+		7A9ACE0D3E879908C46EE9E7 /* along_route.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = along_route.hpp; sourceTree = "<group>"; };
 		675346C11A40560D00A0A8C3 /* feature_offset_match.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = feature_offset_match.hpp; sourceTree = "<group>"; };
 		675346C21A40560D00A0A8C3 /* geometry_utils.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = geometry_utils.cpp; sourceTree = "<group>"; };
 		675346C31A40560D00A0A8C3 /* geometry_utils.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = geometry_utils.hpp; sourceTree = "<group>"; };
@@ -747,7 +751,9 @@
 			children = (
 				675346BE1A40560D00A0A8C3 /* algos.hpp */,
 				675346BF1A40560D00A0A8C3 /* approximate_string_match.cpp */,
+				7A3B0B93BF2DFE11767FD07F /* along_route.cpp */,
 				675346C01A40560D00A0A8C3 /* approximate_string_match.hpp */,
+				7A9ACE0D3E879908C46EE9E7 /* along_route.hpp */,
 				0831F24A200E56100034C365 /* base */,
 				0831F24D200E56100034C365 /* bookmarks */,
 				347F32FB1C4540A8009758CC /* cancel_exception.hpp */,
@@ -961,6 +967,7 @@
 				347F33161C4540A8009758CC /* cancel_exception.hpp in Headers */,
 				0831F25A200E56110034C365 /* data.hpp in Headers */,
 				675346DE1A40560D00A0A8C3 /* approximate_string_match.hpp in Headers */,
+				7A299207FBF959849CDFFB8A /* along_route.hpp in Headers */,
 				3465B2831D5DE71A0021E14D /* search_params.hpp in Headers */,
 				3461C9A21D79949600E6E6F5 /* categories_set.hpp in Headers */,
 				397AFE071D6C9AC700F583E7 /* downloader_search_callback.hpp in Headers */,
@@ -1200,6 +1207,7 @@
 				39831A3820F3C5C6005FF294 /* merger.cpp in Sources */,
 				F652D8BF1CFDE1E800FC29A0 /* engine.cpp in Sources */,
 				675346DD1A40560D00A0A8C3 /* approximate_string_match.cpp in Sources */,
+				7A7E21DEBA2764AE0B8919D3 /* along_route.cpp in Sources */,
 				931469E822E09D210048495E /* region_address_getter.cpp in Sources */,
 				0810EC361D6D9D2E00ABFEE7 /* displayed_categories.cpp in Sources */,
 				675346E51A40560D00A0A8C3 /* intermediate_result.cpp in Sources */,
