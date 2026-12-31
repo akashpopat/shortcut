@@ -95,7 +95,7 @@ UNIT_TEST(AlongRoute_A9_MunichNuremberg_Fuel)
   auto const trip = BuildTrip({48.1765, 11.5935} /* München-Schwabing */, {49.4040, 11.1365} /* Nürnberg-Süd */);
 
   Params params;
-  GetCategoryTypes(Category::Fuel, params.m_types, params.m_excludedTypes);
+  SetCategory(params, Category::Fuel);
   params.m_aheadM = 170000.0;
   // All of them, to check both carriageways.
   params.m_maxResults = 500;
@@ -166,7 +166,7 @@ UNIT_TEST(AlongRoute_A9_MunichNuremberg_FromTheMiddle)
   auto const trip = BuildTrip({48.1765, 11.5935}, {49.4040, 11.1365});
 
   Params params;
-  GetCategoryTypes(Category::RestArea, params.m_types, params.m_excludedTypes);
+  SetCategory(params, Category::RestArea);
   params.m_fromDistM = 60000.0;
   params.m_aheadS = 30 * 60;
   params.m_aheadM = 1e6;
@@ -187,7 +187,7 @@ UNIT_TEST(AlongRoute_A1_ParisSomme_EvCharging)
   auto const trip = BuildTrip({48.8990, 2.3594} /* Porte de la Chapelle */, {49.9290, 2.9330} /* Péronne */);
 
   Params params;
-  GetCategoryTypes(Category::EvCharging, params.m_types, params.m_excludedTypes);
+  SetCategory(params, Category::EvCharging);
   params.m_aheadM = 160000.0;
   params.m_maxResults = 30;
 
@@ -216,7 +216,7 @@ UNIT_TEST(AlongRoute_Timing_MunichFrankfurt)
     for (auto const category : {Category::Fuel, Category::EvCharging, Category::RestArea, Category::Food})
     {
       Params params;
-      GetCategoryTypes(category, params.m_types, params.m_excludedTypes);
+      SetCategory(params, category);
 
       params.m_aheadM = 1e7;
       base::Timer timer;
@@ -241,7 +241,7 @@ UNIT_TEST(AlongRoute_DetourRefinerThread)
 {
   auto const trip = BuildTrip({48.1765, 11.5935}, {49.4040, 11.1365});
   Params params;
-  GetCategoryTypes(Category::Fuel, params.m_types, params.m_excludedTypes);
+  SetCategory(params, Category::Fuel);
   auto const results = Search(trip, params);
   TEST(!results.m_items.empty(), ());
 

@@ -292,7 +292,7 @@ uint64_t AlongRouteSearch::Search(Request request)
   uint64_t const routeId = snapshot->m_routeId;
 
   auto params = std::make_shared<sar::Params>();
-  sar::GetCategoryTypes(request.m_category, params->m_types, params->m_excludedTypes);
+  sar::SetCategory(*params, request.m_category);
   params->m_fromDistM = snapshot->m_fromDistM;
   params->m_aheadM = request.m_aheadM;
   params->m_aheadS = request.m_aheadS;

@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -86,11 +87,12 @@ public:
   // offset that will be queried.
   explicit RouteCorridor(std::vector<RoutePoint> points, double cellSizeM = 2000.0);
 
-  // Returns the projection with the smallest offset among route parts that lie at least
-  // |minDistAlongM| from the start and at most |maxOffsetM| away. When the route passes the same
+  // Returns the projection with the smallest offset among route parts between |minDistAlongM| and
+  // |maxDistAlongM| from the start and at most |maxOffsetM| away. When the route passes the same
   // spot twice, the nearest pass wins and ties go to the earlier one. Returns nothing when the
   // nearest part of the route is a ferry.
-  std::optional<Projection> Project(m2::PointD const & pt, double maxOffsetM, double minDistAlongM) const;
+  std::optional<Projection> Project(m2::PointD const & pt, double maxOffsetM, double minDistAlongM,
+                                    double maxDistAlongM = std::numeric_limits<double>::max()) const;
 
   // Bounding rect of the route between the two distances, inflated by |inflateM|.
   m2::RectD GetSliceRect(double fromM, double toM, double inflateM) const;
@@ -123,24 +125,35 @@ struct DetourModel
   double m_tortuosity = 1.4;
   // Average speed on the access road to the POI and back.
   double m_accessSpeedMps = 40.0 / 3.6;
-  // Leaving and rejoining a motorway through a junction (decelerate, ramps, merge).
-  double m_motorwayExitPenaltyS = 90.0;
-  // POIs this close to a motorway are treated as motorway services (direct slip road).
+  // Leaving and rejoining a motorway through a junction (decelerate, ramps, merge). Towns by the
+  // A9 routed at 2-4 times the estimate with 90 s.
+  double m_motorwayExitPenaltyS = 150.0;
+  // POIs this close to a motorway can be motorway services (direct slip road)...
   double m_servicesOffsetM = 350.0;
-  // Slowing down on the slip road into motorway services and merging back. Routed detours to
-  // services on the A9 were 40-180 s for POIs under 100 m from the carriageway.
-  double m_servicesPenaltyS = 60.0;
+  // ...if they are this close to a highway=services or rest_area feature, or closer than
+  // m_onCarriagewayOffsetM to the motorway. Others are in a town by the motorway, behind a junction.
+  double m_servicesRadiusM = 600.0;
+  double m_onCarriagewayOffsetM = 100.0;
+  // Slowing down on the slip road into motorway services, parking and merging back. Services on
+  // the A9 routed at 40-330 s, median 180 s.
+  double m_servicesPenaltyS = 120.0;
   // A POI on the other carriageway is only reachable by turning around at the next junction.
   double m_farCarriagewayPenaltyS = 600.0;
 };
 
+// True if a POI with projection |proj| is motorway services: by a motorway, and either at a
+// services or rest area (|nearServicesArea|) or right next to the carriageway.
+bool IsMotorwayServices(RouteCorridor::Projection const & proj, bool nearServicesArea, DetourModel const & model = {});
+
 // True if a POI with projection |proj| is motorway services on the carriageway the user can't
 // reach directly (the left side in right-hand traffic).
-bool IsOnFarCarriageway(RouteCorridor::Projection const & proj, bool leftHandTraffic, DetourModel const & model = {});
+bool IsOnFarCarriageway(RouteCorridor::Projection const & proj, bool leftHandTraffic, bool nearServicesArea,
+                        DetourModel const & model = {});
 
 // Cheap detour estimate: extra seconds to reach the POI and get back onto the route. The top
 // results are refined later with real routing.
-double EstimateDetourS(RouteCorridor::Projection const & proj, bool leftHandTraffic, DetourModel const & model = {});
+double EstimateDetourS(RouteCorridor::Projection const & proj, bool leftHandTraffic, bool nearServicesArea,
+                       DetourModel const & model = {});
 
 // What to look for. The UI binds these values.
 enum class Category : uint8_t
@@ -157,17 +170,29 @@ enum class Category : uint8_t
 
 std::string DebugPrint(Category category);
 
-// Fills the classificator types of |category| and the subtypes to leave out (bicycle chargers,
-// private parking or toilets).
-void GetCategoryTypes(Category category, std::vector<uint32_t> & types, std::vector<uint32_t> & excludedTypes);
+struct CategoryTypes
+{
+  std::vector<uint32_t> m_types;
+  // A feature with one of these types (or their subtypes) is left out...
+  std::vector<uint32_t> m_excludedTypes;
+  // ...unless it also has one of these, e.g. a charger for bicycles and cars.
+  std::vector<uint32_t> m_keptTypes;
+};
+
+// The classificator types of |category| and the subtypes to leave out: chargers only for
+// bicycles, motorcycles or not for cars; private, no-access and customers-only parking; private
+// toilets.
+CategoryTypes GetCategoryTypes(Category category);
 
 struct Params
 {
   // Classificator types to look for. Subtypes match too (amenity-charging_station matches
   // amenity-charging_station-motorcar).
   std::vector<uint32_t> m_types;
-  // Subtypes to drop, e.g. amenity-charging_station-bicycle.
+  // Subtypes to drop, e.g. amenity-charging_station-bicycle, unless the feature also has one of
+  // |m_keptTypes|, e.g. amenity-charging_station-motorcar. Subtypes of these match too.
   std::vector<uint32_t> m_excludedTypes;
+  std::vector<uint32_t> m_keptTypes;
 
   double m_fromDistM = 0.0;    // The user's current distance along the route.
   double m_aheadM = 150000.0;  // How far ahead to look.
@@ -177,6 +202,9 @@ struct Params
   double m_maxOffsetMotorwayM = 2500.0;  // Corridor half-width next to motorways and trunk roads.
   double m_maxDetourS = 15 * 60;         // Drop results with a larger estimated detour.
   size_t m_maxResults = 20;
+  // The horizon is cut into this many bands, and the best m_maxResults / m_distanceBands results
+  // of each band are kept first, so that results spread along the horizon.
+  size_t m_distanceBands = 5;
 
   // Weight of "how far ahead" against detour time when ordering: with 0.1, a POI 10 minutes
   // further down the road costs as much as one extra minute of detour.
@@ -184,6 +212,9 @@ struct Params
 
   DetourModel m_detour;
 };
+
+// Sets the types of |category| in |params|.
+void SetCategory(Params & params, Category category);
 
 struct Result
 {
@@ -204,6 +235,8 @@ struct Result
   // Motorway services on the carriageway the user can't reach directly. Cleared if routing finds
   // a short way there.
   bool m_farCarriageway = false;
+  // At a highway=services or rest_area feature by the motorway, or right next to the carriageway.
+  bool m_motorwayServices = false;
   bool m_leftHandTraffic = false;  // In the POI's mwm.
   double m_score = 0.0;            // Lower is better.
   bool m_best = false;             // The lowest score.
@@ -244,8 +277,9 @@ std::string DebugPrint(Results::Status status);
 Results SearchAlongRoute(DataSource const & dataSource, std::shared_ptr<RouteCorridor const> corridor,
                          Params const & params, base::Cancellable const & cancellable);
 
-// Computes scores, drops results over the detour cap, and keeps the m_maxResults best by score.
-void RankResults(std::vector<Result> & results, Params const & params);
+// Computes scores, drops results over the detour cap, and keeps m_maxResults results: first the
+// best of each distance band between |fromDistM| and |toDistM|, then the best of the rest.
+void RankResults(std::vector<Result> & results, Params const & params, double fromDistM = 0.0, double toDistM = 0.0);
 
 // Recomputes scores, marks the best result, and orders for display: by distance ahead, with
 // far-carriageway results last.

@@ -4,6 +4,7 @@
 
 #include "geometry/mercator.hpp"
 
+#include <set>
 #include <vector>
 
 namespace along_route_tests
@@ -100,44 +101,59 @@ UNIT_TEST(AlongRoute_DetourEstimate)
 {
   DetourModel const model;
   RouteCorridor::Projection p;
+  bool const services = true;
 
   // On an ordinary road, a POI at the roadside costs nothing.
   p.m_offsetM = 0.0;
   p.m_side = Side::On;
-  TEST_ALMOST_EQUAL_ABS(EstimateDetourS(p, false /* leftHandTraffic */, model), 0.0, 1e-9, ());
+  TEST_ALMOST_EQUAL_ABS(EstimateDetourS(p, false /* leftHandTraffic */, !services, model), 0.0, 1e-9, ());
 
   // 1 km away from an ordinary road: there and back at 40 km/h with 1.4 tortuosity, about 4 min.
   p.m_offsetM = 1000.0;
   p.m_side = Side::Left;
-  TEST_ALMOST_EQUAL_ABS(EstimateDetourS(p, false, model), 2 * 1000.0 * 1.4 / (40.0 / 3.6), 1e-6, ());
+  TEST_ALMOST_EQUAL_ABS(EstimateDetourS(p, false, !services, model), 2 * 1000.0 * 1.4 / (40.0 / 3.6), 1e-6, ());
 
   // Motorway services on the driving side are cheap; on the other carriageway they are not.
   p.m_roadClass = RoadClass::Motorway;
   p.m_offsetM = 150.0;
   p.m_side = Side::Right;
-  double const sameSide = EstimateDetourS(p, false, model);
+  double const sameSide = EstimateDetourS(p, false, services, model);
   p.m_side = Side::Left;
-  double const otherSide = EstimateDetourS(p, false, model);
+  double const otherSide = EstimateDetourS(p, false, services, model);
   TEST_ALMOST_EQUAL_ABS(sameSide, 2 * 150.0 * 1.4 / (40.0 / 3.6) + model.m_servicesPenaltyS, 1e-6, ());
   TEST_GREATER(otherSide, sameSide + 500.0, ());
-  TEST(IsOnFarCarriageway(p, false, model), ());
+  TEST(IsMotorwayServices(p, services, model), ());
+  TEST(IsOnFarCarriageway(p, false, services, model), ());
   // In left-hand traffic it's the other way round.
-  TEST_ALMOST_EQUAL_ABS(EstimateDetourS(p, true /* leftHandTraffic */, model), sameSide, 1e-6, ());
-  TEST(!IsOnFarCarriageway(p, true, model), ());
+  TEST_ALMOST_EQUAL_ABS(EstimateDetourS(p, true /* leftHandTraffic */, services, model), sameSide, 1e-6, ());
+  TEST(!IsOnFarCarriageway(p, true, services, model), ());
+
+  // 150 m from the motorway but not at services: a town behind a junction, reachable from both
+  // carriageways.
+  TEST(!IsMotorwayServices(p, !services, model), ());
+  TEST(!IsOnFarCarriageway(p, false, !services, model), ());
+  double const townBySide = EstimateDetourS(p, false, !services, model);
+  TEST_ALMOST_EQUAL_ABS(townBySide, 2 * 150.0 * 1.4 / (40.0 / 3.6) + model.m_motorwayExitPenaltyS, 1e-6, ());
+  // Right next to the carriageway it is services even without a services area.
+  p.m_offsetM = 60.0;
+  TEST(IsMotorwayServices(p, !services, model), ());
+  TEST(IsOnFarCarriageway(p, false, !services, model), ());
+  p.m_offsetM = 150.0;
 
   // A trunk road may be a single carriageway: no far-carriageway penalty.
   p.m_roadClass = RoadClass::Trunk;
-  TEST(!IsOnFarCarriageway(p, false, model), ());
-  TEST_ALMOST_EQUAL_ABS(EstimateDetourS(p, false, model), sameSide, 1e-6, ());
+  TEST(!IsOnFarCarriageway(p, false, services, model), ());
+  TEST_ALMOST_EQUAL_ABS(EstimateDetourS(p, false, services, model), sameSide, 1e-6, ());
   p.m_roadClass = RoadClass::Motorway;
 
   // A POI in a town 1.5 km from a motorway: exit penalty applies whatever the side.
   p.m_offsetM = 1500.0;
   p.m_side = Side::Left;
-  double const town = EstimateDetourS(p, false, model);
+  double const town = EstimateDetourS(p, false, services, model);
   TEST_GREATER(town, model.m_motorwayExitPenaltyS, ());
+  TEST(!IsOnFarCarriageway(p, false, services, model), ());
   p.m_side = Side::Right;
-  TEST_ALMOST_EQUAL_ABS(EstimateDetourS(p, false, model), town, 1e-6, ());
+  TEST_ALMOST_EQUAL_ABS(EstimateDetourS(p, false, services, model), town, 1e-6, ());
 }
 
 UNIT_TEST(AlongRoute_RankResults)
@@ -176,6 +192,45 @@ UNIT_TEST(AlongRoute_RankResults)
   TEST(rs[1].m_best, ());
 }
 
+UNIT_TEST(AlongRoute_RankResultsSpreadsAlongTheHorizon)
+{
+  // 20 POIs in the first 10 km with no detour, and 4 more further on with a small one: the global
+  // top 5 would all be in the first 10 km.
+  Params params;
+  params.m_maxResults = 5;
+  params.m_distanceBands = 5;
+  std::vector<Result> rs;
+  for (int i = 0; i < 20; ++i)
+  {
+    Result r;
+    r.m_distAlongM = r.m_distAheadM = 500.0 * i;
+    r.m_timeAheadS = r.m_distAheadM / 25.0;
+    rs.push_back(r);
+  }
+  for (double const d : {25000.0, 45000.0, 65000.0, 85000.0})
+  {
+    Result r;
+    r.m_distAlongM = r.m_distAheadM = d;
+    r.m_timeAheadS = d / 25.0;
+    r.m_detourS = 30.0;
+    rs.push_back(r);
+  }
+
+  auto global = rs;
+  RankResults(global, params);
+  TEST_EQUAL(global.size(), 5, ());
+  for (auto const & r : global)
+    TEST_LESS(r.m_distAheadM, 10000.0, ());
+
+  // One per 20 km band.
+  RankResults(rs, params, 0.0 /* fromDistM */, 100000.0 /* toDistM */);
+  TEST_EQUAL(rs.size(), 5, ());
+  std::set<int> bands;
+  for (auto const & r : rs)
+    bands.insert(static_cast<int>(r.m_distAheadM / 20000.0));
+  TEST_EQUAL(bands, (std::set<int>{0, 1, 2, 3, 4}), ());
+}
+
 UNIT_TEST(AlongRoute_OrderResultsPutsFarCarriagewayLast)
 {
   Params params;
@@ -200,6 +255,70 @@ UNIT_TEST(AlongRoute_OrderResultsPutsFarCarriagewayLast)
   TEST_EQUAL(rs[2].m_distAheadM, 2000.0, ());
   TEST(rs[2].m_farCarriageway, ());
   TEST(!rs[2].m_best, ());
+}
+
+UNIT_TEST(AlongRoute_ProjectTieGoesToTheEarlierPass)
+{
+  // Out and back on the same road: both passes are exactly as far from a POI beside it.
+  std::vector<RoutePoint> pts;
+  auto add = [&](double alongM, double distM)
+  {
+    RoutePoint p;
+    p.m_point = At(alongM, 0.0);
+    p.m_distM = distM;
+    p.m_timeS = distM / 25.0;
+    pts.push_back(p);
+  };
+  add(0.0, 0.0);
+  add(10000.0, 10000.0);
+  add(0.0, 20000.0);
+  RouteCorridor const corridor(std::move(pts));
+
+  auto const p = corridor.Project(At(3000.0, 50.0), 1000.0, 0.0);
+  TEST(p, ());
+  TEST_ALMOST_EQUAL_ABS(p->m_distAlongM, 3000.0, 20.0, ());
+  TEST_EQUAL(p->m_side, Side::Left, ());
+  // The way back only.
+  auto const back = corridor.Project(At(3000.0, 50.0), 1000.0, 10500.0);
+  TEST(back, ());
+  TEST_ALMOST_EQUAL_ABS(back->m_distAlongM, 17000.0, 20.0, ());
+  TEST_EQUAL(back->m_side, Side::Right, ());
+  // The way out only, up to a horizon before the way back.
+  auto const out = corridor.Project(At(3000.0, 50.0), 1000.0, 0.0, 9000.0);
+  TEST(out, ());
+  TEST_ALMOST_EQUAL_ABS(out->m_distAlongM, 3000.0, 20.0, ());
+}
+
+UNIT_TEST(AlongRoute_ProjectWithinTheHorizon)
+{
+  // A loop: out east 10 km, north 300 m, back west. With a horizon of 15 km, a POI by the way back
+  // at 3 km (24.6 km along the route) projects onto the nearer part of the way out within the
+  // horizon instead of being dropped.
+  std::vector<RoutePoint> pts;
+  auto add = [&](double alongM, double northM, double distM)
+  {
+    RoutePoint p;
+    p.m_point = At(alongM, northM);
+    p.m_distM = distM;
+    p.m_timeS = distM / 25.0;
+    pts.push_back(p);
+  };
+  add(0.0, 0.0, 0.0);
+  add(10000.0, 0.0, 10000.0);
+  add(10000.0, 300.0, 10300.0);
+  add(0.0, 300.0, 20300.0);
+  RouteCorridor const corridor(std::move(pts));
+
+  auto const pt = At(3000.0, 250.0);
+  auto const nearest = corridor.Project(pt, 1500.0, 0.0);
+  TEST(nearest, ());
+  TEST_GREATER(nearest->m_distAlongM, 15000.0, ());
+  auto const withinHorizon = corridor.Project(pt, 1500.0, 0.0, 15000.0);
+  TEST(withinHorizon, ());
+  TEST_ALMOST_EQUAL_ABS(withinHorizon->m_distAlongM, 3000.0, 20.0, ());
+  TEST_ALMOST_EQUAL_ABS(withinHorizon->m_offsetM, 250.0, 10.0, ());
+  // Nothing within a 2 km horizon.
+  TEST(!corridor.Project(pt, 1500.0, 0.0, 2000.0), ());
 }
 
 UNIT_TEST(AlongRoute_BehindTheUserNeverSnapsAhead)
