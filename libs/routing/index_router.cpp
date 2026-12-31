@@ -503,10 +503,21 @@ RouterResultCode IndexRouter::CalculateRoute(Checkpoints const & checkpoints, m2
           m_lastFakeEdges = std::move(savedLastFakeEdges);
         });
 
-        // Guides edges are priced at max speed (see SetGuidesGraphParams call below), above the
-        // DistanceBiased cap, so the tighter heuristic is only valid without attached guides.
-        m_estimator->SetStrategy(OtherStrategy(m_activeStrategy), !m_guides.IsAttached() /* tightHeuristicAllowed */);
-        altCode = DoCalculateRoute(checkpoints, startDirection, delegate, altRoute);
+        // The active route is found: a failure of the alternative must not lose it.
+        try
+        {
+          // Guides edges are priced at max speed (see SetGuidesGraphParams call below), above the
+          // DistanceBiased cap, so the tighter heuristic is only valid without attached guides.
+          m_estimator->SetStrategy(OtherStrategy(m_activeStrategy), !m_guides.IsAttached() /* tightHeuristicAllowed */);
+          altCode = DoCalculateRoute(checkpoints, startDirection, delegate, altRoute);
+        }
+        catch (RootException const & e)
+        {
+          LOG(LWARNING, ("Can't find an alternative route from", mercator::ToLatLon(startPoint), "to",
+                         mercator::ToLatLon(finalPoint), ":", e.what()));
+          // Only the active route goes to the result below.
+          altCode = RouterResultCode::InternalError;
+        }
       }
     }
   }
