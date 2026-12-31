@@ -8,6 +8,7 @@ import android.content.IntentFilter.MalformedMimeTypeException;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
+import androidx.annotation.Nullable;
 import app.organicmaps.sdk.util.log.Logger;
 
 /**
@@ -15,8 +16,13 @@ import app.organicmaps.sdk.util.log.Logger;
  */
 public class SourceImplV0_8 extends SourceImpl
 {
-  private String packageName;
-  private String subscriptionId = null;
+  private final String packageName;
+  /**
+   * The ID of our subscription, null if the source hasn't confirmed one (yet). Set on the main thread, where
+   * broadcasts are received, and read on the native traffic thread.
+   */
+  @Nullable
+  private volatile String subscriptionId = null;
 
   /**
    * Creates a new instance.
@@ -93,7 +99,8 @@ public class SourceImplV0_8 extends SourceImpl
   @Override
   public void onReceive(Context context, Intent intent)
   {
-    if (intent == null)
+    // Any app can send to the exported receiver: don't trust the intent to be well-formed.
+    if (intent == null || intent.getAction() == null)
       return;
 
     if (intent.getAction().equals(AndroidTransport.ACTION_TRAFF_PUSH))
@@ -102,8 +109,8 @@ public class SourceImplV0_8 extends SourceImpl
       if (uri != null)
       {
         /* 0.8 feed */
-        String subscriptionId = intent.getStringExtra(AndroidTransport.EXTRA_SUBSCRIPTION_ID);
-        if (subscriptionId.equals(this.subscriptionId))
+        String subscriptionId = getStringExtra(intent, AndroidTransport.EXTRA_SUBSCRIPTION_ID);
+        if (subscriptionId != null && subscriptionId.equals(this.subscriptionId))
           fetchMessages(context, uri);
       }
       else
@@ -118,7 +125,7 @@ public class SourceImplV0_8 extends SourceImpl
         Bundle extras = this.getResultExtras(true);
         if (extras != null)
           Logger.e(this.getClass().getSimpleName(),
-                   String.format("subscription to %s failed, %s", extras.getString(AndroidTransport.EXTRA_PACKAGE),
+                   String.format("subscription to %s failed, %s", getString(extras, AndroidTransport.EXTRA_PACKAGE),
                                  AndroidTransport.formatTraffError(this.getResultCode())));
         else
           Logger.e(this.getClass().getSimpleName(),
@@ -130,10 +137,10 @@ public class SourceImplV0_8 extends SourceImpl
       }
       Bundle extras = this.getResultExtras(true);
       String data = this.getResultData();
-      String packageName = extras.getString(AndroidTransport.EXTRA_PACKAGE);
+      String packageName = getString(extras, AndroidTransport.EXTRA_PACKAGE);
       if (!this.packageName.equals(packageName))
         return;
-      String subscriptionId = extras.getString(AndroidTransport.EXTRA_SUBSCRIPTION_ID);
+      String subscriptionId = getString(extras, AndroidTransport.EXTRA_SUBSCRIPTION_ID);
       if (subscriptionId == null)
       {
         Logger.e(this.getClass().getSimpleName(),
@@ -167,7 +174,7 @@ public class SourceImplV0_8 extends SourceImpl
         if (extras != null)
           Logger.e(this.getClass().getSimpleName(),
                    String.format("subscription change for %s failed: %s",
-                                 extras.getString(AndroidTransport.EXTRA_SUBSCRIPTION_ID),
+                                 getString(extras, AndroidTransport.EXTRA_SUBSCRIPTION_ID),
                                  AndroidTransport.formatTraffError(this.getResultCode())));
         else
           Logger.e(
@@ -175,9 +182,8 @@ public class SourceImplV0_8 extends SourceImpl
               String.format("subscription change failed: %s", AndroidTransport.formatTraffError(this.getResultCode())));
         return;
       }
-      Bundle extras = intent.getExtras();
       String data = this.getResultData();
-      String subscriptionId = extras.getString(AndroidTransport.EXTRA_SUBSCRIPTION_ID);
+      String subscriptionId = getStringExtra(intent, AndroidTransport.EXTRA_SUBSCRIPTION_ID);
       if (subscriptionId == null)
       {
         Logger.w(this.getClass().getSimpleName(),
@@ -203,8 +209,8 @@ public class SourceImplV0_8 extends SourceImpl
     }
     else if (intent.getAction().equals(AndroidTransport.ACTION_TRAFF_UNSUBSCRIBE))
     {
-      String subscriptionId = intent.getStringExtra(AndroidTransport.EXTRA_SUBSCRIPTION_ID);
-      if (subscriptionId.equals(this.subscriptionId))
+      String subscriptionId = getStringExtra(intent, AndroidTransport.EXTRA_SUBSCRIPTION_ID);
+      if (subscriptionId != null && subscriptionId.equals(this.subscriptionId))
         this.subscriptionId = null;
       // TODO is there anything to do here? (Comment below is from Navit)
       /*
@@ -217,16 +223,52 @@ public class SourceImplV0_8 extends SourceImpl
     }
     else if (intent.getAction().equals(AndroidTransport.ACTION_TRAFF_HEARTBEAT))
     {
-      String subscriptionId = intent.getStringExtra(AndroidTransport.EXTRA_SUBSCRIPTION_ID);
-      if (subscriptionId.equals(this.subscriptionId))
+      String subscriptionId = getStringExtra(intent, AndroidTransport.EXTRA_SUBSCRIPTION_ID);
+      if (subscriptionId != null && subscriptionId.equals(this.subscriptionId))
       {
         Logger.d(this.getClass().getSimpleName(),
                  String.format("got a heartbeat from %s for subscription %s; sending result",
-                               intent.getStringExtra(AndroidTransport.EXTRA_PACKAGE), subscriptionId));
+                               getStringExtra(intent, AndroidTransport.EXTRA_PACKAGE), subscriptionId));
         this.setResult(AndroidTransport.RESULT_OK, null, null);
       }
     } // intent.getAction()
-      // TODO Auto-generated method stub
+  }
+
+  /**
+   * A string extra of an intent from another app, or null if it is missing, isn't a string or the extras can't be
+   * read (a malformed or hostile intent can make reading them throw).
+   */
+  @Nullable
+  private static String getStringExtra(Intent intent, String name)
+  {
+    try
+    {
+      return intent.getStringExtra(name);
+    }
+    catch (RuntimeException e)
+    {
+      Logger.w(SourceImplV0_8.class.getSimpleName(), "Malformed extras in a TraFF intent", e);
+      return null;
+    }
+  }
+
+  /**
+   * A string from a bundle from another app, or null, see {@link #getStringExtra(Intent, String)}.
+   */
+  @Nullable
+  private static String getString(@Nullable Bundle extras, String name)
+  {
+    if (extras == null)
+      return null;
+    try
+    {
+      return extras.getString(name);
+    }
+    catch (RuntimeException e)
+    {
+      Logger.w(SourceImplV0_8.class.getSimpleName(), "Malformed extras in a TraFF result", e);
+      return null;
+    }
   }
 
   /**

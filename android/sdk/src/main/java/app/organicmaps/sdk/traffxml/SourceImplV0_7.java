@@ -8,15 +8,16 @@ import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import app.organicmaps.sdk.util.log.Logger;
-import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Implementation for a TraFF 0.7 source.
  */
 public class SourceImplV0_7 extends SourceImpl
 {
-  private PackageManager pm;
+  private final PackageManager pm;
 
   /**
    * Creates a new instance.
@@ -26,7 +27,7 @@ public class SourceImplV0_7 extends SourceImpl
   public SourceImplV0_7(Context context, long nativeManager)
   {
     super(context, nativeManager);
-    // TODO Auto-generated constructor stub
+    pm = context.getPackageManager();
   }
 
   /**
@@ -44,10 +45,7 @@ public class SourceImplV0_7 extends SourceImpl
 
     // Broadcast a poll intent to all TraFF 0.7-only receivers
     Intent outIntent = new Intent(AndroidTransport.ACTION_TRAFF_POLL);
-    pm = this.context.getPackageManager();
     List<ResolveInfo> receivers07 = pm.queryBroadcastReceivers(outIntent, 0);
-    List<ResolveInfo> receivers08 =
-        pm.queryBroadcastReceivers(new Intent(AndroidTransport.ACTION_TRAFF_GET_CAPABILITIES), 0);
     if (receivers07 != null)
     {
       /*
@@ -55,10 +53,11 @@ public class SourceImplV0_7 extends SourceImpl
        * If there are no TraFF 0.7 sources at the moment, we register the receiver nonetheless.
        * That way, if any new sources are added during the session, we get any messages they send.
        */
-      if (receivers08 != null)
-        receivers07.removeAll(receivers08);
+      final Set<String> packages08 = getV0_8Packages();
       for (ResolveInfo receiver : receivers07)
       {
+        if (packages08.contains(receiver.activityInfo.applicationInfo.packageName))
+          continue;
         ComponentName cn =
             new ComponentName(receiver.activityInfo.applicationInfo.packageName, receiver.activityInfo.name);
         outIntent = new Intent(AndroidTransport.ACTION_TRAFF_POLL);
@@ -90,38 +89,57 @@ public class SourceImplV0_7 extends SourceImpl
     this.context.unregisterReceiver(this);
   }
 
+  /**
+   * @return The packages of the installed TraFF 0.8 sources.
+   */
+  private Set<String> getV0_8Packages()
+  {
+    // Compare packages: ResolveInfo has no equals(), and its resolvePackageName is usually null.
+    final Set<String> packages = new HashSet<>();
+    final List<ResolveInfo> receivers =
+        pm.queryBroadcastReceivers(new Intent(AndroidTransport.ACTION_TRAFF_GET_CAPABILITIES), 0);
+    if (receivers != null)
+      for (ResolveInfo receiver : receivers)
+        if (receiver.activityInfo != null)
+          packages.add(receiver.activityInfo.packageName);
+    return packages;
+  }
+
   @Override
   public void onReceive(Context context, Intent intent)
   {
-    if (intent == null)
+    // Any app can send to the exported receiver: don't trust the intent to be well-formed.
+    if (intent == null || !AndroidTransport.ACTION_TRAFF_PUSH.equals(intent.getAction()))
       return;
 
-    if (intent.getAction().equals(AndroidTransport.ACTION_TRAFF_PUSH))
+    /* 0.7 feed */
+    final String packageName;
+    final String feed;
+    try
     {
-      /* 0.7 feed */
-      String packageName = intent.getStringExtra(AndroidTransport.EXTRA_PACKAGE);
-      /*
-       * If the feed comes from a TraFF 0.8+ source, skip it (this may happen with “bilingual”
-       * TraFF 0.7/0.8 sources). That ensures the only way to get information from such sources is
-       * through a TraFF 0.8 subscription. Fetching the list from scratch each time ensures that
-       * apps installed during runtime get considered.)
-       */
-      if (packageName != null)
-      {
-        for (ResolveInfo info :
-             pm.queryBroadcastReceivers(new Intent(AndroidTransport.ACTION_TRAFF_GET_CAPABILITIES), 0))
-          if (packageName.equals(info.resolvePackageName))
-            return;
-      }
-      String feed = intent.getStringExtra(AndroidTransport.EXTRA_FEED);
-      if (feed == null)
-      {
-        Logger.w(this.getClass().getSimpleName(), "empty feed, ignoring");
-      }
-      else
-      {
-        onFeedReceived(feed);
-      }
+      packageName = intent.getStringExtra(AndroidTransport.EXTRA_PACKAGE);
+      feed = intent.getStringExtra(AndroidTransport.EXTRA_FEED);
+    }
+    catch (RuntimeException e)
+    {
+      Logger.w(this.getClass().getSimpleName(), "Malformed extras in a TraFF feed", e);
+      return;
+    }
+    /*
+     * If the feed comes from a TraFF 0.8+ source, skip it (this may happen with “bilingual”
+     * TraFF 0.7/0.8 sources). That ensures the only way to get information from such sources is
+     * through a TraFF 0.8 subscription. Fetching the list from scratch each time ensures that
+     * apps installed during runtime get considered.)
+     */
+    if (packageName != null && getV0_8Packages().contains(packageName))
+      return;
+    if (feed == null)
+    {
+      Logger.w(this.getClass().getSimpleName(), "empty feed, ignoring");
+    }
+    else
+    {
+      onFeedReceived(feed);
     }
   }
 }
