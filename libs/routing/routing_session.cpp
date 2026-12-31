@@ -138,9 +138,10 @@ void RoutingSession::StartBuild(BuildRequest const & request)
     m_lastResult->m_activeIdx = 0;
   }
   SetState(request.m_state);
-  // Recorded with the callbacks as passed, before the wrapping for changed checkpoints below: a restart wraps
-  // them once again, never twice.
+  // Recorded with the callbacks as passed, before the wrapping below: a restart wraps them once again, never twice.
   m_lastBuildRequest = request;
+  // Not the session state: it goes back to OnRoute when the user drives along the old route during a rebuild.
+  m_buildInFlight = true;
 
   auto const & direction =
       m_routingSettings.m_useDirectionForRouteBuilding ? m_positionAccumulator.GetDirection() : m2::PointD::Zero();
@@ -149,25 +150,28 @@ void RoutingSession::StartBuild(BuildRequest const & request)
   Checkpoints checkpoints(hasPendingCheckpoints ? *m_pendingCheckpoints : m_checkpoints);
   checkpoints.SetPointFrom(request.m_startPoint);
 
-  NeedMoreMapsCallback onNeedMoreMaps = request.m_needMoreMapsCallback;
-  RemoveRouteCallback onRemoveRoute = request.m_removeRouteCallback;
-  if (hasPendingCheckpoints)
+  // The callbacks of a cancelled build are not called: these are about this build. Whichever rebuild builds the
+  // changed checkpoints, drop them if it fails.
+  NeedMoreMapsCallback const onNeedMoreMaps =
+      [this, hasPendingCheckpoints, needMoreMapsCallback = request.m_needMoreMapsCallback](
+          uint64_t routeId, std::set<std::string> const & absentCountries)
   {
-    // Whichever rebuild builds the changed checkpoints, drop them if it fails.
-    onNeedMoreMaps = [this, needMoreMapsCallback = request.m_needMoreMapsCallback](
-                         uint64_t routeId, std::set<std::string> const & absentCountries)
-    {
+    // Also called after a route was found, when more maps may give a better one.
+    OnBuildFinished();
+    if (hasPendingCheckpoints)
       OnPendingCheckpointsFailed(RouterResultCode::NeedMoreMaps);
-      if (needMoreMapsCallback)
-        needMoreMapsCallback(routeId, absentCountries);
-    };
-    onRemoveRoute = [this, removeRouteCallback = request.m_removeRouteCallback](RouterResultCode code)
-    {
+    if (needMoreMapsCallback)
+      needMoreMapsCallback(routeId, absentCountries);
+  };
+  RemoveRouteCallback const onRemoveRoute =
+      [this, hasPendingCheckpoints, removeRouteCallback = request.m_removeRouteCallback](RouterResultCode code)
+  {
+    OnBuildFinished();
+    if (hasPendingCheckpoints)
       OnPendingCheckpointsFailed(code);
-      if (removeRouteCallback)
-        removeRouteCallback(code);
-    };
-  }
+    if (removeRouteCallback)
+      removeRouteCallback(code);
+  };
 
   // The previous route has the subroutes of the current checkpoints: don't adjust a route through the
   // changed ones to it.
@@ -179,7 +183,8 @@ void RoutingSession::StartBuild(BuildRequest const & request)
                            [this, readyCallback](std::shared_ptr<RoutesResult> const & result, RouterResultCode code)
   {
     AssignRoute(result, code);
-    readyCallback(result ? *result : RoutesResult{}, code);
+    if (readyCallback)
+      readyCallback(result ? *result : RoutesResult{}, code);
   }, onNeedMoreMaps, onRemoveRoute, m_progressCallback, request.m_timeoutSec);
 }
 
@@ -280,6 +285,7 @@ void RoutingSession::CancelBuildAtFinish()
   m_pendingCheckpoints.reset();
   m_lastBuildRequest.reset();
   m_stateBeforeTrafficReroute.reset();
+  m_buildInFlight = false;
 }
 
 void RoutingSession::SetPendingCheckpointsFailedCallback(RemoveRouteCallback const & callback)
@@ -339,10 +345,16 @@ void RoutingSession::RemoveRoute()
   m_speedCameraManager.SetRoute(m_route);
 }
 
+void RoutingSession::OnBuildFinished()
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ());
+  m_buildInFlight = false;
+}
+
 void RoutingSession::RestartBuildOnTrafficUpdate()
 {
   CHECK_THREAD_CHECKER(m_threadChecker, ());
-  ASSERT(IsBuilding(), (m_state));
+  ASSERT(m_buildInFlight, ());
   if (!m_lastBuildRequest)
     return;
 
@@ -430,13 +442,23 @@ void RoutingSession::OnTrafficChanged()
   case SessionState::RouteNeedsRebuild: return;
 
   case SessionState::RouteBuilding:
-  case SessionState::RouteRebuilding: RestartBuildOnTrafficUpdate(); return;
-
+  case SessionState::RouteRebuilding:
   case SessionState::RouteNotStarted:
   case SessionState::RouteNoFollowing:
   case SessionState::OnRoute:
   case SessionState::OffRoute: break;
   }
+
+  // A build in progress, also while the user drives along the old route (OnRoute): its route replaces this one.
+  // A closure on the old route must not start another reroute.
+  if (m_buildInFlight)
+  {
+    RestartBuildOnTrafficUpdate();
+    return;
+  }
+  // A failed build left the state behind: no route to update.
+  if (m_state == SessionState::RouteBuilding || m_state == SessionState::RouteRebuilding)
+    return;
 
   if (!m_route || !m_route->IsValid() || !m_route->IsTrafficAware() || !m_numMwmIds)
     return;
@@ -544,6 +566,7 @@ void RoutingSession::Reset()
   m_router->ClearState();
   m_pendingCheckpoints.reset();
   m_lastBuildRequest.reset();
+  m_buildInFlight = false;
 
   m_passedDistanceOnRouteMeters = 0.0;
   m_isFollowing = false;
@@ -955,6 +978,7 @@ bool RoutingSession::AutoReroute()
 void RoutingSession::AssignRoute(std::shared_ptr<RoutesResult> const & result, RouterResultCode e)
 {
   CHECK_THREAD_CHECKER(m_threadChecker, ());
+  OnBuildFinished();
 
   if (e != RouterResultCode::NoError || !result || !result->IsValid())
   {

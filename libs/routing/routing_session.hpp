@@ -366,6 +366,8 @@ private:
 
   /// Restarts the route build in progress with the same parameters, so it uses the current traffic.
   void RestartBuildOnTrafficUpdate();
+  /// Called when the route build in progress is over, whatever the result.
+  void OnBuildFinished();
 
   /// Rebuilds the route from the current position (from the start when not navigating) to avoid a closure.
   void RerouteAroundClosure();
@@ -419,6 +421,8 @@ private:
   // GUI thread only:
   bool m_trafficChangeScheduled = false;
   std::optional<BuildRequest> m_lastBuildRequest;
+  // Whether a route build is in progress: its callbacks have not been called yet.
+  bool m_buildInFlight = false;
   // Set while a reroute around a closure is being built: the state to return to if it fails.
   std::optional<SessionState> m_stateBeforeTrafficReroute;
   // Consecutive failed reroutes around closures, and the time before which no new one is started.

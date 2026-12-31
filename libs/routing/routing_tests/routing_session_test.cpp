@@ -2200,4 +2200,34 @@ UNIT_CLASS_TEST(TrafficSessionTest, TestTrafficRerouteKeepsTripProgress)
   });
 }
 
+// S2 from the review of #370: the user drives along the old route while a reroute around a closure is built (the
+// session goes back to OnRoute). The next traffic update must not start another reroute for the same closure.
+UNIT_CLASS_TEST(TrafficSessionTest, TestDrivingOnOldRouteDuringTrafficReroute)
+{
+  auto router = make_unique<RecordingRouter>(chrono::milliseconds(500));
+  auto const * recorder = router.get();
+  Build(std::move(router));
+  DriveTo({0.001, 0.0015});
+  int rebuildCountBefore = 0;
+  RunOnGui([&]() { rebuildCountBefore = m_session->GetRoutingRebuildCountForTesting(); });
+
+  m_session->OnTrafficInfoAdded(MakeInfo(m_mwmA, 2, traffic::SpeedGroup::TempBlock));
+  RunOnGui([]() {});
+  DriveTo({0.0017, 0.002});
+  TEST_EQUAL(GetState(), SessionState::OnRoute, ());
+
+  // The closure is still reported: the reroute is restarted, not started again.
+  m_session->OnTrafficInfoAdded(MakeInfo(m_mwmA, 2, traffic::SpeedGroup::TempBlock));
+  RunOnGui([]() {});
+  WaitForBuilds();
+  RunOnGui([&]()
+  {
+    TEST_EQUAL(m_session->GetTrafficRerouteCountForTesting(), 1, ());
+    TEST_EQUAL(m_session->GetRoutingRebuildCountForTesting(), rebuildCountBefore + 1, ());
+  });
+  auto const starts = recorder->GetStarts();
+  TEST_EQUAL(starts.size(), 3, (starts));
+  TEST(AlmostEqualAbs(starts[1], mercator::FromLatLon(0.0015, 0.0), 1e-9), (starts));
+}
+
 }  // namespace routing_session_test
