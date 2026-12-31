@@ -125,15 +125,23 @@ as pull requests: their [AI policy](https://codeberg.org/comaps/Governance/src/b
 1. Every change has a GitHub issue (mirrored CoMaps/Organic Maps issues link back to the source).
 2. One branch and one pull request per issue, with `Fixes #N`. Commit subjects carry the area prefix
    (`[routing]`, `[android]`, `[ios]`, …); core changes are never hidden under a platform prefix.
-3. `main` is protected: changes land only through pull requests, and the **PR checks** workflow
-   (`core-tests`, `android-java`) must pass. The iOS check also runs on iOS/core PRs; it is informational
-   because GitHub's macOS runners are unreliable, so iOS changes need a local simulator run
-   (fresh simulator, `-parallel-testing-enabled NO`) recorded in the PR.
-4. The PR's *Testing* section lists only what was actually run, with links to CI runs or saved logs
-   (command, commit, result). Device checks still pending are listed and the issue gets the
-   `needs-device-verification` label until someone does them.
-5. Ported upstream commits (Organic Maps) are cherry-picked so the original author is kept.
-6. Merges use the GitHub noreply address; personal e-mail addresses never go into commits.
+3. `main` is protected (linear history, no force pushes). Changes land only through pull requests, and the
+   four required checks must pass on the exact head being merged: **Core unit tests (Linux)**,
+   **Android compile and JVM unit tests**, **Android native build (arm64)** and **code-style-check**.
+   The iOS check also runs on iOS/core PRs; it is informational because GitHub's macOS runners are
+   unreliable. So **any change under `libs/`, `iphone/` or `xcode/` needs a local iOS simulator build**
+   recorded in the PR (and the unit tests on a fresh simulator, `-parallel-testing-enabled NO`, when
+   iOS code changes). New source files under `libs/` must also be added to the matching
+   `xcode/*.xcodeproj` (checked by `tools/shortcut/check_xcode_sources.sh` in CI).
+4. The PR's *Testing* section lists only what was actually run, with links to CI runs or **saved logs**
+   (command, commit, result). Logs from scratch directories must be archived before those are cleaned up.
+   Device checks still pending are listed, the issue gets the `needs-device-verification` label, and the
+   item is added to the device-check tracker (#315).
+5. Changes to routing, navigation, traffic or search get an **independent review** before merging. Its
+   verdict and findings are posted as a comment on the pull request, not only summarised in the description.
+6. Ported upstream commits (Organic Maps, CoMaps) are cherry-picked with `-x`, so the original author is kept.
+   Parts of an upstream feature that are skipped get their own issue.
+7. Merges use the GitHub noreply address; personal e-mail addresses never go into commits.
 
 ### Notes
 - **Upstream syncs** (`tools/shortcut/sync-upstream.sh`) cherry-pick CoMaps commits instead of merging, because

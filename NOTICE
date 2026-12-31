@@ -33,6 +33,11 @@ Shortcut is not affiliated with or endorsed by them.
 Map data (C) OpenStreetMap contributors, available under the
 Open Database License (ODbL) 1.0: https://www.openstreetmap.org/copyright
 
+The time zone table libs/routing/mwm_time_zones.inc is derived from
+timezone-boundary-builder (https://github.com/evansiroky/timezone-boundary-builder,
+built from OpenStreetMap data, ODbL 1.0) and the IANA tz database (public domain).
+Its header records the exact releases used.
+
 Most libraries in the following directories made by other people and
 organizations and licensed in different ways:
 * `3party`
