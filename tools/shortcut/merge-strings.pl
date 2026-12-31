@@ -10,7 +10,8 @@
 #       - both changed it differently, or upstream deleted a key Shortcut changed, or Shortcut's key would be
 #         missing or come back after Shortcut deleted it: a conflict for a human;
 #       - otherwise upstream's text stands.
-#     Duplicate keys in the result are reported as warnings. Exit 0 if the result is usable, 1 if not.
+#     Entries inside comments are ignored; duplicate keys in the result are conflicts.
+#     Exit 0 if the result is usable, 1 if not, anything else on an error.
 #   merge-strings.pl changed <base> <ours>
 #     Exit 0 if <ours> differs from <base> by more than branding, 1 if not.
 use strict;
@@ -30,12 +31,23 @@ sub norm {
 }
 sub same { my ($x, $y) = @_; return 1 if !defined $x && !defined $y; return 0 if !defined $x || !defined $y; return $x eq $y; }
 
-# key => [entry texts in file order]
+# The text with comments replaced by spaces of the same length, so entries inside comments are not
+# matched and offsets stay valid for the original text.
+sub mask {
+  my ($type, $text) = @_;
+  my $blank = sub { my $c = shift; $c =~ s/[^\n]/ /g; return $c; };
+  if ($type eq 'xml') { $text =~ s{(<!--.*?-->)}{$blank->($1)}seg; }
+  else { $text =~ s{("(?:[^"\\]|\\.)*")|(/\*.*?\*/|//[^\n]*)}{defined $2 ? $blank->($2) : $1}seg; }
+  return $text;
+}
+
+# key => [entry texts in file order], comments ignored
 sub entries {
   my ($type, $text) = @_;
+  $text = mask($type, $text);
   my %e;
   if ($type eq 'xml') {
-    while ($text =~ m{(<(string|plurals|string-array)\b[^>]*?\bname="([^"]+)"[^>]*?(?:/>|>.*?</\2\s*>))}sg) {
+    while ($text =~ m{(<(string-array|plurals|string)(?=[\s>/])[^>]*?\bname="([^"]+)"[^>]*?(?:/>|>.*?</\2\s*>))}sg) {
       push @{ $e{$3} }, $1;
     }
   } else {
@@ -75,14 +87,15 @@ for my $k (sort keys %keys) {
     print STDERR "conflict: $k: Shortcut's entry is missing from the merge\n";
     $bad = 1;
   } elsif ($m ne $o) {
-    my $i = index($mt, $m);
+    my $i = index(mask($type, $mt), $m);
+    die "internal error: entry for $k not found\n" if $i < 0;
     substr($mt, $i, length $m) = $o;
     $M = entries($type, $mt);
     print STDERR "kept: $k\n";
   }
 }
 for my $k (sort keys %$M) {
-  print STDERR "warning: duplicate key $k\n" if @{ $M->{$k} } > 1;
+  if (@{ $M->{$k} } > 1) { print STDERR "conflict: $k: duplicate key in the merge\n"; $bad = 1; }
 }
 print $mt;
 exit $bad;

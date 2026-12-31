@@ -78,6 +78,17 @@ SYNCED_FILE="tools/shortcut/UPSTREAM_SYNCED"
 SKIPPED_FILE="tools/shortcut/UPSTREAM_SKIPPED"
 IMPORTED_FILE="tools/shortcut/UPSTREAM_IMPORTED"
 MERGE_STRINGS="$PWD/tools/shortcut/merge-strings.pl"
+# Succeeds if Shortcut's version ($2) differs from $1 by more than branding, fails if branding only;
+# a crash of merge-strings.pl stops the script.
+strings_changed() {
+  local rc=0
+  perl "$MERGE_STRINGS" changed "$1" "$2" || rc=$?
+  if [ "$rc" -gt 1 ]; then
+    echo "merge-strings.pl failed (exit $rc) comparing $1 and $2" >&2
+    exit 2  # resolve_path runs in a subshell; 2 = unexpected failure
+  fi
+  return "$rc"
+}
 
 if ! git remote get-url upstream >/dev/null 2>&1; then
   git remote add upstream "$UPSTREAM_URL"
@@ -276,7 +287,7 @@ resolve_path() {
     123)
       { git show ":1:$f" >"$WORK/base" && git show ":2:$f" >"$WORK/ours" && git show ":3:$f" >"$WORK/theirs"; } || return 2
       git merge-file -p --theirs "$WORK/ours" "$WORK/base" "$WORK/theirs" >"$WORK/merged" || [ $? -lt 128 ] || return 2
-      if is_strings "$f" && perl "$MERGE_STRINGS" changed "$WORK/base" "$WORK/ours"; then
+      if is_strings "$f" && strings_changed "$WORK/base" "$WORK/ours"; then
         case "$f" in
           *.xml) kind=xml ;;
           *.strings) kind=strings ;;
@@ -293,7 +304,7 @@ resolve_path() {
           return 1
         fi
         sed -n "s|^warning: |$f: |p" "$WORK/findings" >>"$WORK/warnings"
-        cp "$WORK/fixed" "$f"
+        cp "$WORK/fixed" "$f" || return 2
         git add -- "$f" || return 2
         if grep -q '^kept:' "$WORK/findings"; then
           echo "took upstream's text in the conflicting hunks, keeping the changes that merged cleanly and Shortcut's own entries ($(sed -n 's/^kept: //p' "$WORK/findings" | paste -sd ',' -)), of|$f"
@@ -301,13 +312,13 @@ resolve_path() {
           echo "took upstream's text in the conflicting hunks, keeping the changes that merged cleanly, of|$f"
         fi
       else
-        cp "$WORK/merged" "$f"
+        cp "$WORK/merged" "$f" || return 2
         git add -- "$f" || return 2
         echo "took upstream's text in the conflicting hunks, keeping the changes that merged cleanly, of|$f"
       fi ;;
     12) # deleted upstream, changed here
       { git show ":1:$f" >"$WORK/base" && git show ":2:$f" >"$WORK/ours"; } || return 2
-      if perl "$MERGE_STRINGS" changed "$WORK/base" "$WORK/ours"; then
+      if strings_changed "$WORK/base" "$WORK/ours"; then
         echo "deleted upstream, but Shortcut changed it beyond branding"
         return 1
       fi
@@ -315,7 +326,7 @@ resolve_path() {
       echo "took upstream's deletion of|$f" ;;
     23) # added on both sides
       { git show ":2:$f" >"$WORK/ours" && git show ":3:$f" >"$WORK/theirs"; } || return 2
-      if perl "$MERGE_STRINGS" changed "$WORK/theirs" "$WORK/ours"; then
+      if strings_changed "$WORK/theirs" "$WORK/ours"; then
         echo "added by both Shortcut and upstream with different content"
         return 1
       fi
