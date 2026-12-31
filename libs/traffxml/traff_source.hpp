@@ -10,6 +10,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <set>
@@ -69,6 +70,22 @@ public:
    * @param source The source.
    */
   virtual void RegisterSource(std::unique_ptr<TraffSource> source) = 0;
+
+  /**
+   * @brief Whether traffic is enabled. A subscription which arrives while it is not is cancelled.
+   *
+   * Implementations must ensure thread safety, so that this method can be called from any thread.
+   */
+  virtual bool IsTrafficEnabled() const { return true; }
+
+  /**
+   * @brief Whether sources may subscribe and poll: traffic is enabled and polling is not paused.
+   *
+   * Responses are processed on the threads of their requests, which may arrive after traffic was disabled or
+   * paused: sources check this before they send a request (other than unsubscribing).
+   * Implementations must ensure thread safety, so that this method can be called from any thread.
+   */
+  virtual bool IsRequestAllowed() const { return true; }
 };
 
 /**
@@ -589,5 +606,10 @@ private:
    * @brief The URL for the TraFF service.
    */
   std::string const m_url;
+
+public:
+  /// Sends requests with `post` instead of HTTP POST requests (nullptr: HTTP again). For tests.
+  using PostFn = std::function<TraffResponse(std::string const & url, std::string const & data)>;
+  static void SetPostForTesting(PostFn post);
 };
 }  // namespace traffxml

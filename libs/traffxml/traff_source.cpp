@@ -42,6 +42,9 @@ TraffSource::TraffSource(TraffSourceManager & manager) : m_manager(manager) {}
 
 void TraffSource::SubscribeOrChangeSubscription(std::set<MwmSet::MwmId> const & mwms)
 {
+  // Traffic may have been disabled or paused since the caller checked.
+  if (!m_manager.IsRequestAllowed())
+    return;
   std::lock_guard<std::mutex> lock(m_mutex);
   if (!IsSubscribed())
     Subscribe(mwms);
@@ -147,8 +150,31 @@ void MockTraffSource::Poll()
   }
 }
 
+namespace
+{
+std::mutex g_postForTestingMutex;
+HttpTraffSource::PostFn g_postForTesting;
+}  // namespace
+
+// static
+void HttpTraffSource::SetPostForTesting(PostFn post)
+{
+  std::lock_guard<std::mutex> lock(g_postForTestingMutex);
+  g_postForTesting = std::move(post);
+}
+
 TraffResponse HttpPost(std::string const & url, std::string data)
 {
+  {
+    HttpTraffSource::PostFn post;
+    {
+      std::lock_guard<std::mutex> lock(g_postForTestingMutex);
+      post = g_postForTesting;
+    }
+    if (post)
+      return post(url, data);
+  }
+
   platform::HttpClient request(url);
   request.SetBodyData(data, "application/xml");
 
@@ -265,6 +291,14 @@ void HttpTraffSource::OnSubscribeResponse(TraffResponse const & response)
         m_subscriptionId = response.m_subscriptionId;
         // TODO timeout
       }
+      // Set before this check, the subscription ID is seen by the unsubscribing which disables traffic, or this check
+      // sees that traffic is disabled: the subscription doesn't outlive traffic.
+      if (!m_manager.IsTrafficEnabled())
+      {
+        LOG(LINFO, ("Traffic was disabled while subscribing, unsubscribing"));
+        Unsubscribe();
+        return;
+      }
       if (response.m_feed && !response.m_feed.value().empty())
       {
         ScheduleNextPoll(true /* success */);
@@ -356,6 +390,13 @@ bool HttpTraffSource::IsPollNeeded()
 
 void HttpTraffSource::Poll()
 {
+  // Also called on the threads of responses, which may arrive after traffic was disabled or paused.
+  if (!m_manager.IsRequestAllowed())
+  {
+    ScheduleNextPoll(true /* success */);
+    return;
+  }
+
   std::string data;
   {
     std::lock_guard<std::mutex> lock(m_mutex);

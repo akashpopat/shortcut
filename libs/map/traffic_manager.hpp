@@ -273,6 +273,10 @@ public:
    */
   virtual void RegisterSource(std::unique_ptr<traffxml::TraffSource> source) override;
 
+  bool IsTrafficEnabled() const override { return IsEnabled(); }
+  /// Sources don't subscribe or poll while traffic is disabled, or paused in the background while not navigating.
+  bool IsRequestAllowed() const override { return IsEnabled() && !IsPausedAndNotNavigating(); }
+
   /**
    * @brief Retrieves all currently active MWMs.
    *
