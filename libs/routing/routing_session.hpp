@@ -431,6 +431,8 @@ private:
   /// |m_checkpoints| by one point inserted or removed at |m_pendingEditIdx|.
   std::optional<Checkpoints> m_pendingCheckpoints;
   size_t m_pendingEditIdx = 0;
+  // The state when the rebuild for the changed checkpoints started.
+  SessionState m_stateBeforePendingRebuild = SessionState::OnRoute;
   bool m_pendingEditIsInsertion = true;
   RemoveRouteCallback m_pendingCheckpointsFailedCallback;
 

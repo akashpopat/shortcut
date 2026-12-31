@@ -1631,6 +1631,34 @@ UNIT_CLASS_TEST(AsyncGuiThreadTestWithRoutingSession, TestSwapActiveAlternativeK
   });
 }
 
+// Dropping changed checkpoints goes back to the state the edit started in, not always to OnRoute.
+UNIT_CLASS_TEST(AsyncGuiThreadTestWithRoutingSession, TestDiscardPendingCheckpointsRestoresOffRoute)
+{
+  m2::PointD const kS = {0.0, 0.001}, kX = {0.0, 0.002}, kF = {0.0, 0.003};
+  auto const state = make_shared<GatedRouterState>();
+  RunOnGui([this]() { InitRoutingSession(); });
+  BuildAndFollow(*m_session, state, Checkpoints(kS, kF));
+
+  RunOnGui([&]()
+  {
+    m_session->SetAutoReroute(false);
+    m_session->OnLocationPositionChanged(MakeGpsInfo(kS));
+    // Drive away from the route.
+    for (int i = 1; i <= 8; ++i)
+      m_session->OnLocationPositionChanged(MakeGpsInfo({0.0002 * i, 0.0015}));
+    TEST_EQUAL(m_session->GetStateForTesting(), SessionState::OffRoute, ());
+
+    TEST(m_session->InsertCheckpointAndRebuild(1 /* pointIdx */, kX, [](RoutesResult const &, RouterResultCode) {},
+                                               nullptr /* needMoreMapsCallback */, nullptr /* removeRouteCallback */),
+         ());
+    TEST_EQUAL(m_session->GetStateForTesting(), SessionState::RouteRebuilding, ());
+    m_session->DiscardPendingCheckpoints();
+    TEST_EQUAL(m_session->GetStateForTesting(), SessionState::OffRoute, ());
+    TEST(!m_session->HasPendingCheckpoints(), ());
+  });
+  state->Open();
+}
+
 // The alternatives go through the current checkpoints: don't follow one while changed checkpoints wait.
 UNIT_CLASS_TEST(AsyncGuiThreadTestWithRoutingSession, TestNoSwappingAlternativesWhileCheckpointsChange)
 {

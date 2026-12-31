@@ -229,6 +229,8 @@ void RoutingSession::RebuildRouteWithPendingCheckpoints(ReadyCallback const & re
 {
   // Start from where the user is, like a reroute after leaving the route.
   m2::PointD const startPoint = m_userCurrentPositionValid ? m_userCurrentPosition : m_checkpoints.GetPointFrom();
+  // DiscardPendingCheckpoints() goes back to it, e.g. to OffRoute without automatic rerouting.
+  m_stateBeforePendingRebuild = m_state;
   RebuildRoute(startPoint, readyCallback, needMoreMapsCallback, removeRouteCallback, RouterDelegate::kNoTimeout,
                SessionState::RouteRebuilding, false /* adjustToPrevRoute */);
 }
@@ -250,9 +252,20 @@ void RoutingSession::DiscardPendingCheckpoints()
 {
   CHECK_THREAD_CHECKER(m_threadChecker, ());
   m_pendingCheckpoints.reset();
-  // Nothing else will leave the rebuilding state: go on along the current route.
+  // Nothing else will leave the rebuilding state: go on along the current route, in the state the edit started in.
   if (m_state == SessionState::RouteRebuilding)
-    SetState(IsRouteValid() ? SessionState::OnRoute : SessionState::NoValidRoute);
+  {
+    SessionState stateBefore = SessionState::OnRoute;
+    switch (m_stateBeforePendingRebuild)
+    {
+    case SessionState::RouteNotStarted:
+    case SessionState::OnRoute:
+    case SessionState::OffRoute:
+    case SessionState::RouteNeedsRebuild: stateBefore = m_stateBeforePendingRebuild; break;
+    default: break;
+    }
+    SetState(IsRouteValid() ? stateBefore : SessionState::NoValidRoute);
+  }
 }
 
 void RoutingSession::CancelBuildAtFinish()
