@@ -2,6 +2,7 @@
 
 #include "base/assert.hpp"
 
+#include <cstdlib>
 #include <ctime>
 
 namespace platform::tests_support
@@ -18,6 +19,35 @@ time_t GetUnixtimeByDate(uint16_t year, Month month, uint8_t monthDay, uint8_t h
   // "standard time", which shifts summer dates by an hour in time zones with DST.
   t.tm_isdst = -1;
   return std::mktime(&t);
+}
+
+namespace
+{
+void SetTz(char const * tz)
+{
+#ifdef OMIM_OS_WINDOWS
+  _putenv_s("TZ", tz ? tz : "");
+  _tzset();
+#else
+  if (tz)
+    setenv("TZ", tz, 1 /* overwrite */);
+  else
+    unsetenv("TZ");
+  tzset();
+#endif
+}
+}  // namespace
+
+ScopedTimeZone::ScopedTimeZone(char const * tz)
+{
+  if (char const * const oldTz = std::getenv("TZ"))
+    m_oldTz = oldTz;
+  SetTz(tz);
+}
+
+ScopedTimeZone::~ScopedTimeZone()
+{
+  SetTz(m_oldTz ? m_oldTz->c_str() : nullptr);
 }
 
 time_t GetUnixtimeByWeekday(uint16_t year, Month month, Weekday weekday, uint8_t hours, uint8_t minutes)

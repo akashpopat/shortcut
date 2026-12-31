@@ -291,12 +291,21 @@ UNIT_TEST(Russia_SaintPetersburg_Bridge_Access_Conditional)
   time_t currentTime;
   components->SetCurrentTimeGetter([&currentTime] { return currentTime; });
 
-  currentTime = GetUnixtimeByDate(2025, Month::Oct, 27, 12, 00);
+  // access:conditional is checked in the local time of the road (#329), whatever the time zone of the device:
+  // the times are local times in Saint Petersburg.
+  time_t noon, night;
+  {
+    ScopedTimeZone const moscowTime("Europe/Moscow");
+    noon = GetUnixtimeByDate(2025, Month::Oct, 27, 12, 00);
+    night = GetUnixtimeByDate(2025, Month::Oct, 27, 03, 00);
+  }
+
+  currentTime = noon;
   integration::CalculateRouteAndTestRouteLength(*components, from, {0., 0.}, to, 4655.73);
 
   // no @ (Apr-Nov 01:20-04:50)
   // Dvortsovy and Birzhevoy bridges are lowered at 03:00 (no @ (Apr-Nov 01:10-02:50, 3:10-4:55) and similar).
-  currentTime = GetUnixtimeByDate(2025, Month::Oct, 27, 03, 00);
+  currentTime = night;
   integration::CalculateRouteAndTestRouteLength(*components, from, {0., 0.}, to, 5733.7);
 }
 

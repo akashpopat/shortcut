@@ -1046,12 +1046,21 @@ UNIT_TEST(Colombia_MotorVehicle_Conditional_No)
   time_t currentTime;
   components->SetCurrentTimeGetter([&currentTime] { return currentTime; });
 
-  currentTime = GetUnixtimeByWeekday(2025, Month::Oct, Weekday::Monday, 9, 30);
+  // access:conditional is checked in the local time of the road (#329), whatever the time zone of the device:
+  // the times are local times in Bogota.
+  time_t monday, sunday;
+  {
+    ScopedTimeZone const bogotaTime("America/Bogota");
+    monday = GetUnixtimeByWeekday(2025, Month::Oct, Weekday::Monday, 9, 30);
+    sunday = GetUnixtimeByWeekday(2025, Month::Oct, Weekday::Sunday, 9, 30);
+  }
+
+  currentTime = monday;
   CalculateRouteAndTestRouteLength(*components, from, {0., 0.}, to, 1959.77);
 
   // Sunday
   // no @ (Su,PH 07:00-14:00)
-  currentTime = GetUnixtimeByWeekday(2025, Month::Oct, Weekday::Sunday, 9, 30);
+  currentTime = sunday;
   CalculateRouteAndTestRouteLength(*components, from, {0., 0.}, to, 2803.13);
 }
 
