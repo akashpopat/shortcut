@@ -94,11 +94,11 @@ TrafficManager::TrafficManager(DataSource & dataSource, CountryInfoGetterFn cons
   , m_thread(&TrafficManager::ThreadRoutine, this)
 {
   CHECK(m_getMwmsByRectFn != nullptr, ());
-  GetPlatform().RunTask(Platform::Thread::Gui, [this]()
-  {
-    m_routingSession.SetChangeSessionStateCallback([this](routing::SessionState previous, routing::SessionState current)
-    { OnChangeRoutingSessionState(previous, current); });
-  });
+  // A listener, not SetChangeSessionStateCallback(): that is the callback of RoutingManager, which clears the
+  // alternative routes when a route is built. Added right away, on the thread which creates the framework, like
+  // RoutingManager sets its callbacks.
+  m_routingSession.AddChangeSessionStateListener([this](routing::SessionState previous, routing::SessionState current)
+  { OnChangeRoutingSessionState(previous, current); });
 }
 
 TrafficManager::~TrafficManager()

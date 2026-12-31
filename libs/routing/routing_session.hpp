@@ -34,6 +34,7 @@
 #include <optional>
 #include <queue>
 #include <string>
+#include <vector>
 
 namespace location
 {
@@ -251,6 +252,10 @@ public:
   void SetCheckpointCallback(CheckpointCallback const & checkpointCallback);
   /// \brief Sets a callback which is called every time when RoutingSession::m_state is changed.
   void SetChangeSessionStateCallback(ChangeSessionStateCallback const & changeSessionStateCallback);
+  /// \brief Adds a listener which is called every time when RoutingSession::m_state is changed, after the
+  /// callback of SetChangeSessionStateCallback(), which it doesn't replace. Listeners can't be removed: they must
+  /// live as long as the session.
+  void AddChangeSessionStateListener(ChangeSessionStateCallback const & listener);
   void SetOnNewTurnCallback(OnNewTurn const & onNewTurn);
 
   // Whether to recalculate the route when the user strays
@@ -484,6 +489,7 @@ private:
   ProgressCallback m_progressCallback;
   CheckpointCallback m_checkpointCallback;
   ChangeSessionStateCallback m_changeSessionStateCallback;
+  std::vector<ChangeSessionStateCallback> m_changeSessionStateListeners;
   OnNewTurn m_onNewTurn;
 
   // Statistics parameters

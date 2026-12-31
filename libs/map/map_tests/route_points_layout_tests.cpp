@@ -4,6 +4,8 @@
 #include "map/framework.hpp"
 #include "map/routing_mark.hpp"
 
+#include "drape_frontend/visual_params.hpp"
+
 #include "platform/platform.hpp"
 
 #include <string>
@@ -161,5 +163,21 @@ UNIT_TEST(RoutingManager_StopEditsNeedNavigation)
   TEST_EQUAL(routingManager.GetRoutePointsCount(), 3, ());
   TEST(!failed, ());
   routingManager.RemoveRoutePoints();
+}
+
+// TrafficManager listens to the routing session too: that must not replace the callback of RoutingManager, which
+// clears the alternative routes and their ETA balloons when a route is built (also with traffic off).
+UNIT_TEST(RoutingManager_BuildingClearsAlternativesWithTrafficManager)
+{
+  df::VisualParams::Init(1.0, 1024);  // For the ETA balloon.
+  Framework framework(FrameworkParams(false /* m_enableDiffs */));
+  auto & bmManager = framework.GetBookmarkManager();
+  bmManager.GetEditSession().CreateUserMark<RouteAltMark>(m2::PointD(1.0, 1.0));
+  TEST_EQUAL(bmManager.GetUserMarkIds(UserMark::Type::ROUTE_ALT).size(), 1, ());
+
+  auto & session = framework.GetRoutingManager().RoutingSession();
+  session.SetState(routing::SessionState::RouteBuilding);
+  TEST(bmManager.GetUserMarkIds(UserMark::Type::ROUTE_ALT).empty(), ());
+  session.SetState(routing::SessionState::NoValidRoute);
 }
 }  // namespace route_points_layout_tests

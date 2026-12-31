@@ -84,6 +84,21 @@ UNIT_TEST(FollowingInfoProvidesRoadShieldsForUnannotatedLink)
   TEST_EQUAL(info.m_nextStreetShields.m_targetRoadShields[1].m_name, "Ring 3", ());
 }
 
+// A listener of the session state doesn't replace the callback, and setting the callback keeps the listeners.
+UNIT_TEST(RoutingSession_StateListenersKeepCallback)
+{
+  RoutingSession session;
+  vector<SessionState> callbackStates, listenerStates;
+  session.SetChangeSessionStateCallback([&](SessionState, SessionState state) { callbackStates.push_back(state); });
+  session.AddChangeSessionStateListener([&](SessionState, SessionState state) { listenerStates.push_back(state); });
+  session.SetState(SessionState::RouteBuilding);
+  session.SetState(SessionState::RouteBuilding);  // No change.
+  session.SetChangeSessionStateCallback([&](SessionState, SessionState state) { callbackStates.push_back(state); });
+  session.SetState(SessionState::NoValidRoute);
+  TEST_EQUAL(callbackStates, vector<SessionState>({SessionState::RouteBuilding, SessionState::NoValidRoute}), ());
+  TEST_EQUAL(listenerStates, vector<SessionState>({SessionState::RouteBuilding, SessionState::NoValidRoute}), ());
+}
+
 // Simple router. It returns route given to him on creation.
 class DummyRouter : public IRouter
 {

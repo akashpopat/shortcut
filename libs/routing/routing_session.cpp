@@ -620,8 +620,13 @@ void RoutingSession::Reset()
 void RoutingSession::SetState(SessionState state)
 {
   CHECK_THREAD_CHECKER(m_threadChecker, ());
-  if (m_changeSessionStateCallback && m_state != state)
-    m_changeSessionStateCallback(m_state, state);
+  if (m_state != state)
+  {
+    if (m_changeSessionStateCallback)
+      m_changeSessionStateCallback(m_state, state);
+    for (auto const & listener : m_changeSessionStateListeners)
+      listener(m_state, state);
+  }
 
   m_state = state;
 }
@@ -1284,6 +1289,13 @@ void RoutingSession::SetChangeSessionStateCallback(ChangeSessionStateCallback co
 {
   CHECK_THREAD_CHECKER(m_threadChecker, ());
   m_changeSessionStateCallback = changeSessionStateCallback;
+}
+
+void RoutingSession::AddChangeSessionStateListener(ChangeSessionStateCallback const & listener)
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ());
+  CHECK(listener, ());
+  m_changeSessionStateListeners.push_back(listener);
 }
 
 void RoutingSession::SetOnNewTurnCallback(OnNewTurn const & onNewTurn)
