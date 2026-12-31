@@ -1257,6 +1257,9 @@ public class MwmActivity extends BaseMwmFragmentActivity
       mOnmapDownloader.onResume();
 
     mNavigationController.refresh(getApplicationContext());
+    // Shortcut (#362): the activity may have been re-created while a faster route was offered.
+    if (RoutingController.get().isNavigating())
+      mNavigationController.restoreFasterRoute();
     refreshLightStatusBar();
 
     MwmApplication.from(this).getSensorHelper().addListener(this);

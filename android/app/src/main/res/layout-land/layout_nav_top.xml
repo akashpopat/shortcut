@@ -158,4 +158,13 @@
     android:translationY="-21dp"
     android:translationX="-12dp"
     android:translationZ="1dp"/>
+  <!-- Shortcut (#362): a faster route offered while navigating with live traffic. -->
+  <include
+    layout="@layout/layout_nav_faster_route"
+    android:layout_width="0dp"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="@dimen/margin_half"
+    app:layout_constraintEnd_toEndOf="@id/street_frame"
+    app:layout_constraintStart_toStartOf="@id/street_frame"
+    app:layout_constraintTop_toBottomOf="@id/lanes" />
 </androidx.constraintlayout.widget.ConstraintLayout>

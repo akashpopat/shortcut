@@ -1,6 +1,7 @@
 package app.organicmaps.sdk.routing;
 
 import androidx.annotation.IntDef;
+import androidx.annotation.Keep;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 
@@ -36,6 +37,8 @@ public final class FasterRouteOffer
   /** How long the offer waits for an answer. Then the current route stays. */
   public final int timeoutSec;
 
+  // Also called from JNI.
+  @Keep
   public FasterRouteOffer(@Event int event, long id, int savingSec, int timeToEndSec, double distanceToDivergenceM,
                           int timeoutSec)
   {

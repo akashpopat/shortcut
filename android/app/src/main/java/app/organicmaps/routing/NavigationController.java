@@ -68,14 +68,14 @@ public class NavigationController implements TrafficManager.TrafficCallback, Nav
 
   private final MapButtonsViewModel mMapButtonsViewModel;
 
-  // Shortcut (#362): the banner of a faster route offered while navigating.
-  @NonNull
+  // Shortcut (#362): the banner of a faster route offered while navigating. Null if a layout lacks it.
+  @Nullable
   private final View mFasterRouteFrame;
-  @NonNull
+  @Nullable
   private final MaterialTextView mFasterRouteTitle;
-  @NonNull
+  @Nullable
   private final MaterialTextView mFasterRouteDetails;
-  @NonNull
+  @Nullable
   private final LinearProgressIndicator mFasterRouteCountdown;
   @Nullable
   private ObjectAnimator mFasterRouteCountdownAnimator;
@@ -131,19 +131,29 @@ public class NavigationController implements TrafficManager.TrafficCallback, Nav
 
     UiUtils.showIf(mSpeedLimitEnabled, mSpeedLimit);
 
+    // Every layout_nav_top includes layout_nav_faster_route, but don't crash on one which doesn't.
     mFasterRouteFrame = topFrame.findViewById(R.id.nav_faster_route);
-    mFasterRouteTitle = mFasterRouteFrame.findViewById(R.id.nav_faster_route_title);
-    mFasterRouteDetails = mFasterRouteFrame.findViewById(R.id.nav_faster_route_details);
-    mFasterRouteCountdown = mFasterRouteFrame.findViewById(R.id.nav_faster_route_countdown);
-    // The banner hides when the core reports the end of the offer.
-    mFasterRouteFrame.findViewById(R.id.nav_faster_route_switch).setOnClickListener(v -> {
-      if (!RoutingController.get().acceptFasterRoute(mFasterRouteOfferId))
-        hideFasterRoute();
-    });
-    mFasterRouteFrame.findViewById(R.id.nav_faster_route_keep).setOnClickListener(v -> {
-      if (!RoutingController.get().declineFasterRoute(mFasterRouteOfferId))
-        hideFasterRoute();
-    });
+    if (mFasterRouteFrame != null)
+    {
+      mFasterRouteTitle = mFasterRouteFrame.findViewById(R.id.nav_faster_route_title);
+      mFasterRouteDetails = mFasterRouteFrame.findViewById(R.id.nav_faster_route_details);
+      mFasterRouteCountdown = mFasterRouteFrame.findViewById(R.id.nav_faster_route_countdown);
+      // The banner hides when the core reports the end of the offer.
+      mFasterRouteFrame.findViewById(R.id.nav_faster_route_switch).setOnClickListener(v -> {
+        if (!RoutingController.get().acceptFasterRoute(mFasterRouteOfferId))
+          hideFasterRoute();
+      });
+      mFasterRouteFrame.findViewById(R.id.nav_faster_route_keep).setOnClickListener(v -> {
+        if (!RoutingController.get().declineFasterRoute(mFasterRouteOfferId))
+          hideFasterRoute();
+      });
+    }
+    else
+    {
+      mFasterRouteTitle = null;
+      mFasterRouteDetails = null;
+      mFasterRouteCountdown = null;
+    }
     View mTopbar = topFrame.findViewById(R.id.statutbar);
     ViewCompat.setOnApplyWindowInsetsListener(mTopbar, (v, windowInsets) -> {
       UiUtils.setViewNavigationTopInsetsMargin(v, windowInsets);
@@ -247,30 +257,21 @@ public class NavigationController implements TrafficManager.TrafficCallback, Nav
 
   /**
    * Shows the banner of a faster route offer, or hides it when the offer ends. The core times the offer out.
+   * A switch made automatically is spoken by MwmApplication, also when no screen is there.
    */
   public void onFasterRoute(@NonNull FasterRouteOffer offer)
   {
-    final Context context = mFrame.getContext();
-    final int minutes = offer.getSavingMinutes();
-    final String saving = minutes + "\u00A0" + context.getString(R.string.minute);
     switch (offer.event)
     {
-    case FasterRouteOffer.EVENT_OFFERED ->
-    {
-      mFasterRouteOfferId = offer.id;
-      mFasterRouteTitle.setText(context.getString(R.string.faster_route_saves, saving));
-      mFasterRouteDetails.setText(
-          context.getString(R.string.faster_route_leaves_route_in,
-                            StringUtils.nativeFormatDistance(offer.distanceToDivergenceM).toString(context)));
-      UiUtils.show(mFasterRouteFrame);
-      startFasterRouteCountdown(offer.timeoutSec);
-      TtsPlayer.INSTANCE.speak(context.getString(R.string.faster_route_voice_offer, minutes));
-    }
+    case FasterRouteOffer.EVENT_OFFERED -> showFasterRoute(offer, true /* announce */);
     case FasterRouteOffer.EVENT_AUTO_ACCEPTED ->
     {
       hideFasterRoute();
-      Toast.makeText(context, context.getString(R.string.faster_route_switched, saving), Toast.LENGTH_LONG).show();
-      TtsPlayer.INSTANCE.speak(context.getString(R.string.faster_route_voice_switched, minutes));
+      final Context context = mFrame.getContext();
+      Toast
+          .makeText(context, context.getString(R.string.faster_route_switched, formatSaving(context, offer)),
+                    Toast.LENGTH_LONG)
+          .show();
     }
     default ->
     {
@@ -280,8 +281,44 @@ public class NavigationController implements TrafficManager.TrafficCallback, Nav
     }
   }
 
+  /**
+   * Shows again the offer waiting for an answer, e.g. after the activity was re-created.
+   */
+  public void restoreFasterRoute()
+  {
+    final FasterRouteOffer offer = RoutingController.get().getFasterRouteOffer();
+    if (offer != null && offer.timeoutSec > 0 && offer.id != mFasterRouteOfferId)
+      showFasterRoute(offer, false /* announce */);
+  }
+
+  @NonNull
+  public static String formatSaving(@NonNull Context context, @NonNull FasterRouteOffer offer)
+  {
+    return offer.getSavingMinutes() + "\u00A0" + context.getString(R.string.minute);
+  }
+
+  private void showFasterRoute(@NonNull FasterRouteOffer offer, boolean announce)
+  {
+    if (mFasterRouteFrame == null || mFasterRouteTitle == null || mFasterRouteDetails == null)
+      return;
+    final Context context = mFrame.getContext();
+    mFasterRouteOfferId = offer.id;
+    mFasterRouteTitle.setText(context.getString(R.string.faster_route_saves, formatSaving(context, offer)));
+    mFasterRouteDetails.setText(
+        context.getString(R.string.faster_route_leaves_route_in,
+                          StringUtils.nativeFormatDistance(offer.distanceToDivergenceM).toString(context)));
+    UiUtils.show(mFasterRouteFrame);
+    startFasterRouteCountdown(offer.timeoutSec);
+    // The driver sees it: leaving it unanswered is a decline.
+    RoutingController.get().markFasterRouteOfferShown(offer.id);
+    if (announce)
+      TtsPlayer.INSTANCE.speak(context.getString(R.string.faster_route_voice_offer, offer.getSavingMinutes()));
+  }
+
   private void startFasterRouteCountdown(int timeoutSec)
   {
+    if (mFasterRouteCountdown == null)
+      return;
     if (mFasterRouteCountdownAnimator != null)
       mFasterRouteCountdownAnimator.cancel();
     mFasterRouteCountdownAnimator =
@@ -298,7 +335,9 @@ public class NavigationController implements TrafficManager.TrafficCallback, Nav
       mFasterRouteCountdownAnimator.cancel();
       mFasterRouteCountdownAnimator = null;
     }
-    UiUtils.hide(mFasterRouteFrame);
+    mFasterRouteOfferId = 0;
+    if (mFasterRouteFrame != null)
+      UiUtils.hide(mFasterRouteFrame);
   }
 
   public boolean isNavMenuCollapsed()

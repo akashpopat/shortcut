@@ -1661,6 +1661,25 @@ JNIEXPORT jboolean JNICALL Java_app_organicmaps_sdk_Framework_nativeDeclineFaste
   return frm()->GetRoutingManager().DeclineFasterRoute(static_cast<uint64_t>(offerId));
 }
 
+JNIEXPORT jboolean JNICALL Java_app_organicmaps_sdk_Framework_nativeMarkFasterRouteOfferShown(JNIEnv *, jclass,
+                                                                                              jlong offerId)
+{
+  return frm()->GetRoutingManager().MarkFasterRouteOfferShown(static_cast<uint64_t>(offerId));
+}
+
+JNIEXPORT jobject JNICALL Java_app_organicmaps_sdk_Framework_nativeGetFasterRouteOffer(JNIEnv * env, jclass)
+{
+  auto const offer = frm()->GetRoutingManager().GetFasterRouteOffer();
+  if (!offer)
+    return nullptr;
+  static jclass const offerClass = jni::GetGlobalClassRef(env, "app/organicmaps/sdk/routing/FasterRouteOffer");
+  static jmethodID const ctor = jni::GetConstructorID(env, offerClass, "(IJIIDI)V");
+  return env->NewObject(
+      offerClass, ctor, static_cast<jint>(routing::FasterRouteEvent::Offered), static_cast<jlong>(offer->m_id),
+      static_cast<jint>(std::lround(offer->m_savingSec)), static_cast<jint>(std::lround(offer->m_timeToEndSec)),
+      static_cast<jdouble>(offer->m_distanceToDivergenceM), static_cast<jint>(offer->m_timeout.count()));
+}
+
 JNIEXPORT jboolean JNICALL Java_app_organicmaps_sdk_Framework_nativeGetFasterRouteAutoAccept(JNIEnv *, jclass)
 {
   return frm()->GetRoutingManager().GetFasterRouteAutoAccept();

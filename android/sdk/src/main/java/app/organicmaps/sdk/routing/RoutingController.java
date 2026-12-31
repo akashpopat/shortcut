@@ -390,10 +390,52 @@ public class RoutingController
     }));
     Framework.nativeSetFasterRouteListener(
         (event, offerId, savingSec, timeToEndSec, distanceToDivergenceM, timeoutSec) -> UiThread.run(() -> {
+          final FasterRouteOffer offer =
+              new FasterRouteOffer(event, offerId, savingSec, timeToEndSec, distanceToDivergenceM, timeoutSec);
+          // Also without a screen (app in the background): e.g. to tell the driver about a switch made automatically.
+          if (mFasterRouteAnnouncer != null)
+            mFasterRouteAnnouncer.announce(offer);
           if (mContainer != null)
-            mContainer.onFasterRoute(
-                new FasterRouteOffer(event, offerId, savingSec, timeToEndSec, distanceToDivergenceM, timeoutSec));
+            mContainer.onFasterRoute(offer);
         }));
+  }
+
+  /**
+   * Told about every event of a faster route offer, whether or not a screen is attached (#362).
+   */
+  public interface FasterRouteAnnouncer
+  {
+    void announce(@NonNull FasterRouteOffer offer);
+  }
+
+  @Nullable
+  private FasterRouteAnnouncer mFasterRouteAnnouncer;
+
+  @MainThread
+  public void setFasterRouteAnnouncer(@Nullable FasterRouteAnnouncer announcer)
+  {
+    mFasterRouteAnnouncer = announcer;
+  }
+
+  /**
+   * The faster route offer waiting for an answer, e.g. to show it again after the screen was re-created, or null.
+   * Its {@link FasterRouteOffer#timeoutSec} is the time left.
+   */
+  @MainThread
+  @Nullable
+  public FasterRouteOffer getFasterRouteOffer()
+  {
+    return Framework.nativeGetFasterRouteOffer();
+  }
+
+  /**
+   * Tells the core that a screen shows the offer {@code offerId}: only then does leaving it unanswered count as a
+   * decline.
+   */
+  @MainThread
+  public void markFasterRouteOfferShown(long offerId)
+  {
+    Framework.nativeMarkFasterRouteOfferShown(offerId);
   }
 
   /**

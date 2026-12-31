@@ -14,6 +14,7 @@ import app.organicmaps.sdk.bookmarks.data.DistanceAndAzimut;
 import app.organicmaps.sdk.bookmarks.data.FeatureId;
 import app.organicmaps.sdk.bookmarks.data.MapObject;
 import app.organicmaps.sdk.routing.FasterRouteListener;
+import app.organicmaps.sdk.routing.FasterRouteOffer;
 import app.organicmaps.sdk.routing.JunctionInfo;
 import app.organicmaps.sdk.routing.RouteMarkData;
 import app.organicmaps.sdk.routing.RouteMarkType;
@@ -293,6 +294,18 @@ public class Framework
    * Keeps the current route instead of the offered faster one. @return False if the offer is no longer pending.
    */
   public static native boolean nativeDeclineFasterRoute(long offerId);
+
+  /**
+   * A screen shows the offer: only then is leaving it unanswered a decline. @return False if it is not pending.
+   */
+  public static native boolean nativeMarkFasterRouteOfferShown(long offerId);
+
+  /**
+   * The offer waiting for an answer (event {@link FasterRouteOffer#EVENT_OFFERED}, the time left as its timeout), or
+   * null.
+   */
+  @Nullable
+  public static native FasterRouteOffer nativeGetFasterRouteOffer();
 
   /**
    * "Switch to faster routes automatically". Off by default.

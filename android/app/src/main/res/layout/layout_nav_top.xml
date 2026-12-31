@@ -164,69 +164,13 @@
     android:translationZ="1dp"/>
 
   <!-- Shortcut (#362): a faster route offered while navigating with live traffic. -->
-  <com.google.android.material.card.MaterialCardView
-    android:id="@+id/nav_faster_route"
-    style="@style/Widget.Material3.CardView.Elevated"
+  <include
+    layout="@layout/layout_nav_faster_route"
     android:layout_width="0dp"
     android:layout_height="wrap_content"
     android:layout_marginTop="@dimen/margin_half"
     android:layout_marginEnd="@dimen/margin_half"
-    android:visibility="gone"
-    android:clickable="true"
-    android:focusable="true"
     app:layout_constraintEnd_toEndOf="parent"
     app:layout_constraintStart_toEndOf="@id/nav_next_turn_container"
-    app:layout_constraintTop_toBottomOf="@id/lanes"
-    tools:visibility="visible">
-    <LinearLayout
-      android:layout_width="match_parent"
-      android:layout_height="wrap_content"
-      android:orientation="vertical">
-      <com.google.android.material.textview.MaterialTextView
-        android:id="@+id/nav_faster_route_title"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:paddingStart="@dimen/margin_base"
-        android:paddingTop="@dimen/margin_half"
-        android:paddingEnd="@dimen/margin_base"
-        android:textAppearance="?attr/textAppearanceTitleMedium"
-        tools:text="Faster route: saves 7 min" />
-      <com.google.android.material.textview.MaterialTextView
-        android:id="@+id/nav_faster_route_details"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:paddingStart="@dimen/margin_base"
-        android:paddingEnd="@dimen/margin_base"
-        android:textAppearance="?attr/textAppearanceBodyMedium"
-        tools:text="Leaves your route in 2.1 km" />
-      <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="end"
-        android:orientation="horizontal"
-        android:paddingStart="@dimen/margin_half"
-        android:paddingEnd="@dimen/margin_half">
-        <com.google.android.material.button.MaterialButton
-          android:id="@+id/nav_faster_route_keep"
-          style="@style/Widget.Material3.Button.TextButton"
-          android:layout_width="wrap_content"
-          android:layout_height="wrap_content"
-          android:text="@string/faster_route_keep" />
-        <com.google.android.material.button.MaterialButton
-          android:id="@+id/nav_faster_route_switch"
-          style="@style/Widget.Material3.Button"
-          android:layout_width="wrap_content"
-          android:layout_height="wrap_content"
-          android:layout_marginStart="@dimen/margin_half"
-          android:text="@string/faster_route_switch" />
-      </LinearLayout>
-      <!-- Counts down the time the offer waits for an answer. -->
-      <com.google.android.material.progressindicator.LinearProgressIndicator
-        android:id="@+id/nav_faster_route_countdown"
-        style="@style/Widget.Material3.LinearProgressIndicator"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:max="1000" />
-    </LinearLayout>
-  </com.google.android.material.card.MaterialCardView>
+    app:layout_constraintTop_toBottomOf="@id/lanes" />
 </androidx.constraintlayout.widget.ConstraintLayout>

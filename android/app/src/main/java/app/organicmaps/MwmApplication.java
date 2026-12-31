@@ -31,7 +31,9 @@ import app.organicmaps.sdk.location.TrackRecorder;
 import app.organicmaps.sdk.maplayer.indoor.IndoorManager;
 import app.organicmaps.sdk.maplayer.isolines.IsolinesManager;
 import app.organicmaps.sdk.maplayer.subway.SubwayManager;
+import app.organicmaps.sdk.routing.FasterRouteOffer;
 import app.organicmaps.sdk.routing.RoutingController;
+import app.organicmaps.sdk.sound.TtsPlayer;
 import app.organicmaps.sdk.util.Config;
 import app.organicmaps.sdk.util.ConnectionState;
 import app.organicmaps.sdk.util.log.Logger;
@@ -174,6 +176,12 @@ public class MwmApplication extends Application implements Application.ActivityL
     return mOrganicMaps.init(() -> {
       ThemeSwitcher.INSTANCE.initialize(this);
       ThemeSwitcher.INSTANCE.restart(false);
+      // Shortcut (#362): a switch to a faster route made automatically is spoken also when the app is in the
+      // background. The phone screen shows (and speaks) offers itself.
+      RoutingController.get().setFasterRouteAnnouncer(offer -> {
+        if (offer.event == FasterRouteOffer.EVENT_AUTO_ACCEPTED)
+          TtsPlayer.INSTANCE.speak(getString(R.string.faster_route_voice_switched, offer.getSavingMinutes()));
+      });
       ProcessLifecycleOwner.get().getLifecycle().addObserver(mProcessLifecycleObserver);
       onComplete.run();
     });
