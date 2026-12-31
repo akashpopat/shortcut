@@ -1,0 +1,5 @@
+# Upstream CoMaps commits that tools/shortcut/sync-upstream.sh must not pick, one per line:
+#   <commit> <reason>
+# Use it for a commit dropped by hand during a sync (git cherry-pick --skip), for one ported another way, and
+# for an upstream merge whose own changes (git show --remerge-diff) were ported by hand: "<merge> own changes
+# ported in <commit>". The script adds commits that conflict resolution left empty.

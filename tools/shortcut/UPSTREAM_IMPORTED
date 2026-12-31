@@ -1,0 +1,4 @@
+# Tips of upstream CoMaps history already imported into Shortcut as a single commit, one per line:
+#   <commit> <note>
+# tools/shortcut/sync-upstream.sh never picks commits reachable from these, even after upstream merges them.
+86d1614f408456c5120a448dc26455dbeadbc8c7 CoMaps traffic branch (upstream/traffic), imported in fe4b9ac5d (#370)

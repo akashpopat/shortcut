@@ -40,28 +40,43 @@ tools/shortcut/sync-upstream.sh --dry-run   # what would be picked or skipped
 tools/shortcut/sync-upstream.sh
 ```
 
-`main` requires linear history, so upstream is never merged. The script cherry-picks each new CoMaps commit with
-`git cherry-pick -x` (upstream authors stay the authors; each commit names the upstream commit it came from):
+`main` requires linear history, so upstream is never merged. The script (git 2.45 or later) cherry-picks each new
+CoMaps commit with `git cherry-pick -x` (upstream authors stay the authors; each commit names the upstream commit
+it came from). Three tracked files in `tools/shortcut/` steer it:
 
-- `tools/shortcut/UPSTREAM_SYNCED` records the last upstream commit already synced. The script picks
-  `git rev-list --reverse --no-merges <synced>..upstream/main`.
-- **Skipped:** commits patch-equivalent to one already on the branch (`git cherry`), commits picked by an earlier
-  run, and commits that turn out empty because the change is already here (for example ported earlier by hand).
-- **Upstream merge commits are skipped.** The commits on both sides of a merge are already in the list, so a merge
-  only adds something if it resolved conflicts by hand. Picking it with `-m 1` would re-apply the whole merged
-  side a second time. The script checks every merge with `git show --remerge-diff` and stops before picking if one
-  carries changes of its own; port those by hand, then rerun with `--allow-evil-merges`.
-- **Conflicts resolved automatically:** in localized strings and the bundled HTML pages (`data/welcome.html`,
-  `data/copyright.html`) the conflicting hunks take upstream's text and everything that merges cleanly is kept;
-  the script stops if a string key Shortcut added would be lost. `README.md`, `docs/SHORTCUT.md` and
-  `tools/shortcut/` keep Shortcut's version. Each resolved commit gets a
-  `Ported-by: Shortcut. Conflict resolution: <what was done>` line.
-- **Anything else** (code, `NOTICE`, whose upstream attribution notices must be kept) stops the script with
-  instructions: resolve, `git add` the paths, `git cherry-pick --continue` (add a `Ported-by:` line saying what
-  you did), then rerun the script; it continues where it stopped.
-- At the end it runs `rebrand.sh` and makes one Shortcut commit with the branding changes and the new
-  `UPSTREAM_SYNCED`, and prints a summary. `SHORTCUT_COMMIT_TRAILER` adds trailers (for example
-  `Co-Authored-By:`) to that commit.
+| File | Contents |
+|------|----------|
+| `UPSTREAM_SYNCED` | The last upstream commit already synced; the closing sync commit moves it to the new tip. |
+| `UPSTREAM_SKIPPED` | `<commit> <reason>` lines: upstream commits never to pick (dropped by hand, or ported another way), and upstream merges whose own changes were ported by hand. The script adds picks that conflict resolution left empty. |
+| `UPSTREAM_IMPORTED` | `<commit> <note>` lines: tips of upstream history imported earlier as one commit. Their history is never picked, even after upstream merges it. Holds CoMaps' traffic branch (86d1614f4, imported in #370). |
+
+- The script picks `git rev-list --reverse --topo-order --no-merges <tip> --not <synced> <imported tips>`.
+- **Skipped:** commits listed in `UPSTREAM_SKIPPED`, commits patch-equivalent to one already on the branch
+  (`git cherry`), commits picked by an earlier run, empty upstream commits, and picks that turn out empty because
+  the change is already here (for example ported earlier by hand).
+- **Upstream merge commits are not picked.** The commits on both sides of a merge are already in the list, so a
+  merge only adds something if it resolved conflicts by hand. Picking it with `-m 1` would re-apply the whole
+  merged side a second time. The script checks every merge with `git show --remerge-diff` and stops before picking
+  if one carries changes of its own. Port those by hand, add `<merge> own changes ported in <commit>` to
+  `UPSTREAM_SKIPPED`, commit, and rerun; the closing sync commit lists such merges.
+- **Conflicts resolved automatically** (each resolved commit gets a wrapped
+  `Ported-by: Shortcut. Conflict resolution: <what was done>` trailer):
+  - Localized strings: if Shortcut's file differs from the merge base only by branding, the conflicting hunks
+    take upstream's text and everything that merges cleanly is kept. Otherwise `strings.xml` and `.strings` files
+    are checked key by key (`tools/shortcut/merge-strings.pl`): an entry Shortcut changed and upstream didn't keeps
+    Shortcut's text; if both changed a key, a Shortcut key would be lost, or the file is a `.stringsdict`, the
+    script stops and leaves the file unmerged with conflict markers. Duplicate keys are reported as warnings. A
+    strings file upstream deletes or adds stops the script if Shortcut's version differs by more than branding.
+  - Bundled HTML pages (`data/welcome.html`, `data/copyright.html`): upstream's text in the conflicting hunks;
+    `rebrand.sh` re-applies Shortcut's edits.
+  - `README.md`, `docs/SHORTCUT.md` and `tools/shortcut/`: Shortcut's version.
+- **Anything else** (code, `NOTICE`, whose upstream attribution notices must be kept) stops the script and leaves
+  the files unmerged. Either resolve, `git add` the paths and `git cherry-pick --continue` (add a `Ported-by:` line
+  saying what you did), or drop the commit with `git cherry-pick --skip` and record it in `UPSTREAM_SKIPPED`
+  (commit that). Then rerun the script; it continues where it stopped.
+- At the end it runs `rebrand.sh` and makes one Shortcut commit with the branding changes, the new
+  `UPSTREAM_SYNCED` and any new `UPSTREAM_SKIPPED` entries, and prints a summary. `SHORTCUT_COMMIT_TRAILER` adds
+  trailers (for example `Co-Authored-By:`) to that commit.
 
 Then build and run the tests, check that Shortcut's own fixes in the touched code still hold, and open a pull
 request. The code style check covers every changed line, picked upstream lines included: if upstream's lines are
