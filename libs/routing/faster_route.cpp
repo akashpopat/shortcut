@@ -60,6 +60,8 @@ FasterRouteEvaluation::Verdict FindRouteDivergence(RouteBase const & current, si
   }
   if (!found)
     return Verdict::NoCommonStart;
+  divergence.m_currentStartSegIdx = curIdx;
+  divergence.m_candidateStartSegIdx = candIdx;
 
   // Follow both routes while their points are the same.
   ++curIdx;
@@ -75,10 +77,23 @@ FasterRouteEvaluation::Verdict FindRouteDivergence(RouteBase const & current, si
 
   divergence.m_currentSegIdx = curIdx;
   divergence.m_candidateSegIdx = candIdx;
+
+  // Where the candidate joins the current route again: follow both routes back from the finish while their points are
+  // the same. The last shared point found is the end of the segment after the last differing one.
+  size_t curBack = cur.size() - 1;
+  size_t candBack = cand.size() - 1;
+  while (curBack > curIdx && candBack > candIdx && IsSamePoint(cur[curBack], cand[candBack]) &&
+         IsSamePoint(cur[curBack - 1], cand[candBack - 1]))
+  {
+    --curBack;
+    --candBack;
+  }
+  divergence.m_currentRejoinSegIdx = curBack;
   return Verdict::Faster;
 }
 
-FasterRouteEvaluation EvaluateFasterRoute(Route const & current, size_t currentFromSegIdx, RouteBase const & candidate)
+FasterRouteEvaluation EvaluateFasterRoute(Route const & current, size_t currentFromSegIdx, RouteBase const & candidate,
+                                          std::optional<double> currentFromDistM)
 {
   using Verdict = FasterRouteEvaluation::Verdict;
   FasterRouteEvaluation evaluation;
@@ -97,6 +112,22 @@ FasterRouteEvaluation EvaluateFasterRoute(Route const & current, size_t currentF
   auto const & cand = candidate.GetRouteSegments();
   CHECK_GREATER(divergence.m_currentSegIdx, 0, ());
   CHECK_GREATER(divergence.m_candidateSegIdx, 0, ());
+
+  // The part of the candidate before its first shared point stands for the part of the current route from where the
+  // search started to that point. If it is much longer, the candidate begins with a detour (a U-turn, another road
+  // which joins the current route again): what it costs would not be counted. Don't compare such a candidate.
+  {
+    double const fromM = currentFromDistM
+                           ? *currentFromDistM
+                           : (currentFromSegIdx == 0 ? 0.0 : cur[currentFromSegIdx - 1].GetDistFromBeginningMeters());
+    double const currentLeadM = cur[divergence.m_currentStartSegIdx].GetDistFromBeginningMeters() - fromM;
+    double const candidateLeadM = cand[divergence.m_candidateStartSegIdx].GetDistFromBeginningMeters();
+    if (candidateLeadM > 1.1 * std::max(0.0, currentLeadM) + faster_route::kMaxStartDetourM)
+    {
+      evaluation.m_verdict = Verdict::NoCommonStart;
+      return evaluation;
+    }
+  }
   evaluation.m_currentDivergenceSegIdx = divergence.m_currentSegIdx;
   evaluation.m_candidateDivergenceSegIdx = divergence.m_candidateSegIdx;
 
@@ -111,6 +142,8 @@ FasterRouteEvaluation EvaluateFasterRoute(Route const & current, size_t currentF
   double const candidateTailSec = cand.back().GetTimeFromBeginningSec() - cand[candBefore].GetTimeFromBeginningSec();
   evaluation.m_savingSec = currentTailSec - candidateTailSec;
   evaluation.m_candidateTimeToEndSec = evaluation.m_currentTimeToEndSec - evaluation.m_savingSec;
+  evaluation.m_replacedTimeSec =
+      cur[divergence.m_currentRejoinSegIdx].GetTimeFromBeginningSec() - cur[curBefore].GetTimeFromBeginningSec();
 
   if (evaluation.m_timeToDivergenceSec < faster_route::kMinTimeToDivergenceSec)
   {
@@ -126,9 +159,11 @@ FasterRouteEvaluation EvaluateFasterRoute(Route const & current, size_t currentF
     return evaluation;
   }
 
-  double const remainingSec = evaluation.m_currentTimeToEndSec;
-  double const requiredSec = std::max(faster_route::kMinSavingSec, faster_route::kMinSavingShare * remainingSec);
-  double const biasedSavingSec = evaluation.m_savingSec - faster_route::kStickinessBias * remainingSec;
+  // The share and the stickiness are of the part of the current route which the candidate replaces: on a long trip a
+  // share of the whole remaining time would ask for half an hour.
+  double const replacedSec = evaluation.m_replacedTimeSec;
+  double const requiredSec = std::max(faster_route::kMinSavingSec, faster_route::kMinSavingShare * replacedSec);
+  double const biasedSavingSec = evaluation.m_savingSec - faster_route::kStickinessBias * replacedSec;
   evaluation.m_verdict = biasedSavingSec >= requiredSec ? Verdict::Faster : Verdict::NotFasterEnough;
   return evaluation;
 }

@@ -23,7 +23,9 @@
 #include "base/assert.hpp"
 #include "base/logging.hpp"
 #include "base/math.hpp"
+#include "base/stl_helpers.hpp"
 
+#include <algorithm>
 #include <set>
 #include <utility>
 
@@ -94,6 +96,9 @@ void RoutingSession::BuildRoute(Checkpoints const & checkpoints, uint32_t timeou
   m_checkpoints = checkpoints;
   m_pendingCheckpoints.reset();
   m_router->ClearState();
+  // ClearState() makes the router build the default variant again.
+  m_followsOtherVariant = false;
+  m_noAdjustToPrevRoute = false;
 
   m_isFollowing = false;
   m_routingRebuildCount = -1;  // -1 for the first rebuild.
@@ -183,7 +188,9 @@ void RoutingSession::StartBuild(BuildRequest const & request)
   // RoutingManager::InsertRoute draws alternatives only outside navigation, don't pay for them (this also keeps
   // reroutes around closures while following to a single route).
   ReadyCallback const readyCallback = request.m_readyCallback;
-  m_router->CalculateRoute(checkpoints, direction, request.m_adjustToPrevRoute && !hasPendingCheckpoints,
+  // Nor after a switch to a faster route, which the router didn't build.
+  m_router->CalculateRoute(checkpoints, direction,
+                           request.m_adjustToPrevRoute && !hasPendingCheckpoints && !m_noAdjustToPrevRoute,
                            !m_isFollowing /* needAlternatives */,
                            [this, readyCallback](std::shared_ptr<RoutesResult> const & result, RouterResultCode code)
   {
@@ -584,36 +591,54 @@ void RoutingSession::MaybeSearchFasterRoute()
   CHECK_THREAD_CHECKER(m_threadChecker, ());
   if (!CanOfferFasterRoute() || m_fasterRouteOffer)
     return;
+  // Hardly anything left to save.
+  if (m_route->GetCurrentTimeToEndSec() < faster_route::kMinTimeToFinishSec)
+    return;
 
   auto const now = FasterRouteNow();
-  // No search while no offer may be made anyway (cool-down, hold after a decline or a switch).
+  // No search while no offer may be made anyway (cool-down, hold after a switch).
   if (now < m_noFasterRouteOfferBefore)
     return;
   // A search in progress copied the traffic when it started: restart it with the current traffic. Not a new search
-  // for the interval: traffic updates come about once a minute, a search takes seconds.
+  // for the interval: traffic updates come about once a minute, a search takes seconds. An older search goes on (else
+  // a slow one would never end); its result is stale and dropped, and the next traffic update starts a new search.
+  if (m_fasterRouteRequest && now - m_fasterRouteRequest->m_startTime >= faster_route::kMaxSearchAgeForRestart)
+    return;
   bool const restart = m_fasterRouteRequest.has_value();
   if (!restart && now < m_nextFasterRouteSearchTime)
     return;
 
   if (!m_fasterRouteRouter)
     m_fasterRouteRouter = std::make_unique<AsyncRouter>(nullptr /* pointCheckCallback */);
+  // The search uses the strategy of the route variant the user follows (the fastest one or the other one), so that the
+  // routes are compared like with like: the other variant is no jam.
+  if (m_fasterRouteRouterIsSet && m_fasterRouteRouterIsOtherVariant != m_followsOtherVariant)
+    DropFasterRouteRouter();
   if (!m_fasterRouteRouterIsSet)
   {
     auto router = m_fasterRouteRouterFactory();
     if (!router)
       return;
+    // A new router builds the default variant: switch it like IndexRouter switches when the user picks the other one.
+    if (m_followsOtherVariant)
+      router->SwapAltRouteToActive();
     // No absent regions: a faster route is looked for in the maps which are there.
     m_fasterRouteRouter->SetRouter(std::move(router), nullptr /* finder */);
     m_fasterRouteRouterIsSet = true;
-  }
-
-  if (!restart)
-  {
-    m_nextFasterRouteSearchTime = now + faster_route::kSearchInterval;
-    ++m_fasterRouteSearchCount;
+    m_fasterRouteRouterIsOtherVariant = m_followsOtherVariant;
   }
 
   FasterRouteRequest request;
+  if (restart)
+  {
+    request.m_startTime = m_fasterRouteRequest->m_startTime;
+  }
+  else
+  {
+    m_nextFasterRouteSearchTime = now + faster_route::kSearchInterval;
+    ++m_fasterRouteSearchCount;
+    request.m_startTime = now;
+  }
   request.m_id = ++m_fasterRouteRequestCounter;
   request.m_routeId = m_route->GetRouteId();
   request.m_fromSegIdx = m_route->GetCurrentIter().m_ind;
@@ -636,7 +661,7 @@ void RoutingSession::MaybeSearchFasterRoute()
                                       [this, requestId](std::shared_ptr<RoutesResult> result, RouterResultCode code)
   { OnFasterRouteFound(requestId, result, code); }, [onFailure](uint64_t, std::set<std::string> const &)
   { onFailure(RouterResultCode::NeedMoreMaps); }, onFailure, nullptr /* progressCallback */,
-                                      RouterDelegate::kNoTimeout);
+                                      faster_route::kSearchTimeoutSec);
 }
 
 void RoutingSession::OnFasterRouteFound(uint64_t requestId, std::shared_ptr<RoutesResult> const & result,
@@ -656,22 +681,53 @@ void RoutingSession::OnFasterRouteFound(uint64_t requestId, std::shared_ptr<Rout
   }
   // The route, the stops passed or the traffic changed while searching.
   if (!CanOfferFasterRoute() || m_fasterRouteOffer || m_route->GetRouteId() != request.m_routeId ||
-      m_checkpoints.GetPassedIdx() != request.m_passedCheckpointIdx ||
-      m_trafficChangeCount != request.m_trafficChangeCount)
+      m_checkpoints.GetPassedIdx() != request.m_passedCheckpointIdx)
   {
     return;
   }
   auto const now = FasterRouteNow();
+  if (m_trafficChangeCount != request.m_trafficChangeCount)
+  {
+    // A search too old to be restarted: the traffic it used is stale (it may go through a new closure). Search again on
+    // the next traffic update.
+    m_nextFasterRouteSearchTime = now;
+    return;
+  }
   if (now < m_noFasterRouteOfferBefore)
     return;
 
   RouteBase const & candidate = result->GetActive();
-  FasterRouteEvaluation const evaluation = EvaluateFasterRoute(*m_route, request.m_fromSegIdx, candidate);
+  FasterRouteEvaluation const evaluation =
+      EvaluateFasterRoute(*m_route, request.m_fromSegIdx, candidate, request.m_passedDistanceM);
   LOG(LINFO, ("Faster route search:", evaluation.m_verdict, "saving", evaluation.m_savingSec, "s of",
-              evaluation.m_currentTimeToEndSec, "s, divergence in", evaluation.m_timeToDivergenceSec, "s,",
-              evaluation.m_distanceToDivergenceM, "m"));
+              evaluation.m_replacedTimeSec, "s replaced,", evaluation.m_currentTimeToEndSec, "s left, divergence in",
+              evaluation.m_timeToDivergenceSec, "s,", evaluation.m_distanceToDivergenceM, "m"));
+  if (evaluation.m_verdict == FasterRouteEvaluation::Verdict::DivergenceTooClose ||
+      evaluation.m_verdict == FasterRouteEvaluation::Verdict::NoCommonStart)
+  {
+    // The user is about to pass where the route turns off: a search from further on may find one which turns off
+    // further ahead. Don't wait the whole interval.
+    m_nextFasterRouteSearchTime =
+        std::min(m_nextFasterRouteSearchTime, request.m_startTime + faster_route::kSearchRetryInterval);
+  }
   if (evaluation.m_verdict != FasterRouteEvaluation::Verdict::Faster)
     return;
+
+  auto const & curSegments = m_route->GetRouteSegments();
+  auto const & before = curSegments[evaluation.m_currentDivergenceSegIdx - 1];
+  m2::PointD const divergencePoint = before.GetJunction().GetPoint();
+
+  // The driver declined a route which leaves here a short while ago.
+  base::EraseIf(m_declinedFasterRoutes, [now](DeclinedFasterRoute const & d) { return d.m_until <= now; });
+  for (auto const & declined : m_declinedFasterRoutes)
+  {
+    if (mercator::DistanceOnEarth(declined.m_divergencePoint, divergencePoint) <=
+        faster_route::kDeclinedDivergenceRadiusM)
+    {
+      LOG(LINFO, ("A faster route through the same divergence point was declined."));
+      return;
+    }
+  }
 
   // Not the id of a result of the router of the followed route, which IsRouteId() compares with.
   result->m_routesId = 0;
@@ -689,12 +745,10 @@ void RoutingSession::OnFasterRouteFound(uint64_t requestId, std::shared_ptr<Rout
   offer.m_timeToDivergenceSec = evaluation.m_timeToDivergenceSec;
   offer.m_route = std::shared_ptr<RouteBase const>(result, &candidate);
   offer.m_divergenceSegIdx = evaluation.m_candidateDivergenceSegIdx;
-  auto const & curSegments = m_route->GetRouteSegments();
-  auto const & before = curSegments[evaluation.m_currentDivergenceSegIdx - 1];
-  offer.m_divergencePoint = before.GetJunction().GetPoint();
+  offer.m_divergencePoint = divergencePoint;
   offer.m_divergenceMercFromBegin = before.GetDistFromBeginningMerc();
   m_fasterRouteOffer = std::move(pending);
-  // The cool-down after any offer. Answers and timeouts make it longer.
+  // The cool-down after any offer. A switch makes it longer.
   m_noFasterRouteOfferBefore = now + faster_route::kOfferCooldown;
 
   if (m_fasterRouteAutoAccept)
@@ -738,7 +792,21 @@ std::optional<FasterRouteOffer> RoutingSession::GetFasterRouteOffer() const
   CHECK_THREAD_CHECKER(m_threadChecker, ());
   if (!m_fasterRouteOffer)
     return std::nullopt;
-  return m_fasterRouteOffer->m_offer;
+  FasterRouteOffer offer = m_fasterRouteOffer->m_offer;
+  // What is left of the time to answer, e.g. for a screen which shows the offer again.
+  offer.m_timeout =
+      std::max(std::chrono::seconds(0),
+               std::chrono::duration_cast<std::chrono::seconds>(m_fasterRouteOffer->m_deadline - FasterRouteNow()));
+  return offer;
+}
+
+bool RoutingSession::MarkFasterRouteOfferShown(uint64_t offerId)
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ());
+  if (!m_fasterRouteOffer || m_fasterRouteOffer->m_offer.m_id != offerId)
+    return false;
+  m_fasterRouteOffer->m_shown = true;
+  return true;
 }
 
 bool RoutingSession::AcceptFasterRoute(uint64_t offerId)
@@ -754,7 +822,8 @@ bool RoutingSession::DeclineFasterRoute(uint64_t offerId)
   CHECK_THREAD_CHECKER(m_threadChecker, ());
   if (!m_fasterRouteOffer || m_fasterRouteOffer->m_offer.m_id != offerId)
     return false;
-  EndFasterRouteOffer(FasterRouteEvent::Declined, faster_route::kDeclineHold);
+  HoldDeclinedFasterRoute();
+  EndFasterRouteOffer(FasterRouteEvent::Declined);
   return true;
 }
 
@@ -763,19 +832,29 @@ void RoutingSession::CheckFasterRouteOfferTimeout()
   CHECK_THREAD_CHECKER(m_threadChecker, ());
   if (m_fasterRouteOffer && FasterRouteNow() >= m_fasterRouteOffer->m_deadline)
   {
-    // No answer keeps the current route, and counts as a decline: the same offer must not come back every few minutes.
-    EndFasterRouteOffer(FasterRouteEvent::TimedOut, faster_route::kDeclineHold);
+    // No answer keeps the current route. If the driver saw the offer, it counts as a decline: the same offer must not
+    // come back every few minutes. An offer no screen showed (e.g. the app in the background) does not.
+    if (m_fasterRouteOffer->m_shown)
+      HoldDeclinedFasterRoute();
+    EndFasterRouteOffer(FasterRouteEvent::TimedOut);
   }
 }
 
-void RoutingSession::EndFasterRouteOffer(FasterRouteEvent event, std::chrono::steady_clock::duration hold)
+void RoutingSession::HoldDeclinedFasterRoute()
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ());
+  CHECK(m_fasterRouteOffer, ());
+  m_declinedFasterRoutes.push_back(
+      {m_fasterRouteOffer->m_offer.m_divergencePoint, FasterRouteNow() + faster_route::kDeclineHold});
+}
+
+void RoutingSession::EndFasterRouteOffer(FasterRouteEvent event)
 {
   CHECK_THREAD_CHECKER(m_threadChecker, ());
   if (!m_fasterRouteOffer)
     return;
   FasterRouteOffer const offer = std::move(m_fasterRouteOffer->m_offer);
   m_fasterRouteOffer.reset();
-  m_noFasterRouteOfferBefore = std::max(m_noFasterRouteOfferBefore, FasterRouteNow() + hold);
   LOG(LINFO, ("Faster route offer", offer.m_id, ":", event));
   if (m_fasterRouteCallback)
     m_fasterRouteCallback(event, offer);
@@ -791,7 +870,7 @@ void RoutingSession::CancelFasterRoute()
       m_fasterRouteRouter->CancelCalculation();
   }
   // The cool-down after the offer stays.
-  EndFasterRouteOffer(FasterRouteEvent::Withdrawn, std::chrono::steady_clock::duration::zero());
+  EndFasterRouteOffer(FasterRouteEvent::Withdrawn);
 }
 
 bool RoutingSession::SwitchToFasterRoute(FasterRouteEvent event)
@@ -813,9 +892,9 @@ bool RoutingSession::SwitchToFasterRoute(FasterRouteEvent event)
   // Like a rebuild from the user's position which needs no build: the distance driven along the current route up
   // to the start of the faster route counts for the trip progress, the stops stay. Not a rebuild: no
   // "Recalculating" (m_routingRebuildCount).
-  // The router of the followed route must not adjust a later reroute to the route it built, nor keep the variant
-  // picked on it.
-  m_router->ClearState();
+  // The router of the followed route keeps the variant the user follows (the faster route was searched with it), but
+  // its next route must not be adjusted to the route it built last: that is the route the user left.
+  m_noAdjustToPrevRoute = true;
   m_lastBuildRequest.reset();
   m_passedDistanceOnRouteMeters += pending.m_request.m_passedDistanceM;
   AssignRoute(pending.m_result, RouterResultCode::NoError);
@@ -897,8 +976,13 @@ void RoutingSession::Reset()
   SetState(SessionState::NoValidRoute);
   m_router->ClearState();
   CancelFasterRoute();
-  // Navigation ended: don't keep the router of faster route searches and its caches.
+  // Navigation ended: don't keep the router of faster route searches and its caches, nor the holds of this trip.
   DropFasterRouteRouter();
+  m_noFasterRouteOfferBefore = {};
+  m_nextFasterRouteSearchTime = {};
+  m_declinedFasterRoutes.clear();
+  m_followsOtherVariant = false;
+  m_noAdjustToPrevRoute = false;
   m_pendingCheckpoints.reset();
   m_lastBuildRequest.reset();
   m_buildInFlight = false;
@@ -1355,7 +1439,11 @@ void RoutingSession::AssignRoute(std::shared_ptr<RoutesResult> const & result, R
   // A rebuild from the user's position (a reroute after leaving the route, a stop edit, a reroute around a closure)
   // continues the trip: keep the distance driven along the replaced route for the progress of the trip.
   if (m_lastBuildRequest)
+  {
     m_passedDistanceOnRouteMeters += m_lastBuildRequest->m_passedDistanceM;
+    // The router built this route: the next one may be adjusted to it.
+    m_noAdjustToPrevRoute = false;
+  }
   m_lastBuildRequest.reset();
 
   RemoveRoute();
@@ -1407,6 +1495,8 @@ bool RoutingSession::SwapActiveAlternative(size_t idx)
   // Validate the cache generation before changing the GUI-owned selection.
   if (!m_router || !m_router->SwapAltRouteToActive(m_lastResult->m_routesId))
     return false;
+  // The router builds the other variant from now on.
+  m_followsOtherVariant = !m_followsOtherVariant;
   CancelFasterRoute();
 
   m_lastResult->m_activeIdx = idx;

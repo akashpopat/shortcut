@@ -18,6 +18,8 @@
 #include "traffic/traffic_cache.hpp"
 #include "traffic/traffic_info.hpp"
 
+#include "platform/location.hpp"
+
 #include "geometry/mercator.hpp"
 
 #include "base/logging.hpp"
@@ -61,13 +63,12 @@ shared_ptr<NumMwmIds> MakeNumMwmIds(DataSource & dataSource, vector<platform::Lo
   return numMwmIds;
 }
 
-optional<Route> Calculate(IRouter & router, ms::LatLon const & from, ms::LatLon const & to)
+optional<Route> Calculate(IRouter & router, m2::PointD const & from, ms::LatLon const & to)
 {
   RouterDelegate delegate;
   RoutesResult result;
-  auto const code =
-      router.CalculateRoute(Checkpoints(mercator::FromLatLon(from), mercator::FromLatLon(to)), m2::PointD::Zero(),
-                            false /* adjust */, false /* needAlternatives */, delegate, result);
+  auto const code = router.CalculateRoute(Checkpoints(from, mercator::FromLatLon(to)), m2::PointD::Zero(),
+                                          false /* adjust */, false /* needAlternatives */, delegate, result);
   if (code != RouterResultCode::NoError || !result.IsValid())
     return nullopt;
   Route route(result.GetActive());
@@ -102,7 +103,9 @@ set<Segment> SetJam(TestTrafficCache & cache, DataSource & dataSource, NumMwmIds
   return jammed;
 }
 
-void TestJamMakesFasterRoute(ms::LatLon const & from, ms::LatLon const & to)
+// The user is on the route |userShare| of its length from the start, and the search starts there. A jam on the middle
+// of the route makes the router of the searches find another route, which the policy offers.
+void TestJamMakesFasterRoute(ms::LatLon const & from, ms::LatLon const & to, double userShare = 0.0)
 {
   auto & components = GetVehicleComponents(VehicleType::Car);
   auto & dataSource = components.GetDataSource();
@@ -113,12 +116,36 @@ void TestJamMakesFasterRoute(ms::LatLon const & from, ms::LatLon const & to)
   auto router = CreateVehicleRouter(dataSource, components.GetCountryInfoGetter(), cache, localFiles, VehicleType::Car);
   auto const numMwmIds = MakeNumMwmIds(dataSource, localFiles);
 
-  // Without traffic, the search finds the followed route.
-  auto current = Calculate(*router, from, to);
+  auto current = Calculate(*router, mercator::FromLatLon(from), to);
   TEST(current, ());
-  auto const same = Calculate(*router, from, to);
+  // Where the user is: a point of the route.
+  m2::PointD user = mercator::FromLatLon(from);
+  double userDistM = 0.0;
+  if (userShare > 0.0)
+  {
+    for (auto const & routeSegment : current->GetRouteSegments())
+    {
+      if (routeSegment.GetDistFromBeginningMeters() >= userShare * current->GetTotalDistanceMeters())
+      {
+        user = routeSegment.GetJunction().GetPoint();
+        userDistM = routeSegment.GetDistFromBeginningMeters();
+        break;
+      }
+    }
+    location::GpsInfo info;
+    info.m_latitude = mercator::YToLat(user.y);
+    info.m_longitude = mercator::XToLon(user.x);
+    info.m_horizontalAccuracy = 5.0;
+    info.m_speed = 20.0;
+    TEST(current->MoveIterator(info), ());
+    TEST_ALMOST_EQUAL_ABS(current->GetCurrentDistanceFromBeginMeters(), userDistM, 1.0, ());
+  }
+  size_t const userSegIdx = current->GetCurrentIter().m_ind;
+
+  // Without traffic, the search finds the followed route.
+  auto const same = Calculate(*router, user, to);
   TEST(same, ());
-  auto const noJam = EvaluateFasterRoute(*current, 0 /* currentFromSegIdx */, *same);
+  auto const noJam = EvaluateFasterRoute(*current, userSegIdx, *same, userDistM);
   TEST_EQUAL(noJam.m_verdict, FasterRouteEvaluation::Verdict::SameRoute, ());
 
   // A jam on the middle of the route.
@@ -134,12 +161,13 @@ void TestJamMakesFasterRoute(ms::LatLon const & from, ms::LatLon const & to)
     TEST_GREATER(update.m_newTimeToEndSec, update.m_oldTimeToEndSec + 600, ());
   }
 
-  auto const candidate = Calculate(*router, from, to);
+  auto const candidate = Calculate(*router, user, to);
   TEST(candidate, ());
-  auto const evaluation = EvaluateFasterRoute(*current, 0 /* currentFromSegIdx */, *candidate);
+  auto const evaluation = EvaluateFasterRoute(*current, userSegIdx, *candidate, userDistM);
   LOG(LINFO,
-      ("Faster route:", evaluation.m_verdict, "saves", evaluation.m_savingSec, "s of", evaluation.m_currentTimeToEndSec,
-       "s, leaves the route in", evaluation.m_distanceToDivergenceM, "m,", evaluation.m_timeToDivergenceSec, "s"));
+      ("Faster route:", evaluation.m_verdict, "saves", evaluation.m_savingSec, "s of", evaluation.m_replacedTimeSec,
+       "s replaced,", evaluation.m_currentTimeToEndSec, "s left, leaves the route in",
+       evaluation.m_distanceToDivergenceM, "m,", evaluation.m_timeToDivergenceSec, "s"));
   TEST_EQUAL(evaluation.m_verdict, FasterRouteEvaluation::Verdict::Faster, ());
   TEST_GREATER_OR_EQUAL(evaluation.m_savingSec, faster_route::kMinSavingSec, ());
   TEST_GREATER_OR_EQUAL(evaluation.m_timeToDivergenceSec, faster_route::kMinTimeToDivergenceSec, ());
@@ -156,5 +184,17 @@ void TestJamMakesFasterRoute(ms::LatLon const & from, ms::LatLon const & to)
 UNIT_TEST(FasterRoute_Luxembourg_JamOnTheWayToEsch)
 {
   TestJamMakesFasterRoute({49.6116, 6.1319}, {49.4958, 5.9806});
+}
+
+// The same, searched from 15 % along the route, as while driving.
+UNIT_TEST(FasterRoute_Luxembourg_JamOnTheWayToEsch_FromMidRoute)
+{
+  TestJamMakesFasterRoute({49.6116, 6.1319}, {49.4958, 5.9806}, 0.15 /* userShare */);
+}
+
+// Munich to Stuttgart, across mwm borders (Upper Bavaria, Swabia, Baden-Wurttemberg), from 15 % along the route.
+UNIT_TEST(FasterRoute_MunichStuttgart_CrossMwm)
+{
+  TestJamMakesFasterRoute({48.1372, 11.5755}, {48.7758, 9.1829}, 0.15 /* userShare */);
 }
 }  // namespace faster_route_integration_tests

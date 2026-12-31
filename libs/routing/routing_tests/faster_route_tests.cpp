@@ -101,6 +101,8 @@ struct RouteSpec
   vector<size_t> m_stops;
   // Whether the candidate goes through a closure.
   bool m_closure = false;
+  // The point of A where the detour leaves it (it joins A again at point 7).
+  size_t m_divergenceIdx = kDivergenceIdx;
 };
 
 // A from |start| (a point on A, between points |startSeg| and |startSeg| + 1) to its end, or B if |detour|.
@@ -127,11 +129,14 @@ Route MakeRouteFrom(m2::PointD const & start, RouteSpec const & spec, bool detou
   addA(startSeg, startShare);
   for (size_t seg = startSeg + 1; seg < n; ++seg)
   {
-    if (detour && seg == kDivergenceIdx && startSeg < kDivergenceIdx)
+    size_t const divergenceIdx = spec.m_divergenceIdx;
+    if (detour && seg == divergenceIdx && startSeg < divergenceIdx)
     {
-      // Three segments instead of four, together |m_savingSec| shorter.
-      double const detourSec = (4 * spec.m_segmentSec - spec.m_savingSec) / 3.0;
-      vector<m2::PointD> const detourPoints = {{0.005, 0.045}, {0.005, 0.06}, PointA(kRejoinIdx)};
+      // Three segments instead of those of A, together |m_savingSec| shorter.
+      double const replacedSec = static_cast<double>(kRejoinIdx - divergenceIdx) * spec.m_segmentSec;
+      double const detourSec = (replacedSec - spec.m_savingSec) / 3.0;
+      vector<m2::PointD> const detourPoints = {
+          {0.005, PointA(divergenceIdx).y + 0.015}, {0.005, 0.06}, PointA(kRejoinIdx)};
       for (uint32_t i = 0; i < detourPoints.size(); ++i)
       {
         points.push_back(detourPoints[i]);
@@ -183,45 +188,88 @@ FasterRouteEvaluation Evaluate(RouteSpec const & spec, m2::PointD const & user =
 
 using Verdict = FasterRouteEvaluation::Verdict;
 
-// 20 min left: the saving must be at least 5 min plus the stickiness of 4 % of 20 min (48 s), 348 s.
+// The detour replaces 8 min of the route (points 3 to 7): the saving must be at least 5 min plus the stickiness of
+// 4 % of 8 min (19.2 s), 319.2 s.
 UNIT_TEST(FasterRoute_SavingThreshold)
 {
   RouteSpec spec;
-  spec.m_savingSec = 349.0;
+  spec.m_savingSec = 320.0;
   auto evaluation = Evaluate(spec);
   TEST_EQUAL(evaluation.m_verdict, Verdict::Faster, ());
-  TEST_ALMOST_EQUAL_ABS(evaluation.m_savingSec, 349.0, 1e-6, ());
+  TEST_ALMOST_EQUAL_ABS(evaluation.m_savingSec, 320.0, 1e-6, ());
+  TEST_ALMOST_EQUAL_ABS(evaluation.m_replacedTimeSec, 4 * 120.0, 1e-6, ());
   TEST_ALMOST_EQUAL_ABS(evaluation.m_currentTimeToEndSec, 1200.0, 1e-6, ());
-  TEST_ALMOST_EQUAL_ABS(evaluation.m_candidateTimeToEndSec, 1200.0 - 349.0, 1e-6, ());
+  TEST_ALMOST_EQUAL_ABS(evaluation.m_candidateTimeToEndSec, 1200.0 - 320.0, 1e-6, ());
   TEST_ALMOST_EQUAL_ABS(evaluation.m_timeToDivergenceSec, 3 * 120.0, 1e-6, ());
   TEST_EQUAL(evaluation.m_currentDivergenceSegIdx, kDivergenceIdx, ());
   TEST_EQUAL(evaluation.m_candidateDivergenceSegIdx, kDivergenceIdx, ());
 
-  spec.m_savingSec = 347.0;
+  spec.m_savingSec = 318.0;
   TEST_EQUAL(Evaluate(spec).m_verdict, Verdict::NotFasterEnough, ());
 }
 
-// The stickiness bias: 320 s is more than 5 min, but not with the current route counted 4 % shorter.
+// The stickiness bias: 310 s is more than 5 min, but not with the replaced part counted 4 % shorter.
 UNIT_TEST(FasterRoute_StickinessBias)
 {
   RouteSpec spec;
-  spec.m_savingSec = 320.0;
+  spec.m_savingSec = 310.0;
   TEST_EQUAL(Evaluate(spec).m_verdict, Verdict::NotFasterEnough, ());
-  spec.m_savingSec = 300.0 + 0.04 * 1200.0 + 1.0;
+  spec.m_savingSec = 300.0 + 0.04 * 480.0 + 1.0;
   TEST_EQUAL(Evaluate(spec).m_verdict, Verdict::Faster, ());
 }
 
-// Two hours left: the saving must be at least 10 % (12 min) plus the stickiness (288 s).
-UNIT_TEST(FasterRoute_SavingThresholdIsShareOfLongTrips)
+// The detour replaces 80 min: the saving must be at least 10 % of them (8 min) plus the stickiness (192 s).
+UNIT_TEST(FasterRoute_SavingThresholdIsShareOfReplacedPart)
 {
   RouteSpec spec;
-  spec.m_segmentSec = 720.0;
-  spec.m_savingSec = 900.0;  // More than 5 min plus the stickiness.
+  spec.m_segmentSec = 1200.0;
+  spec.m_savingSec = 500.0;  // More than 5 min plus the stickiness.
   TEST_EQUAL(Evaluate(spec).m_verdict, Verdict::NotFasterEnough, ());
-  spec.m_savingSec = 1007.0;
+  spec.m_savingSec = 671.0;
   TEST_EQUAL(Evaluate(spec).m_verdict, Verdict::NotFasterEnough, ());
-  spec.m_savingSec = 1009.0;
+  spec.m_savingSec = 673.0;
   TEST_EQUAL(Evaluate(spec).m_verdict, Verdict::Faster, ());
+}
+
+// 5 h left, the detour replaces 2 h of them: a saving of 20 min is offered. 10 % of the remaining time plus the
+// stickiness would ask for 42 min.
+UNIT_TEST(FasterRoute_LongTrip)
+{
+  RouteSpec spec;
+  spec.m_segmentSec = 1800.0;
+  spec.m_savingSec = 1200.0;
+  auto const evaluation = Evaluate(spec);
+  TEST_ALMOST_EQUAL_ABS(evaluation.m_currentTimeToEndSec, 5 * 3600.0, 1e-6, ());
+  TEST_ALMOST_EQUAL_ABS(evaluation.m_replacedTimeSec, 2 * 3600.0, 1e-6, ());
+  TEST_EQUAL(evaluation.m_verdict, Verdict::Faster, ());
+  spec.m_savingSec = 1000.0;  // Less than 12 min plus 4 % of 2 h.
+  TEST_EQUAL(Evaluate(spec).m_verdict, Verdict::NotFasterEnough, ());
+}
+
+// A candidate which begins with a detour of its own before it joins the route (here 2.4 km instead of 0.6 km): the
+// saving would not count it.
+UNIT_TEST(FasterRoute_CandidateStartingWithDetour)
+{
+  RouteSpec spec;
+  Route current = MakeRouteFrom(PointA(0), spec, false /* detour */);
+  m2::PointD const user = {0.0, 0.005};
+  MoveTo(current, user);
+  vector<m2::PointD> const points = {user,          {0.01, 0.005}, PointA(1), PointA(2), PointA(3), {0.005, 0.045},
+                                     {0.005, 0.06}, PointA(7),     PointA(8), PointA(9), PointA(10)};
+  vector<Segment> segments;
+  for (uint32_t i = 0; i + 1 < points.size(); ++i)
+    segments.emplace_back(0 /* mwm */, 5 /* fid */, i, true /* forward */);
+  Route const candidate = MakeRoute(points, vector<double>(points.size() - 1, 60.0), segments, {0, points.size() - 1});
+  double const userDistM = mercator::DistanceOnEarth(PointA(0), user);
+  TEST_EQUAL(EvaluateFasterRoute(current, 0, candidate, userDistM).m_verdict, Verdict::NoCommonStart, ());
+
+  // The same candidate without the detour at its start is faster.
+  vector<m2::PointD> direct(points);
+  direct.erase(direct.begin() + 1);
+  segments.pop_back();
+  Route const directCandidate =
+      MakeRoute(direct, vector<double>(direct.size() - 1, 60.0), segments, {0, direct.size() - 1});
+  TEST_EQUAL(EvaluateFasterRoute(current, 0, directCandidate, userDistM).m_verdict, Verdict::Faster, ());
 }
 
 // The candidate must leave the current route at least 30 s ahead of the user.
@@ -300,16 +348,46 @@ struct FakeRouterState
     m_delay = delay;
   }
 
+  void SetVariants(BuildFn other, BuildFn alt)
+  {
+    lock_guard<mutex> lock(m_mutex);
+    m_buildOther = std::move(other);
+    m_buildAlt = std::move(alt);
+  }
+
+  bool HasBuild()
+  {
+    lock_guard<mutex> lock(m_mutex);
+    return static_cast<bool>(m_build);
+  }
+
   size_t GetCalls()
   {
     lock_guard<mutex> lock(m_mutex);
     return m_calls;
   }
 
+  struct Call
+  {
+    bool m_adjust = false;
+    bool m_otherVariant = false;
+  };
+
+  vector<Call> GetCallLog()
+  {
+    lock_guard<mutex> lock(m_mutex);
+    return m_callLog;
+  }
+
   mutex m_mutex;
   BuildFn m_build;
+  // If set: the route of the other variant (after SwapAltRouteToActive()), like IndexRouter's other strategy.
+  BuildFn m_buildOther;
+  // If set: an alternative when alternatives are asked for.
+  BuildFn m_buildAlt;
   chrono::milliseconds m_delay{0};
   size_t m_calls = 0;
+  vector<Call> m_callLog;
   bool m_trafficAware = true;
 };
 
@@ -320,19 +398,25 @@ public:
 
   string GetName() const override { return "fake"; }
   bool IsTrafficAware() const override { return m_state->m_trafficAware; }
-  void ClearState() override {}
+  // Like IndexRouter: ClearState() goes back to the default variant, SwapAltRouteToActive() switches the variant.
+  void ClearState() override { m_otherVariant = false; }
+  void SwapAltRouteToActive() override { m_otherVariant = !m_otherVariant; }
   void SetGuides(GuidesTracks && /* guides */) override {}
 
-  RouterResultCode CalculateRoute(Checkpoints const & checkpoints, m2::PointD const & /* startDirection */,
-                                  bool /* adjust */, bool /* needAlternatives */, RouterDelegate const & delegate,
+  RouterResultCode CalculateRoute(Checkpoints const & checkpoints, m2::PointD const & /* startDirection */, bool adjust,
+                                  bool needAlternatives, RouterDelegate const & delegate,
                                   RoutesResult & result) override
   {
     FakeRouterState::BuildFn build;
+    FakeRouterState::BuildFn buildAlt;
     chrono::milliseconds delay;
     {
       lock_guard<mutex> lock(m_state->m_mutex);
       ++m_state->m_calls;
-      build = m_state->m_build;
+      m_state->m_callLog.push_back({adjust, m_otherVariant});
+      build = m_otherVariant && m_state->m_buildOther ? m_state->m_buildOther : m_state->m_build;
+      if (needAlternatives)
+        buildAlt = m_state->m_buildAlt;
       delay = m_state->m_delay;
     }
     for (auto waited = chrono::milliseconds(0); waited < delay; waited += chrono::milliseconds(10))
@@ -345,6 +429,8 @@ public:
     if (!route)
       return RouterResultCode::RouteNotFound;
     result.MakeFrom(GetName(), std::move(*route));
+    if (optional<Route> alt = buildAlt ? buildAlt(checkpoints) : nullopt)
+      result.m_routes.emplace_back(std::move(static_cast<RouteBase &>(*alt)));
     return RouterResultCode::NoError;
   }
 
@@ -355,6 +441,8 @@ public:
 
 private:
   shared_ptr<FakeRouterState> m_state;
+  // The routing thread only.
+  bool m_otherVariant = false;
 };
 
 class TestMwmInfo : public MwmInfo
@@ -405,8 +493,9 @@ public:
   void Start(RouteSpec const & spec, m2::PointD const & user = {0.0, 0.005}, bool factory = true)
   {
     m_spec = spec;
-    m_router->Set([spec](Checkpoints const & checkpoints)
-    { return optional<Route>(MakeRouteFrom(checkpoints.GetPointFrom(), spec, false /* detour */)); });
+    // A test may set the router of the followed route before.
+    if (!m_router->HasBuild())
+      m_router->Set(RouteBuilder(spec, false /* detour */));
     SetCandidate(spec);
 
     vector<m2::PointD> points = {PointA(0)};
@@ -414,9 +503,10 @@ public:
       points.push_back(PointA(stop));
     points.push_back(PointA(10));
 
-    TimedSignal built;
+    auto const built = make_shared<TimedSignal>();
     RunOnGui([&]()
     {
+      m_built = built;
       InitRoutingSession();
       m_session->SetNumMwmIds(m_numMwmIds);
       m_session->SetTrafficEnabled(true);
@@ -428,22 +518,59 @@ public:
         { return make_unique<FakeRouter>(candidateRouter); });
       }
       m_session->SetFasterRouteCallback([this](FasterRouteEvent event, FasterRouteOffer const & offer)
-      { m_events.push_back({event, offer, m_now}); });
+      {
+        m_events.push_back({event, offer, m_now});
+        // The phone shows the offer.
+        if (event == FasterRouteEvent::Offered && m_markShown)
+          TEST(m_session->MarkFasterRouteOfferShown(offer.m_id), ());
+      });
       m_session->SetCheckpointCallback([](size_t) {});
-      m_session->SetRoutingCallbacks([&built](RoutesResult const &, RouterResultCode) { built.Signal(); },
-                                     [this](RoutesResult const &, RouterResultCode) { ++m_rebuildReadyCount; },
-                                     nullptr /* needMoreMapsCallback */, nullptr /* removeRouteCallback */);
+      m_session->SetRoutingCallbacks(
+          [this](RoutesResult const & result, RouterResultCode)
+      {
+        m_builtRoutesId = result.m_routesId;
+        if (m_built)
+          m_built->Signal();
+      }, [this](RoutesResult const &, RouterResultCode) { ++m_rebuildReadyCount; }, nullptr /* needMoreMapsCallback */,
+          nullptr /* removeRouteCallback */);
       m_session->BuildRoute(Checkpoints(std::move(points)), RouterDelegate::kNoTimeout);
     });
-    TEST(built.Wait(), ("Route was not built."));
+    TEST(built->Wait(), ("Route was not built."));
+    if (m_beforeFollow)
+      m_beforeFollow();
     RunOnGui([&]() { TEST(m_session->EnableFollowMode(), ()); });
     DriveTo(user);
   }
 
+  static FakeRouterState::BuildFn RouteBuilder(RouteSpec const & spec, bool detour)
+  {
+    return [spec, detour](Checkpoints const & checkpoints)
+    { return optional<Route>(MakeRouteFrom(checkpoints.GetPointFrom(), spec, detour)); };
+  }
+
   void SetCandidate(RouteSpec const & spec, chrono::milliseconds delay = chrono::milliseconds(0))
   {
-    m_candidateRouter->Set([spec](Checkpoints const & checkpoints)
-    { return optional<Route>(MakeRouteFrom(checkpoints.GetPointFrom(), spec, true /* detour */)); }, delay);
+    m_candidateRouter->Set(RouteBuilder(spec, true /* detour */), delay);
+  }
+
+  // A traffic update which doesn't wait for the search it starts.
+  void TrafficUpdateNoWait()
+  {
+    m_session->OnTrafficInfoAdded(traffic::TrafficInfo(m_mwm, traffic::TrafficInfo::Coloring()));
+    RunOnGui([]() {});
+    RunOnGui([]() {});
+  }
+
+  void WaitForBuilds()
+  {
+    auto const deadline = steady_clock::now() + kWaitTimeout;
+    bool building = true;
+    while (building && steady_clock::now() < deadline)
+    {
+      this_thread::sleep_for(chrono::milliseconds(10));
+      RunOnGui([&]() { building = m_session->IsBuilding(); });
+    }
+    TEST(!building, ());
   }
 
   void DriveTo(m2::PointD const & pt)
@@ -531,6 +658,12 @@ public:
   steady_clock::time_point m_now = steady_clock::now();
   vector<Event> m_events;
   size_t m_rebuildReadyCount = 0;
+  uint64_t m_builtRoutesId = 0;
+  shared_ptr<TimedSignal> m_built;
+  // Whether the "phone" marks offers shown.
+  bool m_markShown = true;
+  // Called by Start() after the route is built, before following it.
+  function<void()> m_beforeFollow;
 };
 
 using Ev = FasterRouteEvent;
@@ -538,9 +671,9 @@ using Ev = FasterRouteEvent;
 // A route which saves enough is offered; one which saves a little less is not, though the search ran.
 UNIT_CLASS_TEST(FasterRouteSessionTest, TestOfferOnlyAboveThreshold)
 {
-  // The user is at y = 0.005: 1140 s left, the saving must be 300 + 45.6 s.
+  // The detour replaces 480 s: the saving must be 300 + 19.2 s.
   RouteSpec spec;
-  spec.m_savingSec = 340.0;
+  spec.m_savingSec = 315.0;
   Start(spec);
   TrafficUpdate();
   TEST_EQUAL(GetSearchCount(), 1, ());
@@ -598,33 +731,61 @@ UNIT_CLASS_TEST(FasterRouteSessionTest, TestNoOfferAfterDeclineOrWithinCooldown)
   TEST(!GetOffer(), ());
   TEST_EQUAL(GetEvents(), vector<Ev>({Ev::Offered, Ev::Declined}), ());
 
-  Advance(chrono::minutes(14));
+  // No search in the cool-down after an offer.
+  Advance(chrono::minutes(4));
   TrafficUpdate();
   TEST_EQUAL(GetSearchCount(), 1, ());
+  // Then the search finds the declined route again: it is not offered for 15 min.
   Advance(chrono::minutes(1));
   TrafficUpdate();
   TEST_EQUAL(GetSearchCount(), 2, ());
+  TEST_EQUAL(GetEvents(), vector<Ev>({Ev::Offered, Ev::Declined}), ());
+
+  // A jam elsewhere: a route which leaves the current one at another point is offered.
+  RouteSpec other;
+  other.m_divergenceIdx = 4;
+  SetCandidate(other);
+  Advance(chrono::minutes(3));
+  TrafficUpdate();
+  TEST_EQUAL(GetSearchCount(), 3, ());
   TEST_EQUAL(GetEvents(), vector<Ev>({Ev::Offered, Ev::Declined, Ev::Offered}), ());
+  offer = GetOffer();
+  TEST(offer, ());
+  TEST_EQUAL(offer->m_divergencePoint, PointA(4), ());
+  RunOnGui([&]() { TEST(m_session->DeclineFasterRoute(offer->m_id), ()); });
+
+  // 15 min after the first decline, its route is offered again.
+  SetCandidate(RouteSpec());
+  Advance(chrono::minutes(7));
+  TrafficUpdate();
+  TEST_EQUAL(GetSearchCount(), 4, ());
+  TEST_EQUAL(GetEvents(), vector<Ev>({Ev::Offered, Ev::Declined, Ev::Offered, Ev::Declined, Ev::Offered}), ());
 
   // The user drives past the divergence point: the offer is withdrawn. Only the cool-down follows.
   DriveTo({0.0, 0.031});
-  TEST_EQUAL(GetEvents(), vector<Ev>({Ev::Offered, Ev::Declined, Ev::Offered, Ev::Withdrawn}), ());
+  TEST_EQUAL(GetEvents().back(), Ev::Withdrawn, ());
   TEST(!GetOffer(), ());
   Advance(chrono::minutes(4));
   TrafficUpdate();
-  TEST_EQUAL(GetSearchCount(), 2, ());
+  TEST_EQUAL(GetSearchCount(), 4, ());
   Advance(chrono::minutes(1));
   TrafficUpdate();
-  TEST_EQUAL(GetSearchCount(), 3, ());
+  TEST_EQUAL(GetSearchCount(), 5, ());
 }
 
-// The candidate must leave the route at least 30 s ahead.
+// The candidate must leave the route at least 30 s ahead. The next search, from further on, comes sooner.
 UNIT_CLASS_TEST(FasterRouteSessionTest, TestDivergenceTooClose)
 {
   Start(RouteSpec(), {0.0, 0.028});
   TrafficUpdate();
   TEST_EQUAL(GetSearchCount(), 1, ());
   TEST(GetEvents().empty(), ());
+  Advance(chrono::seconds(50));
+  TrafficUpdate();
+  TEST_EQUAL(GetSearchCount(), 1, ());
+  Advance(chrono::seconds(10));
+  TrafficUpdate();
+  TEST_EQUAL(GetSearchCount(), 2, ());
 }
 
 // Switching keeps the stops and the trip progress, and is not a "Recalculating" rebuild.
@@ -654,6 +815,8 @@ UNIT_CLASS_TEST(FasterRouteSessionTest, TestAcceptKeepsProgressAndStops)
   {
     TEST_EQUAL(m_rebuildReadyCount, 1, ());
     TEST_EQUAL(m_session->GetRoutingRebuildCountForTesting(), rebuildCount, ());
+    // The route doesn't take the id of a result of the router of the followed route.
+    TEST(!m_session->IsRouteId(m_builtRoutesId), (m_builtRoutesId));
     auto const & checkpoints = m_session->GetCheckpoints();
     TEST_EQUAL(checkpoints.GetPoints().size(), 3, ());
     TEST_EQUAL(checkpoints.GetPoint(1), PointA(8), ());
@@ -693,10 +856,26 @@ UNIT_CLASS_TEST(FasterRouteSessionTest, TestTimeoutKeepsRoute)
   TEST_EQUAL(GetRouteId(), routeId, ());
   RunOnGui([&]() { TEST(!m_session->AcceptFasterRoute(offer->m_id), ()); });
   TEST_EQUAL(GetRouteId(), routeId, ());
-  // Like a decline.
-  Advance(chrono::minutes(14));
+  // The driver saw it: like a decline.
+  Advance(chrono::minutes(5));
   TrafficUpdate();
-  TEST_EQUAL(GetSearchCount(), 1, ());
+  TEST_EQUAL(GetSearchCount(), 2, ());
+  TEST_EQUAL(GetEvents(), vector<Ev>({Ev::Offered, Ev::TimedOut}), ());
+}
+
+// An offer which no screen showed (the app in the background, a car screen only) and which timed out is not a
+// decline: after the cool-down it is offered again.
+UNIT_CLASS_TEST(FasterRouteSessionTest, TestUnseenTimeoutIsNoDecline)
+{
+  m_markShown = false;
+  Start(RouteSpec());
+  TrafficUpdate();
+  Advance(chrono::seconds(15));
+  RunOnGui([this]() { m_session->CheckFasterRouteOfferTimeout(); });
+  TEST_EQUAL(GetEvents(), vector<Ev>({Ev::Offered, Ev::TimedOut}), ());
+  Advance(chrono::minutes(5));
+  TrafficUpdate();
+  TEST_EQUAL(GetEvents(), vector<Ev>({Ev::Offered, Ev::TimedOut, Ev::Offered}), ());
 }
 
 // With automatic switching, the faster route is taken without asking.
@@ -710,6 +889,194 @@ UNIT_CLASS_TEST(FasterRouteSessionTest, TestAutoAccept)
   TEST(!GetOffer(), ());
   TEST_NOT_EQUAL(GetRouteId(), routeId, ());
   RunOnGui([this]() { TEST_EQUAL(m_rebuildReadyCount, 1, ()); });
+}
+
+// The user picked the other route variant (slower, e.g. shorter). The search builds the same variant: without a jam
+// it finds the followed route, not the fastest one.
+UNIT_CLASS_TEST(FasterRouteSessionTest, TestSearchKeepsFollowedVariant)
+{
+  RouteSpec spec;
+  // The fastest variant is the detour, 400 s faster; the other one is A.
+  m_router->Set(RouteBuilder(spec, true /* detour */));
+  m_router->SetVariants(nullptr, RouteBuilder(spec, false /* detour */));
+  m_beforeFollow = [this]() { RunOnGui([this]() { TEST(m_session->SwapActiveAlternative(1), ()); }); };
+  Start(spec);
+  RunOnGui([this]()
+  {
+    TEST(m_session->FollowsOtherVariantForTesting(), ());
+    TEST_EQUAL(m_session->GetRouteForTests()->GetRouteSegments()[kDivergenceIdx].GetSegment().GetFeatureId(), kRouteFid,
+               ());
+  });
+  m_candidateRouter->SetVariants(RouteBuilder(spec, false /* detour */), nullptr);
+  TrafficUpdate();
+  TEST_EQUAL(GetSearchCount(), 1, ());
+  TEST(GetEvents().empty(), ());
+}
+
+// A switch to a faster route keeps the variant the user picked, and the next reroute is not adjusted to the route the
+// user left.
+UNIT_CLASS_TEST(FasterRouteSessionTest, TestAcceptKeepsVariantAndDropsAdjustment)
+{
+  RouteSpec spec;
+  m_router->Set(RouteBuilder(spec, true /* detour */));
+  m_router->SetVariants(nullptr, RouteBuilder(spec, false /* detour */));
+  m_beforeFollow = [this]() { RunOnGui([this]() { TEST(m_session->SwapActiveAlternative(1), ()); }); };
+  Start(spec);
+  // In the other variant, a jam makes the detour faster.
+  m_candidateRouter->SetVariants(RouteBuilder(spec, true /* detour */), nullptr);
+  TrafficUpdate();
+  auto const offer = GetOffer();
+  TEST(offer, ());
+  RunOnGui([&]() { TEST(m_session->AcceptFasterRoute(offer->m_id), ()); });
+  DriveTo({0.0, 0.006});
+
+  auto const reroute = [this]()
+  {
+    RunOnGui([this]()
+    {
+      m_session->RebuildRoute({0.0, 0.006}, nullptr, nullptr, nullptr, RouterDelegate::kNoTimeout,
+                              SessionState::RouteRebuilding, true /* adjustToPrevRoute */);
+    });
+    WaitForBuilds();
+  };
+  reroute();
+  auto calls = m_router->GetCallLog();
+  TEST(!calls.back().m_adjust, ());
+  TEST(calls.back().m_otherVariant, ());
+  RunOnGui([this]() { TEST(m_session->FollowsOtherVariantForTesting(), ()); });
+  // The router built that route: the next one may be adjusted to it.
+  reroute();
+  calls = m_router->GetCallLog();
+  TEST(calls.back().m_adjust, ());
+  TEST(calls.back().m_otherVariant, ());
+}
+
+// An offer which no longer applies can't be accepted, e.g. after traffic was turned off.
+UNIT_CLASS_TEST(FasterRouteSessionTest, TestAcceptChecksOffer)
+{
+  Start(RouteSpec());
+  uint64_t const routeId = GetRouteId();
+  TrafficUpdate();
+  auto const offer = GetOffer();
+  TEST(offer, ());
+  RunOnGui([&]()
+  {
+    m_session->SetTrafficEnabled(false);
+    TEST(!m_session->AcceptFasterRoute(offer->m_id), ());
+  });
+  TEST_EQUAL(GetEvents(), vector<Ev>({Ev::Offered, Ev::Withdrawn}), ());
+  TEST_EQUAL(GetRouteId(), routeId, ());
+}
+
+// Picking the other route variant withdraws the offer.
+UNIT_CLASS_TEST(FasterRouteSessionTest, TestSwapAlternativeWithdrawsOffer)
+{
+  RouteSpec spec;
+  m_router->Set(RouteBuilder(spec, false /* detour */));
+  m_router->SetVariants(nullptr, RouteBuilder(spec, false /* detour */));
+  Start(spec);
+  TrafficUpdate();
+  TEST(GetOffer(), ());
+  RunOnGui([this]() { TEST(m_session->SwapActiveAlternative(1), ()); });
+  TEST_EQUAL(GetEvents(), vector<Ev>({Ev::Offered, Ev::Withdrawn}), ());
+}
+
+// The end of navigation withdraws the offer and cancels a search; a new trip doesn't inherit the holds.
+UNIT_CLASS_TEST(FasterRouteSessionTest, TestResetEndsOfferAndHolds)
+{
+  Start(RouteSpec());
+  TrafficUpdate();
+  auto const offer = GetOffer();
+  TEST(offer, ());
+  RunOnGui([this]() { m_session->Reset(); });
+  TEST_EQUAL(GetEvents(), vector<Ev>({Ev::Offered, Ev::Withdrawn}), ());
+
+  // A new trip, in the cool-down of the old one. A search in progress when it ends is cancelled.
+  auto const built = make_shared<TimedSignal>();
+  RunOnGui([&]()
+  {
+    m_built = built;
+    m_session->BuildRoute(Checkpoints(PointA(0), PointA(10)), RouterDelegate::kNoTimeout);
+  });
+  TEST(built->Wait(), ());
+  RunOnGui([this]() { TEST(m_session->EnableFollowMode(), ()); });
+  DriveTo({0.0, 0.005});
+  Advance(chrono::minutes(1));
+  SetCandidate(RouteSpec(), chrono::milliseconds(300));
+  TrafficUpdateNoWait();
+  RunOnGui([this]()
+  {
+    TEST_EQUAL(m_session->GetFasterRouteSearchCountForTesting(), 2, ());
+    TEST(m_session->IsFasterRouteSearchInFlightForTesting(), ());
+    m_session->Reset();
+    TEST(!m_session->IsFasterRouteSearchInFlightForTesting(), ());
+  });
+  this_thread::sleep_for(chrono::milliseconds(400));
+  RunOnGui([this]() { TEST_EQUAL(m_session->GetFasterRouteResultCountForTesting(), 1, ()); });
+}
+
+// Passing a stop withdraws the offer: its route has the old stops.
+UNIT_CLASS_TEST(FasterRouteSessionTest, TestPassingStopWithdrawsOffer)
+{
+  RouteSpec spec;
+  spec.m_stops = {2};
+  Start(spec);
+  TrafficUpdate();
+  TEST(GetOffer(), ());
+  // Up to the stop at point 2 (the route doesn't match positions beyond the next stop).
+  for (double const y : {0.008, 0.011, 0.014, 0.017, 0.0195, 0.01999})
+    DriveTo({0.0, y});
+  RunOnGui([this]() { TEST_EQUAL(m_session->GetCheckpoints().GetPassedIdx(), 1, ()); });
+  TEST_EQUAL(GetEvents(), vector<Ev>({Ev::Offered, Ev::Withdrawn}), ());
+}
+
+// Leaving the route while an offer is shown withdraws it.
+UNIT_CLASS_TEST(FasterRouteSessionTest, TestLeavingRouteWithdrawsOffer)
+{
+  Start(RouteSpec());
+  TrafficUpdate();
+  TEST(GetOffer(), ());
+  RunOnGui([this]()
+  {
+    for (int i = 0; i < 20 && m_session->GetStateForTesting() == SessionState::OnRoute; ++i)
+    {
+      m2::PointD const pt = {0.01 + 0.0005 * i, 0.006};
+      m_session->SetUserCurrentPosition(pt);
+      m_session->OnLocationPositionChanged(MakeGpsInfo(pt));
+    }
+    TEST_EQUAL(m_session->GetStateForTesting(), SessionState::RouteNeedsRebuild, ());
+  });
+  TEST_EQUAL(GetEvents(), vector<Ev>({Ev::Offered, Ev::Withdrawn}), ());
+}
+
+// A traffic update doesn't restart a search older than 10 s: it ends, its stale result is dropped, and the next
+// traffic update searches again at once.
+UNIT_CLASS_TEST(FasterRouteSessionTest, TestOldSearchIsNotRestarted)
+{
+  Start(RouteSpec());
+  SetCandidate(RouteSpec(), chrono::milliseconds(300));
+  TrafficUpdateNoWait();
+  Advance(chrono::seconds(11));
+  TrafficUpdateNoWait();
+  WaitForSearch();
+  TEST_EQUAL(m_candidateRouter->GetCalls(), 1, ());
+  RunOnGui([this]() { TEST_EQUAL(m_session->GetFasterRouteResultCountForTesting(), 1, ()); });
+  TEST(GetEvents().empty(), ());
+  SetCandidate(RouteSpec());
+  Advance(chrono::seconds(1));
+  TrafficUpdate();
+  TEST_EQUAL(GetSearchCount(), 2, ());
+  TEST_EQUAL(GetEvents(), vector<Ev>({Ev::Offered}), ());
+}
+
+// No search when less than 10 min are left.
+UNIT_CLASS_TEST(FasterRouteSessionTest, TestNoSearchNearFinish)
+{
+  RouteSpec spec;
+  spec.m_segmentSec = 55.0;  // 522 s left.
+  Start(spec);
+  TrafficUpdate();
+  TEST_EQUAL(GetSearchCount(), 0, ());
 }
 
 // No searches without a router factory (walking, cycling, transit and ruler routes) or for a router without traffic.

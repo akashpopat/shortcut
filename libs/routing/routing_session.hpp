@@ -352,7 +352,10 @@ public:
   bool AcceptFasterRoute(uint64_t offerId);
   /// Keeps the current route. \returns false if |offerId| is not the offer pending.
   bool DeclineFasterRoute(uint64_t offerId);
-  /// The offer waiting for an answer, if any.
+  /// Tells that a screen shows the offer |offerId| to the driver. Only then does leaving it unanswered count as a
+  /// decline. \returns false if it is not the offer pending.
+  bool MarkFasterRouteOfferShown(uint64_t offerId);
+  /// The offer waiting for an answer, if any. Its m_timeout is the time left to answer.
   std::optional<FasterRouteOffer> GetFasterRouteOffer() const;
   /// Ends the pending offer if its time is up. Called on every location update and by a timer.
   void CheckFasterRouteOfferTimeout();
@@ -369,6 +372,8 @@ public:
   /// The number of searches which ended (with or without a route) and were evaluated or dropped.
   uint32_t GetFasterRouteResultCountForTesting() const { return m_fasterRouteResultCount; }
   bool IsFasterRouteSearchInFlightForTesting() const { return m_fasterRouteRequest.has_value(); }
+  /// Whether the user follows the other route variant (SwapActiveAlternative()), which the router keeps building.
+  bool FollowsOtherVariantForTesting() const { return m_followsOtherVariant; }
   ///@}
 
   /// Returns the current route plan, if available
@@ -470,8 +475,10 @@ private:
   void OnFasterRouteFound(uint64_t requestId, std::shared_ptr<RoutesResult> const & result, RouterResultCode code);
   /// Switches to the route of the pending offer. \returns false if the offer no longer applies.
   bool SwitchToFasterRoute(FasterRouteEvent event);
-  /// Ends the pending offer with |event| and starts the hold which follows it.
-  void EndFasterRouteOffer(FasterRouteEvent event, std::chrono::steady_clock::duration hold);
+  /// Ends the pending offer with |event|.
+  void EndFasterRouteOffer(FasterRouteEvent event);
+  /// No offer of a route through the divergence point of the pending offer for a while.
+  void HoldDeclinedFasterRoute();
   /// Cancels the search in progress and withdraws the pending offer: the route or the state changed.
   void CancelFasterRoute();
   /// \returns true if the pending offer still applies to the followed route.
@@ -567,6 +574,8 @@ private:
     size_t m_passedCheckpointIdx = 0;
     /// m_trafficChangeCount when the search started: a later traffic change makes its result stale.
     uint32_t m_trafficChangeCount = 0;
+    /// When the search started, before any restart.
+    std::chrono::steady_clock::time_point m_startTime;
   };
   struct PendingFasterRoute
   {
@@ -574,6 +583,13 @@ private:
     FasterRouteRequest m_request;
     std::shared_ptr<RoutesResult> m_result;
     std::chrono::steady_clock::time_point m_deadline;
+    /// Whether a screen shows the offer (MarkFasterRouteOfferShown()).
+    bool m_shown = false;
+  };
+  struct DeclinedFasterRoute
+  {
+    m2::PointD m_divergencePoint;
+    std::chrono::steady_clock::time_point m_until;
   };
   FasterRouteRouterFactory m_fasterRouteRouterFactory;
   FasterRouteCallback m_fasterRouteCallback;
@@ -581,6 +597,14 @@ private:
   /// Made on the first search. Its router is made by |m_fasterRouteRouterFactory| when it is needed.
   std::unique_ptr<AsyncRouter> m_fasterRouteRouter;
   bool m_fasterRouteRouterIsSet = false;
+  /// Whether the router of the searches builds the other variant.
+  bool m_fasterRouteRouterIsOtherVariant = false;
+  /// Whether the router of the followed route builds the other variant: SwapActiveAlternative() switched it, and
+  /// neither BuildRoute() nor Reset() switched it back (IRouter::ClearState()).
+  bool m_followsOtherVariant = false;
+  /// After a switch to a faster route: the next route must not be adjusted to the last route the router built.
+  bool m_noAdjustToPrevRoute = false;
+  std::vector<DeclinedFasterRoute> m_declinedFasterRoutes;
   std::optional<FasterRouteRequest> m_fasterRouteRequest;
   std::optional<PendingFasterRoute> m_fasterRouteOffer;
   uint64_t m_fasterRouteRequestCounter = 0;

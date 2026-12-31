@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 
 namespace routing
@@ -19,25 +20,43 @@ class RouteBase;
 // The policy is in docs of the traffic design (comaps-triage/designs/live-traffic.md, 4.2).
 namespace faster_route
 {
-/// A search for a faster route starts on a traffic update, at most once in this interval.
+/// A search for a faster route starts on a traffic update, at most once in this interval...
 inline constexpr std::chrono::minutes kSearchInterval{3};
+/// ... or in this one after a search whose route left the current one too close ahead, or at once: the next one,
+/// from further on, may find a route which leaves it further ahead.
+inline constexpr std::chrono::minutes kSearchRetryInterval{1};
+/// A traffic update restarts a search in progress (it copied the traffic when it started) only while it is younger
+/// than this, so that a slow search still ends while traffic updates keep coming.
+inline constexpr std::chrono::seconds kMaxSearchAgeForRestart{10};
+/// A search is cancelled after this long.
+inline constexpr uint32_t kSearchTimeoutSec = 60;
+/// No search when less than this is left to the finish: there is hardly anything left to save.
+inline constexpr double kMinTimeToFinishSec = 10 * 60.0;
+
 /// A faster route is offered only if it saves at least the larger of these: kMinSavingSec, or kMinSavingShare of the
-/// remaining time.
+/// time of the part of the current route it replaces (from where it leaves the current route to where it joins it
+/// again). Not of the whole remaining time: on a trip with 5 h left, 10 % would be 30 min.
 inline constexpr double kMinSavingSec = 5 * 60.0;
 inline constexpr double kMinSavingShare = 0.10;
-/// Stickiness: the remaining time of the current route counts this much less when it is compared, so near-ties stay
-/// on the current route.
+/// Stickiness: the replaced part of the current route counts this much shorter when it is compared, so near-ties
+/// stay on the current route.
 inline constexpr double kStickinessBias = 0.04;
 /// The faster route must leave the current route at least this far ahead of the user, in driving time.
 inline constexpr double kMinTimeToDivergenceSec = 30.0;
+/// A candidate whose start is this much longer than the part of the current route it replaces before the first shared
+/// point (plus 10 %) begins with a detour of its own: it is not compared (see EvaluateFasterRoute()).
+inline constexpr double kMaxStartDetourM = 150.0;
+
 /// No offer for this long after any offer...
 inline constexpr std::chrono::minutes kOfferCooldown{5};
-/// ... after the driver declined one or left it unanswered ...
+/// ... no offer of a route which leaves the current one within kDeclinedDivergenceRadiusM of where a declined offer
+/// (or one left unanswered on screen) did, for this long. A new jam elsewhere can still bring an offer ...
 inline constexpr std::chrono::minutes kDeclineHold{15};
-/// ... and after a switch to a faster route: a route needs some time to prove itself, and two routes whose jams come
-/// and go must not alternate (flapping).
+inline constexpr double kDeclinedDivergenceRadiusM = 200.0;
+/// ... and none for this long after a switch to a faster route: a route needs some time to prove itself, and two
+/// routes whose jams come and go must not alternate (flapping).
 inline constexpr std::chrono::minutes kSwitchHold{10};
-/// An offer left unanswered for this long keeps the current route, as if declined.
+/// An offer left unanswered for this long keeps the current route.
 inline constexpr std::chrono::seconds kOfferTimeout{15};
 }  // namespace faster_route
 
@@ -69,7 +88,7 @@ struct FasterRouteOffer
   /// How far ahead of the user the faster route leaves the current one.
   double m_distanceToDivergenceM = 0.0;
   double m_timeToDivergenceSec = 0.0;
-  /// How long the offer waits for an answer.
+  /// How long the offer waits for an answer (from now, for GetFasterRouteOffer()).
   std::chrono::seconds m_timeout = faster_route::kOfferTimeout;
 
   /// For a preview: the faster route, from where the search started. It leaves the current route at
@@ -111,6 +130,9 @@ struct FasterRouteEvaluation
   double m_candidateTimeToEndSec = 0.0;
   double m_timeToDivergenceSec = 0.0;
   double m_distanceToDivergenceM = 0.0;
+  /// The time of the part of the current route which the candidate replaces, from the divergence point to where the
+  /// candidate joins the current route again (or to the finish).
+  double m_replacedTimeSec = 0.0;
   /// The first segment which differs, in the current route and in the candidate. The routes leave each other at the
   /// start of these segments.
   size_t m_currentDivergenceSegIdx = 0;
@@ -120,9 +142,14 @@ struct FasterRouteEvaluation
 /// Where the candidate and the current route part.
 struct RouteDivergence
 {
+  /// The first shared point: the ends of these segments.
+  size_t m_currentStartSegIdx = 0;
+  size_t m_candidateStartSegIdx = 0;
   /// First differing segments, see FasterRouteEvaluation.
   size_t m_currentSegIdx = 0;
   size_t m_candidateSegIdx = 0;
+  /// Where the candidate joins the current route again: the end of this segment of the current route.
+  size_t m_currentRejoinSegIdx = 0;
 };
 
 /// \brief Finds where |candidate| leaves |current|. The candidate starts near the user, who is on |current| at or after
@@ -135,9 +162,14 @@ FasterRouteEvaluation::Verdict FindRouteDivergence(RouteBase const & current, si
 
 /// \brief Compares |candidate| with the followed route |current| (at the user's position) by the faster route policy:
 /// the divergence point at least kMinTimeToDivergenceSec ahead, no closure on the candidate, and a saving of at least
-/// max(kMinSavingSec, kMinSavingShare * remaining time) after the stickiness bias. The saving is the difference of the
+/// max(kMinSavingSec, kMinSavingShare * replaced time) after the stickiness bias. The saving is the difference of the
 /// times after the divergence point: before it the routes are the same.
-FasterRouteEvaluation EvaluateFasterRoute(Route const & current, size_t currentFromSegIdx, RouteBase const & candidate);
+/// |currentFromDistM| is the distance along |current| from which the candidate was searched (where the user was then);
+/// without it, the start of segment |currentFromSegIdx|. A candidate which begins with a detour before it joins the
+/// current route (see kMaxStartDetourM) gets NoCommonStart: the saving counts only what comes after the first shared
+/// point, and the preview shows only what comes after the divergence point.
+FasterRouteEvaluation EvaluateFasterRoute(Route const & current, size_t currentFromSegIdx, RouteBase const & candidate,
+                                          std::optional<double> currentFromDistM = std::nullopt);
 
 std::string DebugPrint(FasterRouteEvent event);
 std::string DebugPrint(FasterRouteEvaluation::Verdict verdict);
