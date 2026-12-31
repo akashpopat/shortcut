@@ -63,6 +63,10 @@ typedef void (^MWMImageHeightBlock)(UIImage *, NSString *, NSString *);
 /// Removes an intermediate stop from the route being followed without leaving navigation. Returns NO if
 /// the route can't be changed while navigating now.
 + (BOOL)removeStopWhileNavigating:(MWMRoutePoint *)point;
+/// The number of stop edits while navigating that failed so far. A failure the core reports while handling an edit
+/// (another edit is still building) comes before the edit call returns, so comparing this before and after the call
+/// tells whether the edit was refused.
++ (NSUInteger)stopEditFailureCount;
 + (void)removePoints;
 
 + (void)buildFromPoint:(MWMRoutePoint *)start bestRouter:(BOOL)bestRouter;

@@ -162,8 +162,16 @@ char const *kRenderAltitudeImagesQueueLabel = "mapsme.mwmrouter.renderAltitudeIm
   return self;
 }
 
+static NSUInteger gStopEditFailureCount = 0;
+
++ (NSUInteger)stopEditFailureCount
+{
+  return gStopEditFailureCount;
+}
+
 + (void)showStopEditFailedToast:(BOOL)isAdd busy:(BOOL)busy
 {
+  ++gStopEditFailureCount;
   // English fallbacks: these strings are not translated yet.
   NSBundle * bundle = NSBundle.mainBundle;
   NSString * text;

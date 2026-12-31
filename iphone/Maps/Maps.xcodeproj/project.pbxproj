@@ -103,6 +103,7 @@
 		340475651E081A4600C92850 /* MWMRouter.mm in Sources */ = {isa = PBXBuildFile; fileRef = 340475361E081A4600C92850 /* MWMRouter.mm */; };
 		3404756B1E081A4600C92850 /* MWMSearch+CoreSpotlight.mm in Sources */ = {isa = PBXBuildFile; fileRef = 3404753B1E081A4600C92850 /* MWMSearch+CoreSpotlight.mm */; };
 		3404756E1E081A4600C92850 /* MWMSearch.mm in Sources */ = {isa = PBXBuildFile; fileRef = 3404753D1E081A4600C92850 /* MWMSearch.mm */; };
+		CA961A78D7FBCF15F7E8F195 /* MWMAlongRouteSearch.mm in Sources */ = {isa = PBXBuildFile; fileRef = E0CE9DC132E3DF03014D630C /* MWMAlongRouteSearch.mm */; };
 		340475711E081A4600C92850 /* MWMSettings.mm in Sources */ = {isa = PBXBuildFile; fileRef = 340475411E081A4600C92850 /* MWMSettings.mm */; };
 		3404757E1E081B3300C92850 /* iosOGLContext.mm in Sources */ = {isa = PBXBuildFile; fileRef = 3404757A1E081B3300C92850 /* iosOGLContext.mm */; };
 		340475811E081B3300C92850 /* iosOGLContextFactory.mm in Sources */ = {isa = PBXBuildFile; fileRef = 3404757C1E081B3300C92850 /* iosOGLContextFactory.mm */; };
@@ -193,6 +194,7 @@
 		34AB66801FC5AA330078E451 /* MWMiPhoneRoutePreview.xib in Resources */ = {isa = PBXBuildFile; fileRef = 34AB65FE1FC5AA320078E451 /* MWMiPhoneRoutePreview.xib */; };
 		34AB66831FC5AA330078E451 /* NavigationAddPointToastView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34AB66001FC5AA320078E451 /* NavigationAddPointToastView.swift */; };
 		34AB66861FC5AA330078E451 /* MWMNavigationInfoView.mm in Sources */ = {isa = PBXBuildFile; fileRef = 34AB66011FC5AA320078E451 /* MWMNavigationInfoView.mm */; };
+		E71B74AE13D202F0205F78AE /* MWMAlongRouteViewController.mm in Sources */ = {isa = PBXBuildFile; fileRef = 8E857ED4AC4990FAE4FE1C72 /* MWMAlongRouteViewController.mm */; };
 		34AB66891FC5AA330078E451 /* NavigationControlView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34AB66021FC5AA320078E451 /* NavigationControlView.swift */; };
 		34AB668C1FC5AA330078E451 /* NavigationStreetNameView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34AB66031FC5AA320078E451 /* NavigationStreetNameView.swift */; };
 		34AC8FD11EFC02C000E7F910 /* MWMRoutePoint.mm in Sources */ = {isa = PBXBuildFile; fileRef = 34AC8FC71EFC01F500E7F910 /* MWMRoutePoint.mm */; };
@@ -871,6 +873,8 @@
 		3404753B1E081A4600C92850 /* MWMSearch+CoreSpotlight.mm */ = {isa = PBXFileReference; fileEncoding = 4; indentWidth = 2; lastKnownFileType = sourcecode.cpp.objcpp; path = "MWMSearch+CoreSpotlight.mm"; sourceTree = "<group>"; tabWidth = 2; };
 		3404753C1E081A4600C92850 /* MWMSearch.h */ = {isa = PBXFileReference; fileEncoding = 4; indentWidth = 2; lastKnownFileType = sourcecode.c.h; path = MWMSearch.h; sourceTree = "<group>"; tabWidth = 2; };
 		3404753D1E081A4600C92850 /* MWMSearch.mm */ = {isa = PBXFileReference; fileEncoding = 4; indentWidth = 2; lastKnownFileType = sourcecode.cpp.objcpp; path = MWMSearch.mm; sourceTree = "<group>"; tabWidth = 2; };
+		E0CE9DC132E3DF03014D630C /* MWMAlongRouteSearch.mm */ = {isa = PBXFileReference; fileEncoding = 4; indentWidth = 2; lastKnownFileType = sourcecode.cpp.objcpp; path = MWMAlongRouteSearch.mm; sourceTree = "<group>"; tabWidth = 2; };
+		96785AD068F4C2584788A2DD /* MWMAlongRouteSearch.h */ = {isa = PBXFileReference; fileEncoding = 4; indentWidth = 2; lastKnownFileType = sourcecode.c.h; path = MWMAlongRouteSearch.h; sourceTree = "<group>"; tabWidth = 2; };
 		3404753E1E081A4600C92850 /* MWMSearchObserver.h */ = {isa = PBXFileReference; fileEncoding = 4; indentWidth = 2; lastKnownFileType = sourcecode.c.h; path = MWMSearchObserver.h; sourceTree = "<group>"; tabWidth = 2; };
 		340475401E081A4600C92850 /* MWMSettings.h */ = {isa = PBXFileReference; fileEncoding = 4; indentWidth = 2; lastKnownFileType = sourcecode.c.h; path = MWMSettings.h; sourceTree = "<group>"; tabWidth = 2; };
 		340475411E081A4600C92850 /* MWMSettings.mm */ = {isa = PBXFileReference; fileEncoding = 4; indentWidth = 2; lastKnownFileType = sourcecode.cpp.objcpp; path = MWMSettings.mm; sourceTree = "<group>"; tabWidth = 2; };
@@ -1013,6 +1017,8 @@
 		34AB65FF1FC5AA320078E451 /* MWMRoutePreview.h */ = {isa = PBXFileReference; fileEncoding = 4; indentWidth = 2; lastKnownFileType = sourcecode.c.h; path = MWMRoutePreview.h; sourceTree = "<group>"; tabWidth = 2; };
 		34AB66001FC5AA320078E451 /* NavigationAddPointToastView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = NavigationAddPointToastView.swift; sourceTree = "<group>"; };
 		34AB66011FC5AA320078E451 /* MWMNavigationInfoView.mm */ = {isa = PBXFileReference; fileEncoding = 4; indentWidth = 2; lastKnownFileType = sourcecode.cpp.objcpp; path = MWMNavigationInfoView.mm; sourceTree = "<group>"; tabWidth = 2; };
+		8E857ED4AC4990FAE4FE1C72 /* MWMAlongRouteViewController.mm */ = {isa = PBXFileReference; fileEncoding = 4; indentWidth = 2; lastKnownFileType = sourcecode.cpp.objcpp; path = MWMAlongRouteViewController.mm; sourceTree = "<group>"; tabWidth = 2; };
+		EFB54FB64BC016BDB33564AC /* MWMAlongRouteViewController.h */ = {isa = PBXFileReference; fileEncoding = 4; indentWidth = 2; lastKnownFileType = sourcecode.c.h; path = MWMAlongRouteViewController.h; sourceTree = "<group>"; tabWidth = 2; };
 		34AB66021FC5AA320078E451 /* NavigationControlView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = NavigationControlView.swift; sourceTree = "<group>"; };
 		34AB66031FC5AA320078E451 /* NavigationStreetNameView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = NavigationStreetNameView.swift; sourceTree = "<group>"; };
 		34AC8FC71EFC01F500E7F910 /* MWMRoutePoint.mm */ = {isa = PBXFileReference; fileEncoding = 4; indentWidth = 2; lastKnownFileType = sourcecode.cpp.objcpp; path = MWMRoutePoint.mm; sourceTree = "<group>"; tabWidth = 2; };
@@ -2303,6 +2309,8 @@
 				3404753B1E081A4600C92850 /* MWMSearch+CoreSpotlight.mm */,
 				3404753C1E081A4600C92850 /* MWMSearch.h */,
 				3404753D1E081A4600C92850 /* MWMSearch.mm */,
+				E0CE9DC132E3DF03014D630C /* MWMAlongRouteSearch.mm */,
+				96785AD068F4C2584788A2DD /* MWMAlongRouteSearch.h */,
 				3404753E1E081A4600C92850 /* MWMSearchObserver.h */,
 				3430643F1E9FDC7300DC7665 /* SearchIndex.swift */,
 			);
@@ -2594,6 +2602,8 @@
 			children = (
 				34AB65CF1FC5AA320078E451 /* MWMNavigationInfoView.h */,
 				34AB66011FC5AA320078E451 /* MWMNavigationInfoView.mm */,
+				8E857ED4AC4990FAE4FE1C72 /* MWMAlongRouteViewController.mm */,
+				EFB54FB64BC016BDB33564AC /* MWMAlongRouteViewController.h */,
 				34AB65D01FC5AA320078E451 /* MWMNavigationInfoView.xib */,
 				34AB66001FC5AA320078E451 /* NavigationAddPointToastView.swift */,
 				34AB66021FC5AA320078E451 /* NavigationControlView.swift */,
@@ -4654,6 +4664,7 @@
 				471A7BC02481C82500A0D4C1 /* BookmarkTitleCell.swift in Sources */,
 				47F67D1521CAB21B0069754E /* MWMImageCoder.m in Sources */,
 				34AB66861FC5AA330078E451 /* MWMNavigationInfoView.mm in Sources */,
+				E71B74AE13D202F0205F78AE /* MWMAlongRouteViewController.mm in Sources */,
 				34C9BD051C6DB693000DC38D /* MWMViewController.m in Sources */,
 				F6E2FDA41E097BA00083EBEC /* MWMCuisineEditorViewController.mm in Sources */,
 				3454D7CB1E07F045004AF2AD /* UIColor+MapsMeColor.m in Sources */,
@@ -4666,6 +4677,7 @@
 				340475711E081A4600C92850 /* MWMSettings.mm in Sources */,
 				33046832219C57180041F3A8 /* CategorySettingsViewController.swift in Sources */,
 				3404756E1E081A4600C92850 /* MWMSearch.mm in Sources */,
+				CA961A78D7FBCF15F7E8F195 /* MWMAlongRouteSearch.mm in Sources */,
 				EDF838842C00B640007E4E67 /* SynchronizationFileWriter.swift in Sources */,
 				27362BE42F43257A00BCB1FB /* MapSearchButton.swift in Sources */,
 				993DF10823F6BDB100AC231A /* IColors.swift in Sources */,

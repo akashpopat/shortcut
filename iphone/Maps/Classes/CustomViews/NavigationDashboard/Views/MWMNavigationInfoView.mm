@@ -1,5 +1,7 @@
 #import "MWMNavigationInfoView.h"
 #import "CLLocation+Mercator.h"
+#import "MWMAlongRouteSearch.h"
+#import "MWMAlongRouteViewController.h"
 #import "MWMButton.h"
 #import "MWMLocationHelpers.h"
 #import "MWMLocationManager.h"
@@ -93,6 +95,12 @@ BOOL defaultOrientation(CGSize const &size) {
 @property(weak, nonatomic) MWMNavigationDashboardEntity *navigationInfo;
 
 @property(nonatomic) BOOL hasLocation;
+
+// The search buttons search along the route while navigating by car (#359).
+@property(nonatomic) BOOL alongRouteButtons;
+// The look of the buttons for the viewport search, to restore it.
+@property(nonatomic) NSArray<UIImage *> * defaultSearchImages;
+@property(nonatomic) NSArray<NSString *> * defaultSearchLabels;
 
 @property(nonatomic) NSLayoutConstraint *topConstraint;
 @property(nonatomic) NSLayoutConstraint *leftConstraint;
@@ -191,7 +199,81 @@ BOOL defaultOrientation(CGSize const &size) {
   }
 }
 
+- (NSArray<MWMButton *> *)orderedSearchButtons
+{
+  return @[
+    self.searchGasButton, self.searchParkingButton, self.searchEatButton, self.searchFoodButton, self.searchATMButton
+  ];
+}
+
+// While navigating by car the buttons take other meanings: fuel and charging, rest areas and toilets, food, parking,
+// and more (the normal search, where ATM is).
+- (void)updateSearchButtons
+{
+  BOOL const alongRoute = [MWMAlongRouteSearch isAvailable];
+  if (alongRoute == self.alongRouteButtons)
+    return;
+  self.alongRouteButtons = alongRoute;
+  NSArray<MWMButton *> * buttons = [self orderedSearchButtons];
+  if (!self.defaultSearchImages)
+  {
+    NSMutableArray<UIImage *> * images = [NSMutableArray array];
+    NSMutableArray<NSString *> * labels = [NSMutableArray array];
+    for (MWMButton * button in buttons)
+    {
+      [images addObject:[button imageForState:UIControlStateNormal] ?: [[UIImage alloc] init]];
+      [labels addObject:button.accessibilityLabel ?: @""];
+    }
+    self.defaultSearchImages = images;
+    self.defaultSearchLabels = labels;
+  }
+  if (!alongRoute)
+  {
+    for (NSUInteger i = 0; i < buttons.count; ++i)
+    {
+      [buttons[i] setImage:self.defaultSearchImages[i] forState:UIControlStateNormal];
+      buttons[i].accessibilityLabel = self.defaultSearchLabels[i];
+    }
+    return;
+  }
+  auto symbolConfig = [UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightMedium];
+  UIImage * rest = [UIImage systemImageNamed:@"toilet" withConfiguration:symbolConfig]
+                     ?: [UIImage systemImageNamed:@"cup.and.saucer" withConfiguration:symbolConfig];
+  UIImage * more = [UIImage systemImageNamed:@"ellipsis" withConfiguration:symbolConfig];
+  NSArray<UIImage *> * images =
+      @[self.defaultSearchImages[0], rest, self.defaultSearchImages[2], self.defaultSearchImages[1], more];
+  NSArray<NSString *> * labels = @[
+    L(@"along_route_fuel_and_charging"), L(@"along_route_rest_and_toilets"), L(@"along_route_food"),
+    L(@"along_route_parking"), L(@"placepage_more_button")
+  ];
+  for (NSUInteger i = 0; i < buttons.count; ++i)
+  {
+    [buttons[i] setImage:images[i] forState:UIControlStateNormal];
+    buttons[i].accessibilityLabel = labels[i];
+  }
+}
+
 - (IBAction)searchButtonTouchUpInside:(MWMButton *)sender {
+  if (self.alongRouteButtons && [MWMAlongRouteSearch isAvailable])
+  {
+    [self setSearchState:NavigationSearchState::MinimizedNormal animated:YES];
+    if (sender == self.searchATMButton)
+    {
+      // More: the normal search, with all the categories.
+      [self.searchManager startSearchingWithIsRouting:YES];
+      return;
+    }
+    MWMAlongRouteGroup group = MWMAlongRouteGroupFuel;
+    if (sender == self.searchParkingButton)
+      group = MWMAlongRouteGroupRest;
+    else if (sender == self.searchEatButton)
+      group = MWMAlongRouteGroupFood;
+    else if (sender == self.searchFoodButton)
+      group = MWMAlongRouteGroupParking;
+    [MWMAlongRouteViewController presentForGroup:group];
+    return;
+  }
+
   auto const body = ^(NavigationSearchState state) {
     NSString * text = [kSearchButtonRequest.at(state) stringByAppendingString:@" "];
     NSString * locale = [[AppInfo sharedInfo] languageId];
@@ -404,6 +486,8 @@ BOOL defaultOrientation(CGSize const &size) {
 }
 
 - (void)setSearchState:(NavigationSearchState)searchState animated:(BOOL)animated {
+  if (searchState == NavigationSearchState::Maximized)
+    [self updateSearchButtons];
   self.searchState = searchState;
   auto block = ^{
     [self layoutSearch];

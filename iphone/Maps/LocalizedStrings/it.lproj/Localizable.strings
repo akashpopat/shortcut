@@ -604,6 +604,24 @@
 "navigation_add_stop_failed" = "Couldn't add the stop. The route wasn't changed.";
 "navigation_remove_stop_failed" = "Couldn't remove the stop. The route wasn't changed.";
 "navigation_stop_edit_busy" = "The route is still being updated. Try again in a moment.";
+"along_route_fuel_and_charging" = "Gas and charging along the route";
+"along_route_rest_and_toilets" = "Rest areas and toilets along the route";
+"along_route_food" = "Food along the route";
+"along_route_parking" = "Parking along the route";
+/* The extra time to stop at a place and get back on the route, in minutes. */
+"along_route_detour" = "+%d min";
+/* The same, estimated until the detour is routed. */
+"along_route_detour_estimate" = "~+%d min";
+/* Motorway services on the other side of the motorway: reachable only by turning around. */
+"along_route_other_carriageway" = "other side";
+/* A badge on the result with the best trade-off between detour and distance. */
+"along_route_best" = "Best";
+"along_route_empty" = "Nothing found ahead on the route";
+"along_route_timed_out" = "The search took too long. Some places may be missing.";
+"along_route_no_route" = "Search along the route works while navigating by car.";
+/* %@ is the name of the place. Also spoken by the voice instructions. */
+"along_route_stop_added" = "Stop added: %@";
+"along_route_undo" = "Undo";
 "start_from_my_position" = "Parti da";
 /* Title for button when a route was saved. */
 "saved" = "Salvato";
