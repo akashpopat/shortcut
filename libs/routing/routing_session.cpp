@@ -49,6 +49,14 @@ namespace routing
 using namespace location;
 using namespace traffic;
 
+void SyncSubrouteIdxOfVariants(RoutesResult & result, size_t subrouteIdx)
+{
+  // All variants go through the same checkpoints, so they have the same subroutes.
+  for (auto & variant : result.m_routes)
+    if (subrouteIdx < variant.GetSubrouteCount())
+      variant.SetCurrentSubrouteIdx(subrouteIdx);
+}
+
 void FormatDistance(double dist, std::string & value, std::string & suffix)
 {
   platform::Distance d = platform::Distance::CreateFormatted(dist);
@@ -831,13 +839,13 @@ void RoutingSession::PassCheckpoints()
   while (!m_checkpoints.IsFinished() && m_route->IsSubroutePassed(m_checkpoints.GetPassedIdx()))
   {
     m_route->PassNextSubroute();
-    // Keep the active RouteBase in m_lastResult in sync so a later RouteCall (e.g. drape engine
+    // Keep the RouteBases in m_lastResult in sync so a later RouteCall (e.g. drape engine
     // reinit) doesn't re-render already-passed subroutes via InsertSingleRoute's
-    // route.GetCurrentSubrouteIdx() loop start.
+    // route.GetCurrentSubrouteIdx() loop start. All variants: SwapActiveAlternative() follows one of them.
     if (m_lastResult)
     {
       CHECK(m_lastResult->IsValid(), ());
-      m_lastResult->GetActive().SetCurrentSubrouteIdx(m_route->GetCurrentSubrouteIdx());
+      SyncSubrouteIdxOfVariants(*m_lastResult, m_route->GetCurrentSubrouteIdx());
     }
 
     m_checkpoints.PassNextPoint();
@@ -984,8 +992,8 @@ void RoutingSession::AssignRoute(std::shared_ptr<RoutesResult> const & result, R
     {
       route->PassNextSubroute();
     }
-    // Like PassCheckpoints(), keep the active alternative in sync with the followed route.
-    result->GetActive().SetCurrentSubrouteIdx(route->GetCurrentSubrouteIdx());
+    // Like PassCheckpoints(), keep the variants in sync with the followed route.
+    SyncSubrouteIdxOfVariants(*result, route->GetCurrentSubrouteIdx());
   }
   else
   {

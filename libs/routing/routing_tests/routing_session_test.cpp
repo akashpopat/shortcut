@@ -1278,6 +1278,8 @@ struct GatedRouterState
   size_t m_returnedCount = 0;
   // Result of every call after the first one.
   RouterResultCode m_rebuildCode = RouterResultCode::NoError;
+  // Whether to answer with a second variant of the route when alternatives are asked for.
+  bool m_alternatives = false;
 };
 
 class GatedRouter : public IRouter
@@ -1290,7 +1292,7 @@ public:
   void SetGuides(GuidesTracks && /* guides */) override {}
 
   RouterResultCode CalculateRoute(Checkpoints const & checkpoints, m2::PointD const & /* startDirection */, bool adjust,
-                                  bool /* needAlternatives */, RouterDelegate const & /* delegate */,
+                                  bool needAlternatives, RouterDelegate const & /* delegate */,
                                   RoutesResult & result) override
   {
     bool isFirst = false;
@@ -1336,7 +1338,9 @@ public:
       else
         subroutes.emplace_back(junction(points[i]), junction(points[i + 1]), i - passedIdx, i - passedIdx + 1);
     route.SetSubroutes(std::move(subroutes), passedIdx);
-    result.MakeFrom(GetName(), std::move(route));
+    result.MakeFrom(GetName(), Route(route));
+    if (needAlternatives && m_state->m_alternatives)
+      result.m_routes.emplace_back(std::move(static_cast<RouteBase &>(route)));
     {
       lock_guard<mutex> lock(m_state->m_mutex);
       ++m_state->m_returnedCount;
@@ -1586,6 +1590,44 @@ UNIT_CLASS_TEST(AsyncGuiThreadTestWithRoutingSession, TestStopEditDroppedAtFinis
          ());
     TEST(!m_session->HasPendingCheckpoints(), ());
     TEST(m_session->IsFinished(), ());
+  });
+}
+
+// Passed stops stay passed when the user picks the other variant of the route.
+UNIT_CLASS_TEST(AsyncGuiThreadTestWithRoutingSession, TestSwapActiveAlternativeKeepsPassedStops)
+{
+  m2::PointD const kS = {0.0, 0.001}, kA = {0.0, 0.002}, kF = {0.0, 0.003};
+  auto const state = make_shared<GatedRouterState>();
+  state->m_alternatives = true;
+  TimedSignal built;
+  RunOnGui([&]()
+  {
+    InitRoutingSession();
+    m_session->SetRouter(make_unique<GatedRouter>(state), nullptr);
+    m_session->SetCheckpointCallback([](size_t /* passedCheckpointIdx */) {});
+    m_session->SetRoutingCallbacks([&built](RoutesResult const &, RouterResultCode) { built.Signal(); },
+                                   nullptr /* rebuildReadyCallback */, nullptr /* needMoreMapsCallback */,
+                                   nullptr /* removeRouteCallback */);
+    m_session->BuildRoute(Checkpoints({kS, kA, kF}), RouterDelegate::kNoTimeout);
+  });
+  TEST(built.WaitUntil(steady_clock::now() + kRouteBuildingMaxDuration), ("Route was not built."));
+
+  RunOnGui([&]()
+  {
+    for (auto const & pt : {kS, m2::PointD(0.0, 0.0015), kA, m2::PointD(0.0, 0.0025)})
+      m_session->OnLocationPositionChanged(MakeGpsInfo(pt));
+    TEST_EQUAL(m_session->GetCheckpoints().GetPassedIdx(), 1, ());
+    TEST_EQUAL(m_session->GetRouteForTests()->GetCurrentSubrouteIdx(), 1, ());
+    TEST(m_session->SwapActiveAlternative(1), ());
+    TEST_EQUAL(m_session->GetRouteForTests()->GetCurrentSubrouteIdx(), 1, ());
+    bool called = false;
+    m_session->RouteCall([&called](RoutesResult const & result)
+    {
+      called = true;
+      for (auto const & variant : result.m_routes)
+        TEST_EQUAL(variant.GetCurrentSubrouteIdx(), 1, ());
+    });
+    TEST(called, ());
   });
 }
 

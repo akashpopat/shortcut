@@ -477,5 +477,8 @@ private:
 
 void FormatDistance(double dist, std::string & value, std::string & suffix);
 
+/// Sets the current subroute of every variant of |result|.
+void SyncSubrouteIdxOfVariants(RoutesResult & result, size_t subrouteIdx);
+
 std::string DebugPrint(SessionState state);
 }  // namespace routing
