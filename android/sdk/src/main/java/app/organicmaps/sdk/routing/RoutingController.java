@@ -523,7 +523,12 @@ public class RoutingController
     if (isNavigating() && mNavigationStops.add(mapObject))
     {
       if (mContainer != null)
+      {
+        // A routing event refreshes the panel when the route is rebuilt, but an edit that changes nothing (the
+        // route already goes there, or another edit is building) has none.
+        mContainer.refreshNavigationController();
         mContainer.onAddedStop();
+      }
       return;
     }
 
@@ -543,7 +548,12 @@ public class RoutingController
     if (isNavigating() && mNavigationStops.remove(info))
     {
       if (mContainer != null)
+      {
+        // A passed stop is removed without rebuilding the route, so no routing event refreshes the stops of the
+        // progress bar in the navigation panel.
+        mContainer.refreshNavigationController();
         mContainer.onRemovedStop();
+      }
       return;
     }
 

@@ -56,6 +56,12 @@ public final class RoutingControllerStopsTest
     }
 
     @Override
+    public void refreshNavigationController()
+    {
+      mEvents.add("refreshNavigation");
+    }
+
+    @Override
     public void onResetToPlanningState()
     {
       mEvents.add("resetToPlanning");
@@ -105,7 +111,7 @@ public final class RoutingControllerStopsTest
     assertTrue(controller.isNavigating());
     assertEquals(1, stops.mAdded.size());
     assertSame(fuel, stops.mAdded.get(0));
-    assertEquals(List.of("addedStop"), container.mEvents);
+    assertEquals(List.of("refreshNavigation", "addedStop"), container.mEvents);
   }
 
   @Test
@@ -121,6 +127,6 @@ public final class RoutingControllerStopsTest
     assertTrue(controller.isNavigating());
     assertEquals(1, stops.mRemoved.size());
     assertSame(info, stops.mRemoved.get(0));
-    assertEquals(List.of("removedStop"), container.mEvents);
+    assertEquals(List.of("refreshNavigation", "removedStop"), container.mEvents);
   }
 }
