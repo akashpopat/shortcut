@@ -705,14 +705,16 @@ static MWMAlongRouteUndoBar * gUndoBar;
   [alert addAction:[UIAlertAction actionWithTitle:L(@"cancel")
                                             style:UIAlertActionStyleCancel
                                           handler:^(UIAlertAction *) {
-                                            weakSelf.confirming = NO;
-                                            [weakSelf restartAutoClose];
+                                            __typeof(self) strongSelf = weakSelf;
+                                            strongSelf.confirming = NO;
+                                            [strongSelf restartAutoClose];
                                           }]];
   [alert addAction:[UIAlertAction actionWithTitle:L(@"placepage_add_stop")
                                             style:UIAlertActionStyleDefault
                                           handler:^(UIAlertAction *) {
-                                            weakSelf.confirming = NO;
-                                            [weakSelf addStop:result];
+                                            __typeof(self) strongSelf = weakSelf;
+                                            strongSelf.confirming = NO;
+                                            [strongSelf addStop:result];
                                           }]];
   [self presentViewController:alert animated:YES completion:nil];
 }
@@ -782,6 +784,12 @@ static MWMAlongRouteUndoBar * gUndoBar;
 }
 
 #pragma mark - UITableViewDelegate
+
+// Scrolling the rows is input: the sheet doesn't close under a finger.
+- (void)scrollViewWillBeginDragging:(UIScrollView *)scrollView
+{
+  [self restartAutoClose];
+}
 
 - (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath
 {
