@@ -76,7 +76,12 @@ public class AlongRouteSheet extends BottomSheetDialogFragment
   @Nullable
   private AlongRouteRows.Strings mStrings;
 
-  private final Runnable mAutoClose = this::dismissAllowingStateLoss;
+  // Checks isAdded(): a timer posted by a late callback must not dismiss a sheet that is already detached.
+  private final Runnable mAutoClose = () ->
+  {
+    if (isAdded())
+      dismissAllowingStateLoss();
+  };
 
   private final LocationListener mLocationListener = new LocationListener() {
     @Override
@@ -227,6 +232,8 @@ public class AlongRouteSheet extends BottomSheetDialogFragment
       dismissAllowingStateLoss();
     else if (getChildFragmentManager().findFragmentByTag(FarSideConfirmDialog.TAG) instanceof DialogFragment confirm)
       confirm.dismissAllowingStateLoss();
+    // Dismissing the confirmation restarts the timer (onFarSideDialogClosed), so cancel it last.
+    UiThread.cancelDelayedTasks(mAutoClose);
   }
 
   private void restartAutoClose()
