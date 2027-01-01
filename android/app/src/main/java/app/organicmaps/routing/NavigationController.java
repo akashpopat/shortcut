@@ -19,6 +19,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.lifecycle.Lifecycle;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.preference.PreferenceManager;
 import app.organicmaps.MwmApplication;
@@ -80,6 +81,10 @@ public class NavigationController implements TrafficManager.TrafficCallback, Nav
   @Nullable
   private ObjectAnimator mFasterRouteCountdownAnimator;
   private long mFasterRouteOfferId;
+  // Whether the core was told that the driver sees the offer mFasterRouteOfferId.
+  private boolean mFasterRouteOfferMarkedShown;
+  @NonNull
+  private final AppCompatActivity mActivity;
 
   private final NavMenu mNavMenu;
   View.OnClickListener mOnSettingsClickListener;
@@ -100,6 +105,7 @@ public class NavigationController implements TrafficManager.TrafficCallback, Nav
                               View.OnClickListener onTrackRecordingClickListener,
                               NavMenu.OnMenuSizeChangedListener onMenuSizeChangedListener)
   {
+    mActivity = activity;
     mSharedPreferences = PreferenceManager.getDefaultSharedPreferences(activity);
     boolean mSpeedLimitEnabled = mSharedPreferences.getBoolean(getString(activity, R.string.pref_speedlimit), true);
     mMapButtonsViewModel = new ViewModelProvider(activity).get(MapButtonsViewModel.class);
@@ -263,7 +269,7 @@ public class NavigationController implements TrafficManager.TrafficCallback, Nav
   {
     switch (offer.event)
     {
-    case FasterRouteOffer.EVENT_OFFERED -> showFasterRoute(offer, true /* announce */);
+    case FasterRouteOffer.EVENT_OFFERED -> showFasterRoute(offer);
     case FasterRouteOffer.EVENT_AUTO_ACCEPTED ->
     {
       hideFasterRoute();
@@ -282,13 +288,18 @@ public class NavigationController implements TrafficManager.TrafficCallback, Nav
   }
 
   /**
-   * Shows again the offer waiting for an answer, e.g. after the activity was re-created.
+   * Shows the offer waiting for an answer when the activity comes to the front: after it was re-created, or when it
+   * was shown while the activity was stopped (screen off, phone locked with a car screen). Called from onResume().
    */
   public void restoreFasterRoute()
   {
     final FasterRouteOffer offer = RoutingController.get().getFasterRouteOffer();
-    if (offer != null && offer.timeoutSec > 0 && offer.id != mFasterRouteOfferId)
-      showFasterRoute(offer, false /* announce */);
+    if (offer == null || offer.timeoutSec <= 0)
+      return;
+    if (offer.id != mFasterRouteOfferId)
+      showFasterRoute(offer);
+    // onResume() runs before the lifecycle is RESUMED: the driver sees the offer now.
+    markFasterRouteShown(offer, false /* announce */);
   }
 
   @NonNull
@@ -297,7 +308,7 @@ public class NavigationController implements TrafficManager.TrafficCallback, Nav
     return offer.getSavingMinutes() + "\u00A0" + context.getString(R.string.minute);
   }
 
-  private void showFasterRoute(@NonNull FasterRouteOffer offer, boolean announce)
+  private void showFasterRoute(@NonNull FasterRouteOffer offer)
   {
     if (mFasterRouteFrame == null || mFasterRouteTitle == null || mFasterRouteDetails == null)
       return;
@@ -307,12 +318,25 @@ public class NavigationController implements TrafficManager.TrafficCallback, Nav
     mFasterRouteDetails.setText(
         context.getString(R.string.faster_route_leaves_route_in,
                           StringUtils.nativeFormatDistance(offer.distanceToDivergenceM).toString(context)));
+    mFasterRouteOfferMarkedShown = false;
     UiUtils.show(mFasterRouteFrame);
     startFasterRouteCountdown(offer.timeoutSec);
-    // The driver sees it: leaving it unanswered is a decline.
+    // Only an activity in front shows the offer to the driver. A stopped one (screen off, phone locked with a car
+    // screen) stays attached while navigating: it marks and speaks the offer in restoreFasterRoute() if it comes back.
+    if (mActivity.getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED))
+      markFasterRouteShown(offer, true /* announce */);
+  }
+
+  // The driver sees the offer: leaving it unanswered is a decline.
+  private void markFasterRouteShown(@NonNull FasterRouteOffer offer, boolean announce)
+  {
+    if (mFasterRouteFrame == null || mFasterRouteOfferMarkedShown || offer.id != mFasterRouteOfferId)
+      return;
+    mFasterRouteOfferMarkedShown = true;
     RoutingController.get().markFasterRouteOfferShown(offer.id);
     if (announce)
-      TtsPlayer.INSTANCE.speak(context.getString(R.string.faster_route_voice_offer, offer.getSavingMinutes()));
+      TtsPlayer.INSTANCE.speak(
+          mFrame.getContext().getString(R.string.faster_route_voice_offer, offer.getSavingMinutes()));
   }
 
   private void startFasterRouteCountdown(int timeoutSec)
