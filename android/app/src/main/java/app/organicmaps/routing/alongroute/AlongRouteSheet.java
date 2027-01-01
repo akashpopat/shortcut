@@ -164,6 +164,15 @@ public class AlongRouteSheet extends BottomSheetDialogFragment
     list.setLayoutManager(new LinearLayoutManager(requireContext()));
     list.setAdapter(mAdapter);
     list.setItemAnimator(null);
+    // Scrolling the rows is input: the sheet doesn't close under a finger.
+    list.addOnScrollListener(new RecyclerView.OnScrollListener() {
+      @Override
+      public void onScrollStateChanged(@NonNull RecyclerView recyclerView, int newState)
+      {
+        if (newState != RecyclerView.SCROLL_STATE_IDLE)
+          restartAutoClose();
+      }
+    });
 
     final MaterialButtonToggleGroup tabs = v.findViewById(R.id.along_route_tabs);
     if (mGroup.getTabCount() > 1)
@@ -223,7 +232,9 @@ public class AlongRouteSheet extends BottomSheetDialogFragment
   private void restartAutoClose()
   {
     UiThread.cancelDelayedTasks(mAutoClose);
-    UiThread.runLater(mAutoClose, AUTO_CLOSE_MILLIS);
+    // Not while the far-side confirmation asks: new results or location updates mustn't close it.
+    if (mPendingFarSide == null)
+      UiThread.runLater(mAutoClose, AUTO_CLOSE_MILLIS);
   }
 
   @NonNull
