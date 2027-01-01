@@ -286,7 +286,7 @@ NSString *const kNavigationControlViewXibName = @"NavigationControlView";
 
 #pragma mark - Faster route offer
 
-- (void)showFasterRouteOffer:(uint64_t)offerId
+- (BOOL)showFasterRouteOffer:(uint64_t)offerId
                        title:(NSString *)title
                      details:(NSString *)details
                      timeout:(NSTimeInterval)timeout
@@ -295,8 +295,8 @@ NSString *const kNavigationControlViewXibName = @"NavigationControlView";
 {
   [self hideFasterRouteOffer:0];
   UIView * ownerView = self.ownerView;
-  if (!ownerView)
-    return;
+  if (!ownerView || self.state != MWMNavigationDashboardStateNavigation)
+    return NO;
   self.fasterRouteOfferId = offerId;
   self.fasterRouteOnSwitch = onSwitch;
   self.fasterRouteOnKeep = onKeep;
@@ -383,6 +383,7 @@ NSString *const kNavigationControlViewXibName = @"NavigationControlView";
                                  if (left <= 0)
                                    [timer invalidate];
                                }];
+  return YES;
 }
 
 - (void)hideFasterRouteOffer:(uint64_t)offerId

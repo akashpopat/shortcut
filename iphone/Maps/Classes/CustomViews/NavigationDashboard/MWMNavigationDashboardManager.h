@@ -29,7 +29,8 @@ typedef NS_ENUM(NSUInteger, MWMNavigationDashboardState) {
 
 /// Shortcut (#362): shows the banner of a faster route offered while navigating, with Switch and Keep buttons and a
 /// bar counting down |timeout|. The core times the offer out and reports it: then call hideFasterRouteOffer:.
-- (void)showFasterRouteOffer:(uint64_t)offerId
+/// Returns NO if there is no navigation screen to show it on.
+- (BOOL)showFasterRouteOffer:(uint64_t)offerId
                        title:(NSString * _Nonnull)title
                      details:(NSString * _Nonnull)details
                      timeout:(NSTimeInterval)timeout

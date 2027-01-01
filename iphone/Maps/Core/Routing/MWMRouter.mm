@@ -194,7 +194,7 @@ static NSUInteger gStopEditFailureCount = 0;
                                                                             value:@"Leaves your route in %@"
                                                                             table:nil],
                                                     distance];
-    [dashboard showFasterRouteOffer:offer.m_id
+    BOOL const shown = [dashboard showFasterRouteOffer:offer.m_id
         title:title
         details:details
         timeout:static_cast<NSTimeInterval>(offer.m_timeout.count())
@@ -206,6 +206,10 @@ static NSUInteger gStopEditFailureCount = 0;
           if (!GetFramework().GetRoutingManager().DeclineFasterRoute(offerId))
             [[MWMNavigationDashboardManager sharedManager] hideFasterRouteOffer:offerId];
         }];
+    // Only an offer the driver can see counts as declined when left unanswered, and only that one is spoken.
+    if (!shown || UIApplication.sharedApplication.applicationState != UIApplicationStateActive)
+      break;
+    GetFramework().GetRoutingManager().MarkFasterRouteOfferShown(offer.m_id);
     [MWMRouter
         speakFasterRoute:[NSString
                              stringWithFormat:[bundle
