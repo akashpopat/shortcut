@@ -101,8 +101,9 @@ struct RouteSpec
   vector<size_t> m_stops;
   // Whether the candidate goes through a closure.
   bool m_closure = false;
-  // The point of A where the detour leaves it (it joins A again at point 7).
+  // The points of A where the detour leaves it and joins it again.
   size_t m_divergenceIdx = kDivergenceIdx;
+  size_t m_rejoinIdx = kRejoinIdx;
 };
 
 // A from |start| (a point on A, between points |startSeg| and |startSeg| + 1) to its end, or B if |detour|.
@@ -133,17 +134,17 @@ Route MakeRouteFrom(m2::PointD const & start, RouteSpec const & spec, bool detou
     if (detour && seg == divergenceIdx && startSeg < divergenceIdx)
     {
       // Three segments instead of those of A, together |m_savingSec| shorter.
-      double const replacedSec = static_cast<double>(kRejoinIdx - divergenceIdx) * spec.m_segmentSec;
+      double const replacedSec = static_cast<double>(spec.m_rejoinIdx - divergenceIdx) * spec.m_segmentSec;
       double const detourSec = (replacedSec - spec.m_savingSec) / 3.0;
       vector<m2::PointD> const detourPoints = {
-          {0.005, PointA(divergenceIdx).y + 0.015}, {0.005, 0.06}, PointA(kRejoinIdx)};
+          {0.005, PointA(divergenceIdx).y + 0.015}, {0.005, 0.06}, PointA(spec.m_rejoinIdx)};
       for (uint32_t i = 0; i < detourPoints.size(); ++i)
       {
         points.push_back(detourPoints[i]);
         durations.push_back(detourSec);
         segments.emplace_back(0 /* mwm */, kDetourFid, i, true /* forward */);
       }
-      seg = kRejoinIdx - 1;
+      seg = spec.m_rejoinIdx - 1;
       continue;
     }
     addA(seg, 1.0);
@@ -746,13 +747,23 @@ UNIT_CLASS_TEST(FasterRouteSessionTest, TestNoOfferAfterDeclineOrWithinCooldown)
   TEST_EQUAL(GetSearchCount(), 2, ());
   TEST_EQUAL(GetEvents(), vector<Ev>({Ev::Offered, Ev::Declined}), ());
 
-  // A jam elsewhere: a route which leaves the current one at another point is offered.
-  RouteSpec other;
-  other.m_divergenceIdx = 4;
-  SetCandidate(other);
+  // The same detour from the next exit (it joins the route at the same point) is the same offer.
+  RouteSpec nearCopy;
+  nearCopy.m_divergenceIdx = 4;
+  SetCandidate(nearCopy);
   Advance(chrono::minutes(3));
   TrafficUpdate();
   TEST_EQUAL(GetSearchCount(), 3, ());
+  TEST_EQUAL(GetEvents(), vector<Ev>({Ev::Offered, Ev::Declined}), ());
+
+  // A jam elsewhere: a route which leaves and joins the current one at other points is offered.
+  RouteSpec other;
+  other.m_divergenceIdx = 4;
+  other.m_rejoinIdx = 8;
+  SetCandidate(other);
+  Advance(chrono::minutes(3));
+  TrafficUpdate();
+  TEST_EQUAL(GetSearchCount(), 4, ());
   TEST_EQUAL(GetEvents(), vector<Ev>({Ev::Offered, Ev::Declined, Ev::Offered}), ());
   offer = GetOffer();
   TEST(offer, ());
@@ -761,9 +772,9 @@ UNIT_CLASS_TEST(FasterRouteSessionTest, TestNoOfferAfterDeclineOrWithinCooldown)
 
   // 15 min after the first decline, its route is offered again.
   SetCandidate(RouteSpec());
-  Advance(chrono::minutes(7));
+  Advance(chrono::minutes(5));
   TrafficUpdate();
-  TEST_EQUAL(GetSearchCount(), 4, ());
+  TEST_EQUAL(GetSearchCount(), 5, ());
   TEST_EQUAL(GetEvents(), vector<Ev>({Ev::Offered, Ev::Declined, Ev::Offered, Ev::Declined, Ev::Offered}), ());
 
   // The user drives past the divergence point: the offer is withdrawn. Only the cool-down follows.
@@ -772,10 +783,10 @@ UNIT_CLASS_TEST(FasterRouteSessionTest, TestNoOfferAfterDeclineOrWithinCooldown)
   TEST(!GetOffer(), ());
   Advance(chrono::minutes(4));
   TrafficUpdate();
-  TEST_EQUAL(GetSearchCount(), 4, ());
+  TEST_EQUAL(GetSearchCount(), 5, ());
   Advance(chrono::minutes(1));
   TrafficUpdate();
-  TEST_EQUAL(GetSearchCount(), 5, ());
+  TEST_EQUAL(GetSearchCount(), 6, ());
 }
 
 // The candidate must leave the route at least 30 s ahead. The next search, from further on, comes sooner.
@@ -991,11 +1002,45 @@ UNIT_CLASS_TEST(FasterRouteSessionTest, TestResetEndsOfferAndHolds)
 {
   Start(RouteSpec());
   TrafficUpdate();
-  auto const offer = GetOffer();
+  auto offer = GetOffer();
+  TEST(offer, ());
+  // The driver declines the detour from point 3, then gets another one.
+  RunOnGui([&]() { TEST(m_session->DeclineFasterRoute(offer->m_id), ()); });
+  RouteSpec other;
+  other.m_divergenceIdx = 4;
+  other.m_rejoinIdx = 8;
+  SetCandidate(other);
+  Advance(chrono::minutes(5));
+  TrafficUpdate();
+  offer = GetOffer();
   TEST(offer, ());
   RunOnGui([this]() { m_session->Reset(); });
-  TEST_EQUAL(GetEvents(), vector<Ev>({Ev::Offered, Ev::Withdrawn}), ());
+  TEST_EQUAL(GetEvents(), vector<Ev>({Ev::Offered, Ev::Declined, Ev::Offered, Ev::Withdrawn}), ());
   RunOnGui([this]() { TEST_EQUAL(m_factoryCalls, 1, ()); });
+
+  // A new trip, in the cool-down of the old one, with the declined detour: it is offered, the holds were the old
+  // trip's.
+  auto const newTrip = make_shared<TimedSignal>();
+  RunOnGui([&]()
+  {
+    m_built = newTrip;
+    m_session->BuildRoute(Checkpoints(PointA(0), PointA(10)), RouterDelegate::kNoTimeout);
+  });
+  TEST(newTrip->Wait(), ());
+  RunOnGui([this]() { TEST(m_session->EnableFollowMode(), ()); });
+  DriveTo({0.0, 0.005});
+  SetCandidate(RouteSpec());
+  Advance(chrono::minutes(1));
+  TrafficUpdate();
+  TEST_EQUAL(GetEvents().back(), Ev::Offered, ());
+  offer = GetOffer();
+  TEST(offer, ());
+  TEST_EQUAL(offer->m_divergencePoint, PointA(kDivergenceIdx), ());
+  RunOnGui([this]()
+  {
+    TEST_EQUAL(m_factoryCalls, 2, ());
+    m_session->Reset();
+  });
 
   // A new trip, in the cool-down of the old one. A search in progress when it ends is cancelled.
   auto const built = make_shared<TimedSignal>();
@@ -1012,15 +1057,89 @@ UNIT_CLASS_TEST(FasterRouteSessionTest, TestResetEndsOfferAndHolds)
   TrafficUpdateNoWait();
   RunOnGui([this]()
   {
-    TEST_EQUAL(m_session->GetFasterRouteSearchCountForTesting(), 2, ());
+    TEST_EQUAL(m_session->GetFasterRouteSearchCountForTesting(), 4, ());
     // The router of the searches was dropped with the trip: a new one searches.
-    TEST_EQUAL(m_factoryCalls, 2, ());
+    TEST_EQUAL(m_factoryCalls, 3, ());
     TEST(m_session->IsFasterRouteSearchInFlightForTesting(), ());
     m_session->Reset();
     TEST(!m_session->IsFasterRouteSearchInFlightForTesting(), ());
   });
   this_thread::sleep_for(chrono::milliseconds(400));
-  RunOnGui([this]() { TEST_EQUAL(m_session->GetFasterRouteResultCountForTesting(), 1, ()); });
+  RunOnGui([this]() { TEST_EQUAL(m_session->GetFasterRouteResultCountForTesting(), 3, ()); });
+}
+
+// A search which times out calls nothing back: it is forgotten after the timeout, and the searches go on.
+UNIT_CLASS_TEST(FasterRouteSessionTest, TestTimedOutSearchIsForgotten)
+{
+  Start(RouteSpec());
+  RunOnGui([this]() { m_session->SetFasterRouteSearchTimeoutForTesting(1); });
+  SetCandidate(RouteSpec(), chrono::milliseconds(2000));
+  TrafficUpdateNoWait();
+  this_thread::sleep_for(chrono::milliseconds(2500));
+  RunOnGui([this]()
+  {
+    TEST(m_session->IsFasterRouteSearchInFlightForTesting(), ());
+    TEST_EQUAL(m_session->GetFasterRouteResultCountForTesting(), 0, ());
+  });
+  // Older than the timeout and the margin: a new search starts (not a restart of the dead one).
+  SetCandidate(RouteSpec());
+  Advance(chrono::seconds(6));
+  TrafficUpdate();
+  TEST_EQUAL(m_candidateRouter->GetCalls(), 2, ());
+  TEST_EQUAL(GetSearchCount(), 2, ());
+  TEST_EQUAL(GetEvents(), vector<Ev>({Ev::Offered}), ());
+}
+
+// Picking the other variant during the trip makes a new router of the searches, which builds that variant.
+UNIT_CLASS_TEST(FasterRouteSessionTest, TestVariantChangeMakesNewSearchRouter)
+{
+  RouteSpec spec;
+  m_router->Set(RouteBuilder(spec, false /* detour */));
+  m_router->SetVariants(nullptr, RouteBuilder(spec, false /* detour */));
+  Start(spec);
+  // The default variant finds the followed route; the other variant, the detour.
+  m_candidateRouter->Set(RouteBuilder(spec, false /* detour */));
+  m_candidateRouter->SetVariants(RouteBuilder(spec, true /* detour */), nullptr);
+  TrafficUpdate();
+  TEST_EQUAL(GetSearchCount(), 1, ());
+  TEST(GetEvents().empty(), ());
+  RunOnGui([this]() { TEST(m_session->SwapActiveAlternative(1), ()); });
+  DriveTo({0.0, 0.005});
+  Advance(chrono::minutes(3));
+  TrafficUpdate();
+  TEST_EQUAL(GetSearchCount(), 2, ());
+  RunOnGui([this]() { TEST_EQUAL(m_factoryCalls, 2, ()); });
+  TEST_EQUAL(GetEvents(), vector<Ev>({Ev::Offered}), ());
+}
+
+// A new route (BuildRoute()) after the user picked the other variant is built in the default variant again, and so
+// is the search.
+UNIT_CLASS_TEST(FasterRouteSessionTest, TestNewRouteSearchesDefaultVariant)
+{
+  RouteSpec spec;
+  m_router->Set(RouteBuilder(spec, false /* detour */));
+  m_router->SetVariants(nullptr, RouteBuilder(spec, false /* detour */));
+  m_beforeFollow = [this]() { RunOnGui([this]() { TEST(m_session->SwapActiveAlternative(1), ()); }); };
+  Start(spec);
+  // The default variant finds the detour; the other one, the followed route.
+  m_candidateRouter->SetVariants(RouteBuilder(spec, false /* detour */), nullptr);
+  RunOnGui([this]() { TEST(m_session->FollowsOtherVariantForTesting(), ()); });
+
+  auto const newRoute = make_shared<TimedSignal>();
+  RunOnGui([&]()
+  {
+    m_built = newRoute;
+    m_session->BuildRoute(Checkpoints(PointA(0), PointA(10)), RouterDelegate::kNoTimeout);
+  });
+  TEST(newRoute->Wait(), ());
+  RunOnGui([this]()
+  {
+    TEST(!m_session->FollowsOtherVariantForTesting(), ());
+    TEST(m_session->EnableFollowMode(), ());
+  });
+  DriveTo({0.0, 0.005});
+  TrafficUpdate();
+  TEST_EQUAL(GetEvents(), vector<Ev>({Ev::Offered}), ());
 }
 
 // Passing a stop withdraws the offer: its route has the old stops.

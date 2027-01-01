@@ -599,21 +599,39 @@ void RoutingSession::MaybeSearchFasterRoute()
   // No search while no offer may be made anyway (cool-down, hold after a switch).
   if (now < m_noFasterRouteOfferBefore)
     return;
+  if (m_fasterRouteRequest &&
+      now - m_fasterRouteRequest->m_startTime >=
+          std::chrono::seconds(m_fasterRouteSearchTimeoutSec) + faster_route::kSearchTimeoutMargin)
+  {
+    // The search timed out: the router delegate is cancelled at its deadline and no callback comes. Forget it, and
+    // search again now.
+    LOG(LINFO, ("The search for a faster route timed out."));
+    m_fasterRouteRequest.reset();
+    if (m_fasterRouteRouter)
+      m_fasterRouteRouter->CancelCalculation();
+    m_nextFasterRouteSearchTime = now;
+  }
   // A search in progress copied the traffic when it started: restart it with the current traffic. Not a new search
   // for the interval: traffic updates come about once a minute, a search takes seconds. An older search goes on (else
   // a slow one would never end); its result is stale and dropped, and the next traffic update starts a new search.
   if (m_fasterRouteRequest && now - m_fasterRouteRequest->m_startTime >= faster_route::kMaxSearchAgeForRestart)
     return;
-  bool const restart = m_fasterRouteRequest.has_value();
-  if (!restart && now < m_nextFasterRouteSearchTime)
+  if (!m_fasterRouteRequest && now < m_nextFasterRouteSearchTime)
     return;
 
   if (!m_fasterRouteRouter)
     m_fasterRouteRouter = std::make_unique<AsyncRouter>(nullptr /* pointCheckCallback */);
   // The search uses the strategy of the route variant the user follows (the fastest one or the other one), so that the
-  // routes are compared like with like: the other variant is no jam.
+  // routes are compared like with like: the other variant is no jam. A variant change cancels the search in progress
+  // (DropFasterRouteRouter() forgets it): the new search is not a restart.
+  std::optional<std::chrono::steady_clock::time_point> restartOf;
+  if (m_fasterRouteRequest)
+    restartOf = m_fasterRouteRequest->m_startTime;
   if (m_fasterRouteRouterIsSet && m_fasterRouteRouterIsOtherVariant != m_followsOtherVariant)
+  {
     DropFasterRouteRouter();
+    restartOf.reset();
+  }
   if (!m_fasterRouteRouterIsSet)
   {
     auto router = m_fasterRouteRouterFactory();
@@ -629,9 +647,9 @@ void RoutingSession::MaybeSearchFasterRoute()
   }
 
   FasterRouteRequest request;
-  if (restart)
+  if (restartOf)
   {
-    request.m_startTime = m_fasterRouteRequest->m_startTime;
+    request.m_startTime = *restartOf;
   }
   else
   {
@@ -661,7 +679,7 @@ void RoutingSession::MaybeSearchFasterRoute()
                                       [this, requestId](std::shared_ptr<RoutesResult> result, RouterResultCode code)
   { OnFasterRouteFound(requestId, result, code); }, [onFailure](uint64_t, std::set<std::string> const &)
   { onFailure(RouterResultCode::NeedMoreMaps); }, onFailure, nullptr /* progressCallback */,
-                                      faster_route::kSearchTimeoutSec);
+                                      m_fasterRouteSearchTimeoutSec);
 }
 
 void RoutingSession::OnFasterRouteFound(uint64_t requestId, std::shared_ptr<RoutesResult> const & result,
@@ -716,15 +734,18 @@ void RoutingSession::OnFasterRouteFound(uint64_t requestId, std::shared_ptr<Rout
   auto const & curSegments = m_route->GetRouteSegments();
   auto const & before = curSegments[evaluation.m_currentDivergenceSegIdx - 1];
   m2::PointD const divergencePoint = before.GetJunction().GetPoint();
+  m2::PointD const rejoinPoint = curSegments[evaluation.m_currentRejoinSegIdx].GetJunction().GetPoint();
 
-  // The driver declined a route which leaves here a short while ago.
+  // The driver declined a route which leaves or joins the current one here a short while ago: the same detour from
+  // the next exit is the same offer.
   base::EraseIf(m_declinedFasterRoutes, [now](DeclinedFasterRoute const & d) { return d.m_until <= now; });
   for (auto const & declined : m_declinedFasterRoutes)
   {
     if (mercator::DistanceOnEarth(declined.m_divergencePoint, divergencePoint) <=
-        faster_route::kDeclinedDivergenceRadiusM)
+            faster_route::kDeclinedDivergenceRadiusM ||
+        mercator::DistanceOnEarth(declined.m_rejoinPoint, rejoinPoint) <= faster_route::kDeclinedDivergenceRadiusM)
     {
-      LOG(LINFO, ("A faster route through the same divergence point was declined."));
+      LOG(LINFO, ("A faster route through the same divergence or rejoin point was declined."));
       return;
     }
   }
@@ -746,6 +767,7 @@ void RoutingSession::OnFasterRouteFound(uint64_t requestId, std::shared_ptr<Rout
   offer.m_route = std::shared_ptr<RouteBase const>(result, &candidate);
   offer.m_divergenceSegIdx = evaluation.m_candidateDivergenceSegIdx;
   offer.m_divergencePoint = divergencePoint;
+  pending.m_rejoinPoint = rejoinPoint;
   offer.m_divergenceMercFromBegin = before.GetDistFromBeginningMerc();
   m_fasterRouteOffer = std::move(pending);
   // The cool-down after any offer. A switch makes it longer.
@@ -844,8 +866,8 @@ void RoutingSession::HoldDeclinedFasterRoute()
 {
   CHECK_THREAD_CHECKER(m_threadChecker, ());
   CHECK(m_fasterRouteOffer, ());
-  m_declinedFasterRoutes.push_back(
-      {m_fasterRouteOffer->m_offer.m_divergencePoint, FasterRouteNow() + faster_route::kDeclineHold});
+  m_declinedFasterRoutes.push_back({m_fasterRouteOffer->m_offer.m_divergencePoint, m_fasterRouteOffer->m_rejoinPoint,
+                                    FasterRouteNow() + faster_route::kDeclineHold});
 }
 
 void RoutingSession::EndFasterRouteOffer(FasterRouteEvent event)

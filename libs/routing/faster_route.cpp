@@ -129,6 +129,7 @@ FasterRouteEvaluation EvaluateFasterRoute(Route const & current, size_t currentF
     }
   }
   evaluation.m_currentDivergenceSegIdx = divergence.m_currentSegIdx;
+  evaluation.m_currentRejoinSegIdx = divergence.m_currentRejoinSegIdx;
   evaluation.m_candidateDivergenceSegIdx = divergence.m_candidateSegIdx;
 
   // The routes part at the end of these segments.

@@ -368,6 +368,8 @@ public:
   {
     m_fasterRouteClock = std::move(clock);
   }
+  /// The timeout of a search, faster_route::kSearchTimeoutSec by default.
+  void SetFasterRouteSearchTimeoutForTesting(uint32_t timeoutSec) { m_fasterRouteSearchTimeoutSec = timeoutSec; }
   uint32_t GetFasterRouteSearchCountForTesting() const { return m_fasterRouteSearchCount; }
   /// The number of searches which ended (with or without a route) and were evaluated or dropped.
   uint32_t GetFasterRouteResultCountForTesting() const { return m_fasterRouteResultCount; }
@@ -583,12 +585,15 @@ private:
     FasterRouteRequest m_request;
     std::shared_ptr<RoutesResult> m_result;
     std::chrono::steady_clock::time_point m_deadline;
+    /// Where the faster route joins the current one again.
+    m2::PointD m_rejoinPoint = m2::PointD::Zero();
     /// Whether a screen shows the offer (MarkFasterRouteOfferShown()).
     bool m_shown = false;
   };
   struct DeclinedFasterRoute
   {
     m2::PointD m_divergencePoint;
+    m2::PointD m_rejoinPoint;
     std::chrono::steady_clock::time_point m_until;
   };
   FasterRouteRouterFactory m_fasterRouteRouterFactory;
@@ -605,6 +610,7 @@ private:
   /// After a switch to a faster route: the next route must not be adjusted to the last route the router built.
   bool m_noAdjustToPrevRoute = false;
   std::vector<DeclinedFasterRoute> m_declinedFasterRoutes;
+  uint32_t m_fasterRouteSearchTimeoutSec = faster_route::kSearchTimeoutSec;
   std::optional<FasterRouteRequest> m_fasterRouteRequest;
   std::optional<PendingFasterRoute> m_fasterRouteOffer;
   uint64_t m_fasterRouteRequestCounter = 0;

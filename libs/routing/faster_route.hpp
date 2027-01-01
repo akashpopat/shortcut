@@ -28,8 +28,10 @@ inline constexpr std::chrono::minutes kSearchRetryInterval{1};
 /// A traffic update restarts a search in progress (it copied the traffic when it started) only while it is younger
 /// than this, so that a slow search still ends while traffic updates keep coming.
 inline constexpr std::chrono::seconds kMaxSearchAgeForRestart{10};
-/// A search is cancelled after this long.
+/// A search is cancelled after this long. The router then calls nothing back: a search older than the timeout plus
+/// this margin is forgotten, and another one starts.
 inline constexpr uint32_t kSearchTimeoutSec = 60;
+inline constexpr std::chrono::seconds kSearchTimeoutMargin{5};
 /// No search when less than this is left to the finish: there is hardly anything left to save.
 inline constexpr double kMinTimeToFinishSec = 10 * 60.0;
 
@@ -49,8 +51,9 @@ inline constexpr double kMaxStartDetourM = 150.0;
 
 /// No offer for this long after any offer...
 inline constexpr std::chrono::minutes kOfferCooldown{5};
-/// ... no offer of a route which leaves the current one within kDeclinedDivergenceRadiusM of where a declined offer
-/// (or one left unanswered on screen) did, for this long. A new jam elsewhere can still bring an offer ...
+/// ... no offer of a route which leaves the current one, or joins it again, within kDeclinedDivergenceRadiusM of where
+/// a declined offer (or one left unanswered on screen) did, for this long: the same detour from the next exit is the
+/// same offer. A new jam elsewhere can still bring an offer ...
 inline constexpr std::chrono::minutes kDeclineHold{15};
 inline constexpr double kDeclinedDivergenceRadiusM = 200.0;
 /// ... and none for this long after a switch to a faster route: a route needs some time to prove itself, and two
@@ -139,6 +142,8 @@ struct FasterRouteEvaluation
   /// The time of the part of the current route which the candidate replaces, from the divergence point to where the
   /// candidate joins the current route again (or to the finish).
   double m_replacedTimeSec = 0.0;
+  /// Where the candidate joins the current route again: the end of this segment of the current route.
+  size_t m_currentRejoinSegIdx = 0;
   /// The first segment which differs, in the current route and in the candidate. The routes leave each other at the
   /// start of these segments.
   size_t m_currentDivergenceSegIdx = 0;
